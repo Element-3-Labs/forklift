@@ -3,10 +3,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
-import { readJson, share, writeJson } from "./project.mjs";
+import { placeOf, readJson, share, writeJson } from "./project.mjs";
 import { turn } from "./queue.mjs";
+import { treeOf } from "./rescue.mjs";
 
 const KEEP = 5;
 
@@ -72,12 +74,16 @@ export async function runTask(project, name, at, { last = false, output, of } = 
     return true;
   };
   const start = Date.now();
-  const key = version();
-  if (reuse(key)) return { ok: true, reused: true, seconds: 0, waited: 0 };
-  let free = () => {};
-  const env = {};
   const times = join(state, "times", `${name}.json`);
+  const key = version();
   const before = readJson(times);
+  const skipped = (waited) => {
+    note(project, { kind: "task", name, where: basename(at), ok: true, reused: true, waited, before: before?.seconds });
+    return { ok: true, reused: true, seconds: 0, waited };
+  };
+  if (reuse(key)) return skipped(0);
+  let free = () => {};
+  const env = placeOf(project, at);
   const id = randomUUID();
   // What decides by itself what to run takes a different time each time.
   const news = announce(project, name, at, { id, of, waiting: !!task.heavy && !process.env.FORKLIFT_HELD, ...(task.queued ? {} : { expected: before?.seconds, before: before?.tests }) });
@@ -96,11 +102,14 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   const began = Date.now();
   news.update({ waiting: false, startedAt: began }, true);
   try {
-    if (task.heavy && reuse(key)) return { ok: true, reused: true, seconds: 0, waited: (began - start) / 1000 }; // made meanwhile
-    const { code, tests } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news });
+    if (task.heavy && reuse(key)) return skipped((began - start) / 1000); // made meanwhile
+    const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news });
     const ok = code === 0;
     const seconds = (Date.now() - began) / 1000;
     if (ok) writeJson(times, { seconds, tests });
+    // The same code may pass once and fail once: that is known by its tree.
+    const tree = tests || !ok ? treeOf(at) : undefined;
+    note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named });
     // Edited while it ran: the result belongs to neither version.
     if (ok && key && version() === key) keep(task, at, kept(key));
     return { ok, reused: false, seconds, waited: (began - start) / 1000 };
@@ -122,7 +131,7 @@ async function followed(command, { cwd, env, output, pattern, news }) {
     news.update({ ...count.seen, firstAt });
   };
   const code = await shell(command, { cwd, env, stdio: ["ignore", "pipe", "pipe"], output: read });
-  return { code, tests: count.seen.done || undefined };
+  return { code, tests: count.seen.done || undefined, named: count.named() };
 }
 
 /** Runs `words` in the project's queue. Inside a command that has a place already, they run at once. */
@@ -132,8 +141,9 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   const times = join(state, "times", `queue-${name.replace(/[^\w-]+/g, "_").slice(0, 60)}.json`);
   const before = readJson(times);
   const seconds = expected ?? before?.seconds;
+  const asked = Date.now();
   const news = announce(project, name, here, { waiting: true, expected: seconds, before: expected ? undefined : before?.tests });
-  const env = { FORKLIFT_HELD: "1" };
+  const env = { ...placeOf(project, here), FORKLIFT_HELD: "1" };
   const free = await turn(join(state, "queue"), {
     places: settings.places,
     expected: seconds ?? 300,
@@ -146,8 +156,10 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   try {
     // Within a task, the task counts.
     const inside = process.env.FORKLIFT_RUN;
-    const { code, tests } = inside ? { code: await shell(words, { cwd: process.cwd(), env }) } : await followed(words, { cwd: process.cwd(), env, news });
-    if (code === 0) writeJson(times, { seconds: (Date.now() - began) / 1000, tests });
+    const { code, tests, named } = inside ? { code: await shell(words, { cwd: process.cwd(), env }) } : await followed(words, { cwd: process.cwd(), env, news });
+    const took = (Date.now() - began) / 1000;
+    if (code === 0) writeJson(times, { seconds: took, tests });
+    if (!inside) note(project, { kind: "task", name, where: basename(here), ok: code === 0, seconds: took, waited: (began - asked) / 1000, tests, ...named });
     return code;
   } finally {
     news.end();

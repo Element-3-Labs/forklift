@@ -8,32 +8,55 @@ import { alive } from "./queue.mjs";
 // What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
 // several: the number it captures), `percent` is their own percentage.
 const KNOWN = [
-  { total: /^Running (\d+) tests? using /, done: /^\s+(?:✓|✘|ok|x|-)\s+\d+ .*›/ }, // Playwright
-  { total: /^running (\d+) tests?$/, done: /^test .+ \.\.\. / }, // cargo
-  { done: /^(?:\S+ \S+: )?\s*[✓❯×] .*\((\d+) tests?\b/ }, // Vitest
-  { percent: /\[\s*(\d+)%\]\s*$/ }, // pytest
+  { total: /^Running (\d+) tests? using /, done: /^\s+(?:✓|✘|ok|x|-)\s+\d+ .*›/, failed: /^\s+(?:✘|x)\s+\d+ (.*›.*)$/, passed: /^\s+(?:✓|ok)\s+\d+ (.*›.*)$/ }, // Playwright
+  { total: /^running (\d+) tests?$/, done: /^test .+ \.\.\. /, failed: /^test (.+) \.\.\. FAILED/ }, // cargo
+  { done: /^(?:\S+ \S+: )?\s*[✓❯×] .*\((\d+) tests?\b/, failed: /^(?:\S+ \S+: )?\s+× (?!.*\(\d+ tests?\b)(.+)$/ }, // Vitest
+  { percent: /\[\s*(\d+)%\]\s*$/, failed: /^FAILED (\S+)/ }, // pytest
+  { done: /^\s*[✔✖] .+ \([\d.]+ms\)$/, failed: /^\s*✖ (.+ \([\d.]+ms\))$/ }, // Node
 ];
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the colors of the terminal
 const COLORS = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+const TOOK = /[\s(]([\d.]+)(ms|s|m)\)?\s*$/;
+/** The name of a test, without its time and its number of tries. */
+const bare = (name) => name.replace(/\s*\(?[\d.]+(?:ms|s|m)\)?\s*$/, "").replace(/ \(retry #\d+\)/, "").trim().slice(0, 160);
 
 /** Counts tests in the output of a command, given to `read` piece by piece. */
 export function counter(own) {
   const patterns = own ? [Object.fromEntries(Object.entries(own).map(([k, v]) => [k, new RegExp(v)]))] : KNOWN;
   const seen = { total: 0, done: 0, percent: null };
+  const failed = new Set();
+  const retried = new Set();
+  const slow = new Map();
   let rest = "";
   return {
     seen,
+    /** The tests that failed, those that then passed when tried again, and the slowest. */
+    named: () => ({
+      failed: [...failed].slice(0, 50),
+      retried: [...retried],
+      slow: [...slow].sort((a, b) => b[1] - a[1]).slice(0, 5),
+    }),
     read(text) {
       const lines = (rest + text).split(/\r?\n|\r/);
       rest = lines.pop().slice(-2000);
       for (const raw of lines) {
         const l = raw.replace(COLORS, "");
         for (const p of patterns) {
+          const wrong = p.failed?.exec(l);
+          const right = !wrong && failed.size > 0 && p.passed?.exec(l);
+          if (wrong) failed.add(bare(wrong[1]));
+          if (right && failed.has(bare(right[1]))) retried.add(bare(right[1]));
           const total = p.total?.exec(l);
           const done = !total && p.done?.exec(l);
           const percent = p.percent?.exec(l);
           if (total) seen.total += Number(total[1]);
           if (done) seen.done += Number(done[1] ?? 1);
+          const took = done && TOOK.exec(l);
+          if (took) {
+            slow.set(bare(l.replace(/^(?:\S+ \S+: )?\s*\S+\s+(?:\d+ )?/, "")), Number(took[1]) * { ms: 0.001, s: 1, m: 60 }[took[2]]);
+            if (slow.size > 200) for (const [n] of [...slow].sort((a, b) => b[1] - a[1]).slice(20)) slow.delete(n);
+          }
           if (percent) seen.percent = Number(percent[1]);
           if (total || done || percent) break;
         }

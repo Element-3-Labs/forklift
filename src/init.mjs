@@ -1,6 +1,6 @@
 // `forklift init`: reads what a project is made of, and writes the least that it needs. What exists already
 // is kept: it only adds.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { read } from "./guide.mjs";
 import { git, readJson, Refused, tryGit } from "./project.mjs";
@@ -23,6 +23,8 @@ export function detect(root) {
   const pm = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : has("package-lock.json") ? "npm" : null;
   if (pm) presets.push(pm);
   const uses = (dep) => packages.filter((p) => p.json.dependencies?.[dep] || p.json.devDependencies?.[dep]);
+  // Without a lock file there is nothing to install from, but the commands are there.
+  const runner = pm ?? (top ? "npm" : null);
   for (const [dep, preset, dirs] of [
     ["vite", "vite", ["node_modules/.vite"]],
     ["next", "next", [".next"]],
@@ -33,9 +35,9 @@ export function detect(root) {
     if (users.some((u) => u.dir === "")) presets.push(preset);
     for (const u of users) if (u.dir) for (const d of dirs) warm.add(`${u.dir}${d}`);
   }
-  if (pm)
+  if (runner)
     for (const name of ["lint", "typecheck", "test"])
-      if (top?.scripts?.[name]) tasks[name] = { run: `${pm} run ${name}`, ...(name === "test" ? { heavy: true } : {}) };
+      if (top?.scripts?.[name]) tasks[name] = { run: `${runner} run ${name}`, ...(name === "test" ? { heavy: true } : {}) };
   // The finished build of the project itself, made once for every worktree. Not Next's: its folder also holds unfinished work.
   const nuxt = files.find((f) => /^nuxt\.config\.\w+$/.test(f));
   const built = nuxt ? ".output" : uses("vite").some((u) => u.dir === "") && !uses("next").length ? "dist" : null;
@@ -78,7 +80,23 @@ export function withRules(text, rules) {
   return `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${block}\n`;
 }
 
-export function init(cwd) {
+const HOOKED = { PreToolUse: "Bash", PostToolUse: "", Stop: undefined };
+// Nothing happens where forklift isn't installed.
+const HOOK = "command -v forklift >/dev/null 2>&1 && forklift hook || true";
+
+/** Puts the hooks in Claude Code's settings of the project, beside those that are there. */
+export function withHooks(settings) {
+  const out = structuredClone(settings ?? {});
+  out.hooks ??= {};
+  for (const [event, matcher] of Object.entries(HOOKED)) {
+    const list = (out.hooks[event] ??= []);
+    if (list.some((g) => g.hooks?.some((h) => h.command === HOOK))) continue;
+    list.push({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command: HOOK, timeout: 20 }] });
+  }
+  return out;
+}
+
+export function init(cwd, { hooks = false } = {}) {
   const root = tryGit(cwd, "rev-parse", "--show-toplevel");
   if (!root) throw new Refused("Not in a git repository: run git init and make a first commit, then again.");
   if (tryGit(root, "rev-parse", "HEAD") === null) throw new Refused("Make a first commit, then again: worktrees are made from one.");
@@ -104,6 +122,13 @@ export function init(cwd) {
   if (after !== before) {
     writeFileSync(join(root, target), after);
     said.push(`${target}: the rules for agents`);
+  }
+  if (hooks) {
+    const at = join(root, ".claude", "settings.json");
+    const now = existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : {};
+    mkdirSync(join(root, ".claude"), { recursive: true });
+    writeFileSync(at, `${JSON.stringify(withHooks(now), null, 2)}\n`);
+    said.push(".claude/settings.json: the hooks for Claude Code");
   }
   said.push("", "Read what it wrote, commit it, then: forklift doctor");
   return said.join("\n");

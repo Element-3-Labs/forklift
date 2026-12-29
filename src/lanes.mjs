@@ -1,13 +1,17 @@
 // Permanent worktrees ("lanes"). An agent takes one for a task and gives it back; the folder stays, with
 // its builds. Switching branch only rewrites the files that differ, and dates them now, so build
 // tools see exactly what changed.
-import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { git, readJson, Refused, tryGit, writeJson } from "./project.mjs";
+import { note } from "./events.mjs";
+import { programsIn } from "./programs.mjs";
 import { forget, overall, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
-import { hashOf, shell } from "./results.mjs";
+import { hashOf, runTasks, shell } from "./results.mjs";
+import { save as keepWork } from "./rescue.mjs";
 import { reuseBuilds } from "./reuse.mjs";
 
 export const LANDING = "landing";
@@ -21,39 +25,6 @@ const names = (p) => Array.from({ length: p.settings.worktrees }, (_, i) => `lan
 
 export const dirty = (dir) => git(dir, "status", "--porcelain");
 const contains = (dir, commit, of) => tryGit(dir, "merge-base", "--is-ancestor", of, commit) !== null;
-
-/** Programs whose current folder is in `dir`, without those that started this one or are part of the same command (`… | tail`). */
-export function programsIn(dir) {
-  let out;
-  try {
-    out = execFileSync("lsof", ["-w", "-d", "cwd", "-Fpgcn"], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
-  } catch (e) {
-    out = String(e.stdout ?? "");
-  }
-  const parents = new Set([process.pid]);
-  for (let pid = process.ppid; pid > 1; ) {
-    parents.add(pid);
-    try {
-      pid = Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }));
-    } catch {
-      break;
-    }
-  }
-  const group = Number(execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }));
-  const found = [];
-  let pid;
-  let ours;
-  let command;
-  for (const l of out.split("\n")) {
-    if (l[0] === "p") pid = Number(l.slice(1));
-    if (l[0] === "g") ours = Number(l.slice(1)) === group;
-    if (l[0] === "c") command = l.slice(1);
-    if (l[0] === "n" && (l.slice(1) === dir || l.slice(1).startsWith(`${dir}/`)) && !parents.has(pid) && !ours) found.push({ pid, command });
-  }
-  // What only lived for a moment, such as the start of another command, doesn't count.
-  if (found.length > 0) execFileSync("sleep", ["0.3"]);
-  return found.filter((f) => alive(f.pid)).map((f) => `${f.command} (${f.pid})`);
-}
 
 /** Runs the install commands whose files changed since the last time in this lane. */
 export async function install(p, name, dir) {
@@ -81,6 +52,47 @@ export function ensure(p, name) {
   return realpathSync(dir);
 }
 
+/** Stops the preparation of a lane that someone needs now. It runs in a group of its own. */
+async function stopWarming(p, name) {
+  const { warming } = laneState(p, name);
+  if (!warming) return;
+  for (let i = 0; alive(warming) && i < 100; i++) {
+    try {
+      process.kill(-warming, i < 50 ? "SIGTERM" : "SIGKILL");
+    } catch {}
+    await sleep(50);
+  }
+  save(p, name, { warming: null });
+}
+
+/** Starts to prepare a lane in the background, for whoever takes it next. */
+export function startWarming(p, name) {
+  if (p.settings.prepare.length === 0 || process.env.CI) return;
+  const child = spawn(process.execPath, [process.argv[1], "warm", name], { cwd: p.root, detached: true, stdio: "ignore" });
+  child.unref();
+}
+
+/** Puts the free lane `name` on main, and runs the tasks of `prepare` there when nobody else needs the computer. */
+export async function warm(p, name) {
+  if (!names(p).includes(name) || !existsSync(join(laneFolder(p, name), ".git"))) throw new Refused(`${name} is not a worktree of this project.`);
+  const dir = realpathSync(laneFolder(p, name));
+  const free = await only(p);
+  try {
+    const s = laneState(p, name);
+    if (s.branch || (s.warming && s.warming !== process.pid && alive(s.warming)) || dirty(dir)) return false;
+    save(p, name, { warming: process.pid });
+    if (git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) git(dir, "switch", "-q", "--detach", p.settings.main);
+  } finally {
+    free();
+  }
+  try {
+    await install(p, name, dir);
+    return (await runTasks(p, p.settings.prepare, dir, { last: true })) === null;
+  } finally {
+    if (laneState(p, name).warming === process.pid) save(p, name, { warming: null });
+  }
+}
+
 const only = (p) => turn(join(p.state, "lanes", "lock"), { expected: 1, every: 50 });
 
 /** Takes a free lane for `branch`, made from the main branch unless it exists. Returns its folder. */
@@ -97,9 +109,11 @@ export async function take(p, branch) {
     const open = names(p).filter((n) => !laneState(p, n).branch);
     // The one given back last has the freshest builds; a new one is made when none is left.
     const at = (n) => (existsSync(laneFolder(p, n)) ? (laneState(p, n).givenAt ?? 0) : -1);
+    const warming = (n) => alive(laneState(p, n).warming ?? 0);
     const problems = [];
-    for (const n of open.sort((a, b) => at(b) - at(a))) {
+    for (const n of open.sort((a, b) => warming(a) - warming(b) || at(b) - at(a))) {
       const d = ensure(p, n);
+      if (laneState(p, n).warming) await stopWarming(p, n);
       // Someone worked in it without taking it: that work is not ours to touch.
       if (dirty(d)) problems.push(`${n}: has uncommitted work, though nobody took it`);
       else if (!git(d, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) problems.push(`${n}: has commits that no branch holds`);
@@ -230,6 +244,36 @@ export async function removeAll(p) {
     free();
   }
   return { removed, kept };
+}
+
+/** Removes any worktree of the project, after saving what isn't committed or that no branch holds. Returns `{ id, branch }`. */
+export async function remove(p, which, { ignored = false } = {}) {
+  const all = git(p.root, "worktree", "list", "--porcelain").split("\n\n").map((w) => w.split("\n")[0].slice("worktree ".length)).filter(Boolean);
+  const dir = all.find((d) => d === which || basename(d) === which || (existsSync(which) && existsSync(d) && realpathSync(d) === realpathSync(which)));
+  if (!dir) throw new Refused(`No worktree "${which}": there are ${all.slice(1).map((d) => basename(d)).join(", ") || "none"}.`);
+  if (dir === all[0]) throw new Refused("That is the main checkout.");
+  const name = basename(dir);
+  if (process.cwd() === dir || process.cwd().startsWith(`${dir}/`)) throw new Refused(`You are in ${name}: leave it first.`);
+  const free = await only(p);
+  try {
+    const running = programsIn(realpathSync(dir));
+    if (running.length > 0) throw new Refused(`Still running in ${name}: ${running.join(", ")}. Stop them first.`);
+    // Git doesn't know these, so they can't be saved: only what is known to be made again goes without asking.
+    const again = [...p.settings.warm, ...Object.values(p.settings.tasks).flatMap((t) => t.outputs ?? [])];
+    const lost = git(dir, "status", "--porcelain", "--ignored").split("\n").filter((l) => l.startsWith("!! ")).map((l) => l.slice(3).replace(/\/$/, ""))
+      .filter((f) => !/(^|\/)node_modules$/.test(f) && !again.some((a) => f === a || f.startsWith(`${a}/`)));
+    if (lost.length > 0 && !ignored) throw new Refused(`${name} holds files that git ignores, and that can't be saved:\n${lost.map((f) => `  ${f}`).join("\n")}\nLook at them. To remove them too: forklift remove ${name} --ignored`);
+    const branch = git(dir, "branch", "--show-current");
+    const id = keepWork(p, dir, name);
+    git(p.root, "worktree", "remove", "--force", dir); // saved just above
+    if (dir === laneFolder(p, name)) {
+      save(p, name, { installed: {}, branch: null });
+      forget(p, name);
+    }
+    return { name, id, branch };
+  } finally {
+    free();
+  }
 }
 
 /** What would be lost or forgotten if the work at `here` ended now: `{ left, merged, waiting, notes }`. */

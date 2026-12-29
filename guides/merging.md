@@ -14,3 +14,9 @@ and moves the main branch only if everything passed. Until then nobody else land
 - `land` works on this computer only, and pushes nothing.
 
 When the last full run failed, only repairs land (`land --fix`): otherwise a second failure hides behind the first.
+
+## Several branches at once
+
+Those that wait when a turn is given land together: they are put on top of each other, checked once, and main moves once. If that
+check fails, each is checked by itself, so that only the wrong one is refused. A branch that conflicts with another waits for
+its own turn.

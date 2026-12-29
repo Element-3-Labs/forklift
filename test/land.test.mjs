@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BIN, ok, refused, setup } from "./helpers.mjs";
+import { BIN, ok, refused, setup, until } from "./helpers.mjs";
 
 test("land: checked on top of main, main's checkout keeps its own changes", (t) => {
   const p = setup(t);
@@ -38,19 +38,41 @@ test("a failed check, a conflict and uncommitted work leave main as it was", (t)
   assert.equal(readFileSync(join(dir, "src.txt"), "utf8"), "mine");
 });
 
-test("two branches land one after the other, each checked with what came before", async (t) => {
-  const p = setup(t);
-  const [a, b] = ["a", "b"].map((n) => {
-    const dir = ok(p.w(p.root, "take", n));
-    p.commit(dir, `${n}.txt`, n);
+const HELD = { worktrees: 3, tasks: { check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; while test -e "$(dirname "$LOG")/hold"; do sleep 0.05; done; test ! -e bad' } } };
+
+/** Three branches, landed while the turn is taken: they are all waiting when it is given. */
+async function landing(p, files) {
+  const dirs = files.map(([branch, file]) => {
+    const dir = ok(p.w(p.root, "take", branch));
+    p.commit(dir, file, branch);
     return dir;
   });
-  p.env.SLOW = "0.4";
-  const r = await Promise.all([p.start(a, "land"), p.start(b, "land")]);
-  assert.deepEqual(r.map((x) => x.status), [0, 0], r.map((x) => x.out).join());
-  assert.equal(p.runs().match(/run/g).length, 2, "no check was run twice");
-  assert.match(p.runs(), /a\.txt b\.txt/);
-  assert.ok(existsSync(join(p.root, "a.txt")) && existsSync(join(p.root, "b.txt")));
+  writeFileSync(join(p.base, "hold"), "");
+  const first = p.start(dirs[0], "land");
+  await until(() => p.runs().includes("run"));
+  const others = dirs.slice(1).map((d) => p.start(d, "land"));
+  await until(() => new RegExp(`, ${others.length} waiting`).test(p.w(p.root, "status").stdout.match(/^landing.*/m)[0]));
+  rmSync(join(p.base, "hold"));
+  return { dirs, all: await Promise.all([first, ...others]) };
+}
+
+test("branches that wait land together, checked once", async (t) => {
+  const p = setup(t, HELD);
+  const { dirs, all } = await landing(p, [["a", "a.txt"], ["b", "b.txt"], ["c", "c.txt"]]);
+  assert.deepEqual(all.map((r) => r.status), [0, 0, 0], all.map((r) => r.out).join());
+  assert.equal(p.runs().match(/run/g).length, 2, "one for the first, one for the two that waited");
+  assert.match(p.runs(), /a\.txt b\.txt c\.txt/);
+  assert.equal(p.git(p.root, "rev-list", "--count", "main"), "4");
+  for (const d of dirs) ok(p.w(d, "give"));
+  assert.match(p.w(p.root, "stats").stdout, /Landed: 3 \(2 together with others\), refused: 0/);
+});
+
+test("when one of those that land together fails, only that one is refused", async (t) => {
+  const p = setup(t, HELD);
+  const { all } = await landing(p, [["a", "a.txt"], ["b", "bad"], ["c", "c.txt"]]);
+  assert.deepEqual(all.map((r) => r.status), [0, 1, 0], all.map((r) => r.out).join());
+  assert.match(all[1].out, /b was not landed/);
+  assert.deepEqual([existsSync(join(p.root, "c.txt")), existsSync(join(p.root, "bad"))], [true, false]);
 });
 
 test("a landing killed halfway changes nothing and blocks nobody; main moved by hand is checked again", async (t) => {

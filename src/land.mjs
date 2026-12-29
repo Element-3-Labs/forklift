@@ -1,10 +1,11 @@
 // Merges in turn. One branch at a time is put on top of the main branch in a worktree of its own, checked
 // there, and only then becomes the main branch: main never holds a version that wasn't checked.
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { dirty, ensure, FULL, install, LANDING, laneState, programsIn, save } from "./lanes.mjs";
-import { git, Refused, settings, tryGit } from "./project.mjs";
-import { turn } from "./queue.mjs";
+import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.mjs";
+import { programsIn } from "./programs.mjs";
+import { git, readJson, Refused, settings, tryGit, writeJson } from "./project.mjs";
+import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
 
 /** Moves main to `commit`, also in the checkout that has it open, whose own changes are left alone. */
@@ -49,6 +50,23 @@ function place(p, dir, tip) {
   return { from, commit: git(dir, "rev-parse", "HEAD"), commits: Number(commits) };
 }
 
+/** Puts another branch on top of what `place` made. False, and nothing changed, when it can't. */
+function add(dir, from, tip) {
+  const before = git(dir, "rev-parse", "HEAD");
+  if (tryGit(dir, "rev-list", "--count", `${from}..${tip}`) === "0" || git(dir, "rev-list", "--merges", `${from}..${tip}`)) return false;
+  if (tryGit(dir, "cherry-pick", "--empty=drop", `${from}..${tip}`) !== null) return git(dir, "rev-parse", "HEAD") !== before;
+  tryGit(dir, "cherry-pick", "--abort");
+  git(dir, "reset", "-q", "--hard", before);
+  return false;
+}
+
+/** The task's branch follows main, unless work went on there. */
+function follow(here, tip, commit) {
+  const same = git(here, "rev-parse", "HEAD") === tip && !dirty(here);
+  if (same) git(here, "reset", "-q", "--keep", commit);
+  return same;
+}
+
 /** Lands the branch of the checkout at `here`. Returns the commit that main is now at. */
 export async function land(p, here, { fix = false, wait = () => {} } = {}) {
   const { main } = p.settings;
@@ -56,7 +74,20 @@ export async function land(p, here, { fix = false, wait = () => {} } = {}) {
   if (!branch || branch === main) throw new Refused(`Land from the worktree of a task: ${here} is on ${branch || "no branch"}.`);
   if (dirty(here)) throw new Refused(`Commit your work first:\n${dirty(here)}`);
   const tip = git(here, "rev-parse", "HEAD");
-  const free = await turn(join(p.state, "landing"), { expected: 1, waiting: wait });
+  const turns = join(p.state, "landing");
+  // Who has the turn may land those that wait together with its own branch, and leaves them this.
+  const answer = (pid) => join(turns, `landed-${pid}.json`);
+  const alone = (pid) => join(turns, `alone-${pid}`);
+  for (const f of [answer(process.pid), alone(process.pid)]) rmSync(f, { force: true });
+  const asked = Date.now();
+  const free = await turn(turns, { expected: 1, waiting: wait, about: { branch, tip, fix }, settled: () => existsSync(answer(process.pid)) });
+  const waited = (Date.now() - asked) / 1000;
+  if (!free) {
+    const r = readJson(answer(process.pid));
+    rmSync(answer(process.pid), { force: true });
+    return { ...r, waited, same: follow(here, tip, r.commit) };
+  }
+  let together = true;
   try {
     const full = laneState(p, FULL).result;
     if (full && !full.ok && !fix)
@@ -67,13 +98,25 @@ export async function land(p, here, { fix = false, wait = () => {} } = {}) {
       if (i === 60) throw new Refused(`Still running in ${dir}: ${programsIn(dir).join(", ")}. Stop them, then land again.`);
       await new Promise((r) => setTimeout(r, 1000));
     }
-    for (let i = 0; i < 5; i++) {
-      const { from, commit, commits } = place(p, dir, tip);
-      if (commits === 0 || commit === from) throw new Refused(`${branch} has nothing that is not in ${main} already.`);
+    for (let i = 0; i < 6; i++) {
+      const own = place(p, dir, tip);
+      const { from, commits } = own;
+      if (commits === 0 || own.commit === from) throw new Refused(`${branch} has nothing that is not in ${main} already.`);
+      const others = !together ? [] : line(turns).filter((t) => t.tip && !!t.fix === fix && !existsSync(alone(t.pid)) && add(dir, from, t.tip));
+      if (others.length > 0) console.log(`Checked together with ${others.map((t) => t.branch).join(", ")}.`);
+      const commit = git(dir, "rev-parse", "HEAD");
       // The settings that the branch brings: a new check applies to the change that adds it.
       const mine = { ...p, settings: { ...settings(dir), folder: p.settings.folder } };
       await install(mine, LANDING, dir);
       const failed = await runTasks(mine, mine.settings.check, dir);
+      if (others.length > 0 && (failed || dirty(dir))) {
+        // One of them is wrong, or they don't fit together: each is then checked by itself.
+        for (const t of others) writeJson(alone(t.pid), {});
+        console.log(`Together they fail: checking ${branch} by itself.`);
+        together = false;
+        continue;
+      }
+      if (others.some((t) => !alive(t.pid))) continue; // given up meanwhile: not without its author
       if (failed) throw new Refused(`${branch} was not landed: "${failed}" fails once it is on top of ${main}. ${main} did not change.`);
       if (dirty(dir)) throw new Refused(`The checks changed files that git keeps: commit them in your worktree, then land again.\n${dirty(dir)}`);
       if (!forward(p, commit, from)) {
@@ -81,13 +124,13 @@ export async function land(p, here, { fix = false, wait = () => {} } = {}) {
         continue;
       }
       save(p, LANDING, { landed: { branch, commit, at: Date.now() } });
-      // The task's branch follows, unless work went on there.
-      const same = git(here, "rev-parse", "HEAD") === tip && !dirty(here);
-      if (same) git(here, "reset", "-q", "--keep", commit);
-      return { commit, commits, same };
+      const names = [branch, ...others.map((t) => t.branch)];
+      for (const t of others) writeJson(answer(t.pid), { commit, commits: Number(git(dir, "rev-list", "--count", `${from}..${t.tip}`)), together: names.length });
+      return { commit, commits, together: names.length, waited, same: follow(here, tip, commit) };
     }
     throw new Refused(`${main} keeps moving outside forklift: land everything with forklift.`);
   } finally {
+    rmSync(alone(process.pid), { force: true });
     free();
   }
 }

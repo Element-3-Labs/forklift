@@ -35,6 +35,9 @@
 | `warm` | Build folders that stay in each lane. Only these are ever emptied |
 | `cores` | Variables that limit the processors of a build |
 | `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
+| `prepare` | Tasks that make a worktree ready once it is given back |
+| `ports` | The first port of the project (`forklift env`); found from its path otherwise |
+| `notify` | `false`: no notifications on the desktop |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check` |

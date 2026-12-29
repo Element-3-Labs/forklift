@@ -50,6 +50,9 @@ const DEFAULTS = {
   tasks: {},
   check: [],
   full: [],
+  prepare: [],
+  notify: true,
+  ports: null,
 };
 
 /** Reads the settings of the checkout at `root`. */
@@ -65,7 +68,7 @@ export function settings(root) {
   const unknown = Object.keys(own).filter((k) => !(k in DEFAULTS) && k !== "$schema");
   if (unknown.length > 0) throw new Refused(`Unknown settings in ${file}: ${unknown.join(", ")}`);
   const all = withPresets({ ...DEFAULTS, ...own });
-  for (const list of ["check", "full"])
+  for (const list of ["check", "full", "prepare"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);
   for (const b of all.builds)
@@ -90,6 +93,21 @@ export function project(cwd = process.cwd()) {
     cache: join(base, id),
     // The first time, they are only in the branch that brings them.
     settings: settings(existsSync(join(root, "forklift.json")) ? root : realpathSync(here)),
+  };
+}
+
+/** What a program needs to run beside the others: the name of its worktree, ports of its own, a database name. */
+export function placeOf(p, dir) {
+  const { folder, worktrees, ports } = p.settings;
+  const name = dirname(dir) === join(p.root, folder) ? basename(dir) : "main";
+  const lane = Number(name.match(/^lane-(\d+)$/)?.[1]);
+  const slot = lane || { landing: worktrees + 1, full: worktrees + 2 }[name] || 0;
+  // Below those that systems give out by themselves, 20 for each worktree.
+  const first = ports ?? 10_000 + (Number.parseInt(createHash("sha256").update(p.root).digest("hex").slice(0, 8), 16) % 100) * 200;
+  return {
+    FORKLIFT_LANE: name,
+    FORKLIFT_PORT: String(first + slot * 20),
+    FORKLIFT_DB: `${basename(p.root)}_${name}`.toLowerCase().replace(/\W+/g, "_"),
   };
 }
 

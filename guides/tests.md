@@ -19,3 +19,9 @@
   finds what `check` missed, correct the choice in the same commit.
 
 See `choosing-tests` for suites that take more than a few minutes.
+
+## Unstable tests
+
+A test that fails and passes on the same code costs everyone's trust. `forklift stats` names them: forklift notes which code each run
+was about. Repair or delete them before anything else. Two usual causes: the test waits for a time instead of an event, or it
+expects one order where the program allows several.

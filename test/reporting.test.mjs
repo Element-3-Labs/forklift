@@ -4,18 +4,9 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { next } from "../src/queue.mjs";
-import { BIN, ok, refused, setup } from "./helpers.mjs";
+import { BIN, ok, refused, setup, until } from "./helpers.mjs";
 
 const slow = 'echo "running 4 tests"; for i in 1 2 3; do echo "test t$i ... ok"; done; n=0; until test -e ../../go || test $n = 200; do n=$((n+1)); sleep 0.05; done; echo "test t4 ... ok"';
-const until = async (what) => {
-  for (let i = 0; i < 200; i++) {
-    const r = what();
-    if (r) return r;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  assert.fail("waited for nothing");
-};
-
 test("a command in the background can be followed from its worktree and from the main checkout", async (t) => {
   const p = setup(t, { tasks: { slow: { run: slow, heavy: true } }, check: ["slow"] });
   const dir = p.w(p.root, "take", "a").stdout.trim();

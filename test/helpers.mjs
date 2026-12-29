@@ -16,7 +16,7 @@ export function setup(t, more = {}) {
   const log = join(base, "runs");
   writeFileSync(log, "");
   const env = {
-    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_HELD: "", LOG: log,
+    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", LOG: log,
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
   };
   const run = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
@@ -49,7 +49,7 @@ export function setup(t, more = {}) {
     check: ["check"], ...more,
   }));
   commit(root, "src.txt", "one");
-  return { base, root, env, git, w, start, commit, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
+  return { base, root, env, run, git, w, start, commit, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
 }
 export const ok = (r) => {
   assert.equal(r.status, 0, r.stderr + r.stdout);
@@ -58,4 +58,12 @@ export const ok = (r) => {
 export const refused = (r, about) => {
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stderr ?? r.out, about);
+};
+export const until = async (what) => {
+  for (let i = 0; i < 200; i++) {
+    const r = what();
+    if (r) return r;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail("waited for nothing");
 };

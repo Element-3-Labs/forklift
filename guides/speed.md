@@ -21,3 +21,12 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 
 Compare before and after with the same change, twice each, with nothing else running. Processor time (`time`) varies less than
 elapsed time on a busy computer. Keep a change only if it helps.
+
+## Where the time went
+
+`forklift stats` answers from what really ran, over the last days (`--days=30`): for each task how often it ran, failed or was skipped, its
+usual time and the time spent waiting; how branches landed; the slowest tests; and the unstable ones.
+
+- **Much waiting:** too much is heavy, or too much is asked for. Look at the choice of tests before adding places.
+- **Little skipped:** the `inputs` of a task are too wide, or something changes a file at each run.
+- **One slow test** often costs more than a hundred others: repair or split it first.

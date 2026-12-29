@@ -18,6 +18,20 @@ moving, who waits, and which session can be closed.
 - Give the time left only with a basis, such as the pace so far or an earlier run. Otherwise leave it out.
 - Never write 100% while something is left: say that the step is done, and go on.
 
+### Never silent, whatever happens
+
+An agent that waits for a command says nothing, and one that works may forget to. So don't rely on memory:
+
+- **Follow long commands.** Start them in the background, then `forklift follow`: it prints a line every 25 seconds, and ends with
+  what it follows. Run it with what wakes the agent at each line (in Claude Code, the Monitor tool), and pass each line on.
+- **Hooks for Claude Code.** `forklift init --hooks` adds them to the project's `.claude/settings.json`. They refuse a long forklift
+  command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
+  while something is left.
+- **Notifications.** The person is told on their desktop when a branch is merged or refused, when the full run ends, and, with the
+  hooks, when a session completes its task. `"notify": false` turns them off for a project, `FORKLIFT_NOTIFY=off` for a person;
+  `FORKLIFT_NOTIFY=/path/to/program` sends them elsewhere (it gets the title and the text).
+- **`forklift watch`** in a terminal shows every worktree live, without asking any agent.
+
 ## A task with several steps
 
 Name them once, in the worktree of the task. `forklift status` then shows them to everybody.

@@ -18,7 +18,7 @@ Read `guides/principles.md` first, once per session. Then only the guides that t
 | --- | --- |
 | `setup` | A new project: `guides/new-project.md`. One with code already: `guides/existing-project.md` |
 | `audit` | `guides/audit.md` |
-| `speed` | `guides/speed.md`, then the guide that it points to |
+| `speed` | `forklift stats` and `guides/speed.md`, then the guide that it points to |
 | `task` | `guides/agent-rules.md`: take a worktree, work, check, land, give back. `guides/reporting.md`: what to tell the person meanwhile |
 | `guide <topic>` | Read `guides/<topic>.md` and apply it to this project |
 

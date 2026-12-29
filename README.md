@@ -7,7 +7,10 @@ branch. It works with any technology, and knows nothing of any particular projec
 - **Merges in turn.** The main branch only receives what was tested on top of it.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
-- **Progress you can follow.** How far each agent is, from anywhere, and a check that nothing is left before a task ends.
+- **Progress you can follow.** How far each agent is, live, a word from it at least every 30 seconds, and a notification when
+  something is merged, fails or is completed.
+- **Nothing lost.** What isn't committed is saved before a worktree is removed, and can be brought back.
+- **Numbers.** Where the time went, what was saved, which tests are slow or unstable.
 - **Guidelines** for new and existing projects, that agents can read: `forklift guide`.
 
 ## Install
@@ -31,8 +34,8 @@ is; the skill does what needs judgment.
 
 ```sh
 cd my-project
-forklift init      # finds the technologies, writes forklift.json and the rules for agents
-forklift doctor    # what to improve, and which guide says how
+forklift init --hooks   # finds the technologies, writes forklift.json and the rules for agents
+forklift doctor         # what to improve, and which guide says how
 ```
 
 Then, for each task:
@@ -69,7 +72,7 @@ forklift give
 | Who has which worktree, the queue | `.git/forklift` |
 | Finished results | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
 
-macOS and Linux. Nothing is sent anywhere, and `forklift` never pushes.
+macOS and Linux, both tested on every push. Nothing is sent anywhere, and `forklift` never pushes.
 
 ## Working on forklift
 

@@ -62,7 +62,8 @@ export function next(all, now = Date.now(), patience = PATIENCE) {
     : [...waiting].sort((a, b) => a.expected - b.expected || older(a, b))[0];
 }
 
-function line(dir) {
+/** Those that wait, with what they said of themselves. */
+export function line(dir) {
   const out = [];
   for (const f of readdirSync(dir)) {
     const pid = Number(f.match(/^wait-(\d+)$/)?.[1]);
@@ -86,18 +87,23 @@ function pressed() {
   }
 }
 
-/** Waits for one of the `places` in `dir`; returns what gives it back. */
+/** Waits for one of the `places` in `dir`; returns what gives it back, or null once `settled()` says that it isn't needed any more. */
 export async function turn(
   dir,
-  { places = 1, expected = 300, last = false, every = 300, patience = PATIENCE, short = pressed, waiting = () => {} } = {},
+  { places = 1, expected = 300, last = false, every = 300, patience = PATIENCE, short = pressed, waiting = () => {}, about = {}, settled = () => false } = {},
 ) {
   mkdirSync(dir, { recursive: true });
   const ticket = join(dir, `wait-${process.pid}`);
   const leave = () => rmSync(ticket, { force: true });
-  writeFileSync(`${ticket}.new`, JSON.stringify({ at: Date.now(), expected, last }));
+  writeFileSync(`${ticket}.new`, JSON.stringify({ at: Date.now(), expected, last, ...about }));
   renameSync(`${ticket}.new`, ticket);
   process.on("exit", leave);
   for (let told = false; ; ) {
+    if (settled()) {
+      process.off("exit", leave);
+      leave();
+      return null;
+    }
     const mine = next(line(dir), Date.now(), patience)?.pid === process.pid;
     const given = mine && places > 1 && short() ? 1 : places;
     for (let i = 0; mine && i < given; i++) {
@@ -110,7 +116,9 @@ export async function turn(
         rmSync(place, { force: true });
       };
       process.on("exit", free);
-      return free;
+      if (!settled()) return free;
+      free(); // settled just before the place was given back
+      return null;
     }
     if (!told) waiting();
     told = true;
