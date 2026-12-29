@@ -298,6 +298,19 @@ test("init finds what a project is made of", (t) => {
   ok(bare.w(bare.root, "status"));
 });
 
+test("a project's first settings land with worklane itself", (t) => {
+  const p = repo(t, { "a.txt": "a" });
+  const first = p.lane("setup");
+  p.git(p.root, "worktree", "add", "-q", "-b", "setup", first);
+  ok(p.w(first, "init"));
+  writeFileSync(join(first, "worklane.json"), JSON.stringify({ tasks: { t: { run: "test -e worklane.json" } }, check: ["t"] }));
+  p.git(first, "add", "-A");
+  p.git(first, "commit", "-qm", "setup");
+  ok(p.w(first, "land"));
+  assert.ok(existsSync(join(p.root, "worklane.json")));
+  ok(p.w(p.root, "take", "next"));
+});
+
 test("init keeps what is there, and can be run again", (t) => {
   const p = repo(t, { "CLAUDE.md": "# Mine\n\nKeep this.\n" });
   ok(p.w(p.root, "init"));

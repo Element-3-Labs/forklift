@@ -85,7 +85,8 @@ export function project(cwd = process.cwd()) {
     state: join(common, "worklane"),
     /** Finished results, which can all be made again. */
     cache: join(base, id),
-    settings: settings(root),
+    // The first time, they are only in the branch that brings them.
+    settings: settings(existsSync(join(root, "worklane.json")) ? root : realpathSync(here)),
   };
 }
 
