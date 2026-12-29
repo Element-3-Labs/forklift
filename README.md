@@ -5,8 +5,7 @@
   </picture>
 </h1>
 
-Several people or AI agents on one computer, in one repository, without waiting for each other's builds or breaking the main
-branch. It works with any technology, and knows nothing of any particular project: each describes itself in `forklift.json`.
+Several people or AI agents on one computer, in one repository, without waiting for each other's builds or breaking the main branch. It works with any technology, and knows nothing of any particular project: each describes itself in `forklift.json`.
 
 - **Permanent worktrees.** Take one for a task, give it back after. Its builds stay ready.
 - **Merges in turn.** The main branch only receives what was tested on top of it.
