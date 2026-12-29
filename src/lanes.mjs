@@ -1,6 +1,7 @@
 // Permanent worktrees ("lanes"). An agent takes one for a task and gives it back; the folder stays, with
 // its builds. Switching branch only rewrites the files that differ, and dates them now, so build
 // tools see exactly what changed.
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -10,7 +11,7 @@ import { git, readJson, Refused, tryGit, worktrees, writeJson } from "./project.
 import { note } from "./events.mjs";
 import { notify } from "./notify.mjs";
 import { programsIn } from "./programs.mjs";
-import { forget, overall, stepsIn } from "./progress.mjs";
+import { announce, forget, overall, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
 import { hashOf, runTasks, shell } from "./results.mjs";
 import { save as keepWork } from "./rescue.mjs";
@@ -30,16 +31,22 @@ const contains = (dir, commit, of) => tryGit(dir, "merge-base", "--is-ancestor",
 
 /** Runs the install commands whose files changed since the last time in this lane. */
 export async function install(p, name, dir) {
-  const done = laneState(p, name).installed ?? {};
-  for (const { when, run } of p.settings.install) {
-    const key = hashOf(dir, when);
-    if (done[run] === key) continue;
-    if ((await shell(run, { cwd: dir, stdio: ["ignore", process.stderr, process.stderr] })) !== 0)
-      throw new Refused(`"${run}" failed in ${dir}.`);
-    done[run] = key;
-    save(p, name, { installed: done });
+  // It can take minutes in a new worktree: whoever follows sees it.
+  const news = announce(p, "install", dir, { id: randomUUID() });
+  try {
+    const done = laneState(p, name).installed ?? {};
+    for (const { when, run } of p.settings.install) {
+      const key = hashOf(dir, when);
+      if (done[run] === key) continue;
+      if ((await shell(run, { cwd: dir, stdio: ["ignore", process.stderr, process.stderr] })) !== 0)
+        throw new Refused(`"${run}" failed in ${dir}.`);
+      done[run] = key;
+      save(p, name, { installed: done });
+    }
+    await reuseBuilds(p, dir);
+  } finally {
+    news.end();
   }
-  await reuseBuilds(p, dir);
 }
 
 /** The worktree `name`, made if it doesn't exist, without a branch. */

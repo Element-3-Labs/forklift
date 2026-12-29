@@ -168,6 +168,26 @@ test("follow gives a line for what runs, and ends with it", async (t) => {
   assert.equal((await going).status, 0);
 });
 
+test("follow also sees what installs a worktree, before the first task", async (t) => {
+  const p = setup(t, { install: [{ when: ["src.txt"], run: "sleep 2" }] });
+  const going = p.start(p.root, "full");
+  const r = await p.start(p.root, "follow");
+  assert.match(r.out, /^\*\*PROGRESS \d+%\*\* - install[\s\S]*install: ended\n/);
+  assert.equal((await going).status, 0);
+});
+
+test("what a command killed while it wrote leaves is removed, never what a living one writes", (t) => {
+  const p = setup(t);
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  const at = (...f) => join(p.root, ".git", "forklift", ...f);
+  const left = (pid) => [at("queue", `wait-${pid}.new`), at("queue", `0.${pid}`), at("queue", `0.gone-${pid}`), at("progress", `run-${pid}-check.json.${pid}`)];
+  for (const d of ["queue", "progress"]) mkdirSync(at(d), { recursive: true });
+  for (const f of [...left(gone), ...left(process.pid)]) writeFileSync(f, "");
+  ok(p.w(p.root, "status"));
+  assert.deepEqual(left(gone).filter(existsSync), []);
+  assert.deepEqual(left(process.pid).filter((f) => !existsSync(f)), []);
+});
+
 test("the hook keeps worktrees, long commands, silence and the last line right", (t) => {
   const p = setup(t);
   const dir = ok(p.w(p.root, "take", "a"));

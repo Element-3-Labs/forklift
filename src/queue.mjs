@@ -62,10 +62,15 @@ export function next(all, now = Date.now(), patience = PATIENCE) {
     : [...waiting].sort((a, b) => a.expected - b.expected || older(a, b))[0];
 }
 
-/** Those that wait, with what they said of themselves. */
+// What a process writes before it renames or links it: its number is in the name.
+const PART = /^(?:wait-(\d+)\.new|\d+\.(?:gone-)?(\d+))$/;
+
+/** Those that wait, with what they said of themselves. What a killed process left is removed. */
 export function line(dir) {
   const out = [];
   for (const f of readdirSync(dir)) {
+    const part = PART.exec(f);
+    if (part && !alive(Number(part[1] ?? part[2]))) rmSync(join(dir, f), { force: true });
     const pid = Number(f.match(/^wait-(\d+)$/)?.[1]);
     if (!pid) continue;
     if (!alive(pid)) rmSync(join(dir, f), { force: true });

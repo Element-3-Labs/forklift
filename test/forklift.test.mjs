@@ -108,7 +108,7 @@ test("init keeps a project's own checks and its folder of worktrees", (t) => {
     "package.json": { scripts: { typecheck: "x", test: "y", check: "z", "test:related": "r", "test:full": "f" } }, "pnpm-lock.yaml": "",
     "Cargo.toml": "", "Cargo.lock": "", ".gitignore": ".claude/worktrees/\n",
   });
-  ok(p.w(p.root, "init"));
+  assert.match(ok(p.w(p.root, "init")), /Look at "test:full"/);
   const s = p.settings();
   assert.equal(s.folder, ".claude/worktrees");
   assert.deepEqual(s.check, ["typecheck", "check", "test:related"]);
@@ -175,6 +175,17 @@ test("doctor names what is missing, with its guide", (t) => {
   assert.match(r.stdout, /✗ No secrets in git[\s\S]*\.env\n {4}forklift guide safety/);
   assert.match(r.stdout, /✓ Agents are told how to work here/);
   for (const [, topic] of r.stdout.matchAll(/forklift guide (\S+)/g)) ok(p.w(p.root, "guide", topic));
+});
+
+test("doctor names the ignored .env files that no worktree gets", (t) => {
+  const p = repo(t, { "package.json": {}, ".gitignore": ".env*\n.worktrees\n" });
+  ok(p.w(p.root, "init"));
+  const about = () => p.w(p.root, "doctor").stdout.match(/. The worktrees get the files.*(\n {4}.*)?/)?.[0];
+  assert.equal(about(), undefined, "nothing to say without one");
+  writeFileSync(join(p.root, ".env.local"), "KEY=1");
+  assert.match(about(), /^✗[\s\S]*\.env\.local/);
+  writeFileSync(join(p.root, "forklift.json"), JSON.stringify({ ...p.settings(), install: [{ when: ["package.json"], run: "cp ../../.env.local ." }] }));
+  assert.match(about(), /^✓/);
 });
 
 test("the README is the only documentation: whole, and about no project", () => {

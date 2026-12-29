@@ -101,7 +101,12 @@ export function announce(p, name, at, first = {}) {
 export function running(p) {
   let files = [];
   try {
-    files = readdirSync(folder(p)).filter((f) => /^run-.*\.json$/.test(f));
+    files = readdirSync(folder(p)).filter((f) => {
+      // Killed between writing a file and renaming it.
+      const part = /^run-.*\.json\.(\d+)$/.exec(f);
+      if (part && !alive(Number(part[1]))) rmSync(join(folder(p), f), { force: true });
+      return /^run-.*\.json$/.test(f);
+    });
   } catch {}
   const all = [];
   for (const f of files) {

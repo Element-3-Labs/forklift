@@ -164,6 +164,8 @@ export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
     writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}), ...(hooks === false ? { hooks } : {}) }, null, 2)}\n`);
     said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${check.join(", ") || "none found, write them"}${full.length > 0 ? `; full run: ${full.join(", ")}` : ""}`);
   }
+  const remote = first ? (readJson(file).full ?? []).filter((n) => OWN.all.includes(n)) : [];
+  for (const n of remote) said.push(`Look at "${n}": if it only starts the tests on a server, take it out of "full", which would pass without running them`);
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");
   if (tryGit(root, "check-ignore", "-q", `${folder}/x`) === null) {
     const ignore = join(root, ".gitignore");

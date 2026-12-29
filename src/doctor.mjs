@@ -26,7 +26,11 @@ export function doctor(p) {
   say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");
   say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
   const old = worktrees(p.root).slice(1).map((w) => w.dir).filter((d) => dirname(d) !== join(p.root, settings.folder) || !/^(lane-\d+|landing|full)$/.test(basename(d)));
-  say(old.length === 0, "No worktree is left from before", "worktrees", `forklift init --clean saves their work and removes them: ${old.join(", ")}`);
+  say(old.length === 0, "No worktree is left from before", "worktrees", `forklift remove <worktree> saves its work and removes it: ${old.join(", ")}\n    (forklift init --clean removes them all, and also empties the builds of the main checkout)`);
+  // Git doesn't bring them into a worktree. Whether they belong there is for the project to say.
+  const env = git(p.root, "ls-files", "-oi", "--exclude-standard", "--directory").split("\n").filter((f) => /(^|\/)\.env(\.[^/]+)?$/.test(f));
+  const missing = env.filter((f) => !settings.install.some((i) => i.run.includes(f)));
+  if (env.length > 0) say(missing.length === 0, "The worktrees get the files that git ignores and the project reads", "worktrees", `Only the main checkout has ${missing.join(", ")}. If the checks need them, copy them with a command in "install".`);
   const shown = settings.warm.filter((w) => tryGit(root, "check-ignore", "-q", w) === null && tryGit(root, "check-ignore", "-q", `${w}/x`) === null);
   say(shown.length === 0, "Build folders are ignored by git", "caches", `Add to .gitignore: ${shown.join(", ")}`);
   const locks = files.filter((f) => LOCKS.includes(f));
