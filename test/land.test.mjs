@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { withPresets } from "../src/presets.mjs";
 import { BIN, ok, refused, setup, until } from "./helpers.mjs";
 
 test("land: checked on top of main, main's checkout keeps its own changes", (t) => {
@@ -124,4 +125,20 @@ test("while the full checks fail, only a repair lands", (t) => {
   ok(p.w(p.root, "full"));
   p.commit(dir, "c.txt", "c");
   ok(p.w(dir, "land"));
+});
+
+test("only landing and the full run get the variables of checkEnv, and the project's own win", (t) => {
+  const seen = 'echo "$FORKLIFT_LANE=$CARGO_INCREMENTAL,$MINE" >> "$LOG"';
+  const p = setup(t, { presets: ["cargo"], checkEnv: { MINE: "1" }, tasks: { check: { run: seen } }, check: ["check"] });
+  delete p.env.CARGO_INCREMENTAL;
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.commit(dir, "a.txt", "a");
+  ok(p.w(dir, "check"));
+  ok(p.w(dir, "land"));
+  ok(p.w(p.root, "full"));
+  assert.deepEqual(p.runs().trim().split("\n"), ["lane-1=,", "landing=0,1", "full=0,1"]);
+  // A project that names its build but not the preset, and wants the cache back.
+  const named = (more) => withPresets({ presets: [], install: [], warm: [], cores: [], builds: [{ kind: "cargo", at: "server" }], ...more }).checkEnv;
+  assert.deepEqual(named({}), { CARGO_INCREMENTAL: "0" });
+  assert.deepEqual(named({ checkEnv: { CARGO_INCREMENTAL: "1" } }), { CARGO_INCREMENTAL: "1" });
 });

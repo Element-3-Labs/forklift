@@ -3,8 +3,12 @@
 //   install   commands to run in a worktree when one of the files `when` changed
 //   warm      folders of unfinished work, kept in each worktree and never shared
 //   cores     environment variables that limit the processors of a build
+//   checkEnv  environment variables of the tasks in `landing` and `full`, where nobody edits
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+// The incremental cache takes GBs, and only helps who builds again after each edit.
+const CARGO_CHECKS = { CARGO_INCREMENTAL: "0" };
 
 export const PRESETS = {
   pnpm: {
@@ -19,7 +23,7 @@ export const PRESETS = {
   bun: { install: [{ when: ["bun.lock", "bun.lockb"], run: "bun install --frozen-lockfile" }], warm: ["node_modules"] },
   uv: { install: [{ when: ["uv.lock"], run: "uv sync --frozen" }], warm: [".venv"] },
   composer: { install: [{ when: ["composer.lock"], run: "composer install" }], warm: ["vendor"] },
-  cargo: { warm: ["target"], cores: ["CARGO_BUILD_JOBS"] },
+  cargo: { warm: ["target"], cores: ["CARGO_BUILD_JOBS"], checkEnv: CARGO_CHECKS },
   go: { cores: ["GOMAXPROCS"] },
   make: { cores: ["CMAKE_BUILD_PARALLEL_LEVEL"] },
   vite: { warm: ["node_modules/.vite"] },
@@ -38,9 +42,11 @@ export const MADE = /(^|\/)(node_modules|\.DS_Store|\.turbo|\.vite|\.next|\.nuxt
  *   folder   everything the tool writes          copied   the part that is worth copying
  *   locks    open while the tool builds          not      with one of these, it can't be copied
  *   drop     removes from a copy what holds the path of the worktree it comes from
+ *   checkEnv as in a preset, for a project that names its build but not the preset
  */
 export const BUILDS = {
   cargo: {
+    checkEnv: CARGO_CHECKS,
     folder: "target",
     copied: "target/debug/build",
     locks: ["target/debug/.cargo-lock", "target/debug/.cargo-build-lock"],
@@ -67,5 +73,8 @@ export function withPresets(settings) {
     out.warm = [...new Set([...out.warm, ...(preset.warm ?? [])])];
     out.cores = [...new Set([...out.cores, ...(preset.cores ?? [])])];
   }
+  // What the project writes wins: a variable can be set back.
+  const known = [...settings.presets.map((n) => PRESETS[n]), ...settings.builds.map((b) => BUILDS[b.kind])];
+  out.checkEnv = Object.assign({}, ...known.map((k) => k?.checkEnv), settings.checkEnv);
   return out;
 }

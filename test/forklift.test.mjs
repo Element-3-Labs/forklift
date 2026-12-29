@@ -188,6 +188,17 @@ test("doctor names the ignored .env files that no worktree gets", (t) => {
   assert.match(about(), /^✓/);
 });
 
+test("doctor asks for Rust builds with little debug info", (t) => {
+  const p = repo(t, { "server/Cargo.lock": "", "server/Cargo.toml": '[workspace]\n[profile.dev.package."*"]\ndebug = false\n' });
+  ok(p.w(p.root, "init"));
+  const about = () => p.w(p.root, "doctor").stdout.match(/. Rust debug builds.*(\n {4}.*)?/)?.[0];
+  assert.match(about(), /^✗[\s\S]*server\/Cargo\.toml/, "the libraries alone aren't enough");
+  for (const [value, sign] of [["false", "✓"], ['"line-tables-only"', "✓"], ["true", "✗"]]) {
+    writeFileSync(join(p.root, "server/Cargo.toml"), `[profile.dev]\nopt-level = 0\ndebug = ${value} # why\n\n[profile.release]\ndebug = false\n`);
+    assert.ok(about().startsWith(sign), value);
+  }
+});
+
 test("the README is the only documentation: whole, and about no project", () => {
   const root = join(dirname(BIN), "..");
   const cli = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8" }).stdout;

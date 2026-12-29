@@ -84,6 +84,8 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   if (reuse(key)) return skipped(0);
   let free = () => {};
   const env = placeOf(project, at);
+  // Nobody edits in these two: what only speeds up the next edit is left out.
+  if (["landing", "full"].includes(env.FORKLIFT_LANE)) for (const [v, value] of Object.entries(settings.checkEnv)) env[v] = process.env[v] || String(value);
   const id = randomUUID();
   // What decides by itself what to run takes a different time each time.
   const news = announce(project, name, at, { id, of, waiting: !!task.heavy && !process.env.FORKLIFT_HELD, ...(task.queued ? {} : { expected: before?.seconds, before: before?.tests }) });

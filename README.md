@@ -297,6 +297,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `install` | Commands run in a lane when one of the files `when` changed |
 | `warm` | Build folders that stay in each lane. Emptied only when asked |
 | `cores` | Variables that limit the processors of a build |
+| `checkEnv` | Variables of the tasks in `landing` and `full` only, where nobody edits. Rust gets `{ "CARGO_INCREMENTAL": "0" }`; what you write here wins |
 | `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
 | `prepare` | Tasks that make a worktree ready once it is given back |
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
@@ -337,7 +338,7 @@ run in one folder: one for each lane, each on its own port.
 
 **Rust.** `target` stays in its lane, with its incremental cache: `rustc` ignores one that comes from another folder.
 Always build the whole workspace with the same options: with `-p`, Cargo picks other features and compiles the libraries
-again. `debug = "line-tables-only"` halves the size of a debug build. Put integration tests in one program (`tests/it/main.rs`).
+again. Put integration tests in one program (`tests/it/main.rs`). Keep debug info out: see [small builds](#the-disk-what-to-share-and-what-not).
 
 **Go.** Its build cache is shared and safe between folders already. Only limit what runs at once.
 
@@ -503,6 +504,31 @@ there can be deleted at any time.
   of the compiler in the detailed output: the short one may name a package only once.
 - Leave out of a build what the program can read when it runs, in development only: migrations, templates, test data.
   Find it from the folder that the program runs in, never from the path where it was compiled.
+
+### Keep each worktree's build small
+
+What can't be shared is on the disk once for each worktree, so each GB saved there counts several times.
+
+- **Measure what is really used.** `du` and the Finder count shared blocks once for each copy. Outside libraries and `node_modules` are
+  often shared already; what remains is mostly the project's own code.
+- **Only as many `worktrees` as tasks that really run at once.** One is made when it is first needed, and then keeps its builds.
+- **No cache for the next edit where nobody edits.** `landing` and `full` build Rust without the incremental cache (`checkEnv`). One made
+  there before stays until you remove `target/debug/incremental`, while nothing builds.
+- **Little debug info.** In Rust, for the project and for the libraries:
+
+  ```toml
+  [profile.dev]
+  debug = false
+
+  [profile.dev.package."*"]
+  debug = false
+  ```
+
+  Compiler errors, failed tests and panics still name their file and line, and backtraces their functions. Only the lines of the callers in
+  a backtrace and the debugger are lost. For the rare run that needs them, which compiles the project's code again:
+  `CARGO_PROFILE_DEV_DEBUG=line-tables-only RUST_BACKTRACE=1 cargo test <name>`. Write that in the project's rules for agents.
+- **No second cache on top.** `sccache` saves time, not room: each worktree keeps its `target`, and the cache is added to it.
+- **Never one `target` for every worktree** (`CARGO_TARGET_DIR`): see above why.
 
 ### Room
 

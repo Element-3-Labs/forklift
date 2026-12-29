@@ -9,6 +9,12 @@ import { git, tryGit, worktrees } from "./project.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
 
+/** Whether [profile.dev] of this Cargo.toml leaves out most of the debug info. */
+const smallDebug = (toml) => {
+  const dev = toml.split(/^\s*(?=\[)/m).find((part) => /^\[profile\.dev\]/.test(part)) ?? "";
+  return /^\s*debug\s*=\s*(false|0|"none"|"line-(tables|directives)-only")\s*(#.*)?$/m.test(dev);
+};
+
 export function doctor(p) {
   const { here: root, settings } = p;
   const files = git(root, "ls-files").split("\n");
@@ -43,6 +49,10 @@ export function doctor(p) {
   say(stale.length === 0, "The rules and hooks are those of this version of forklift", "agent-rules", `forklift update ${JSON.stringify(p.root)} refreshes ${stale.join(", ")}.`);
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
+
+  // The whole debug info of a Rust build is on the disk once for each worktree.
+  const heavy = files.filter((f) => /(^|\/)Cargo\.lock$/.test(f)).map((f) => f.replace(/lock$/, "toml")).filter((f) => !smallDebug(text(f)));
+  if (files.some((f) => /(^|\/)Cargo\.lock$/.test(f))) say(heavy.length === 0, "Rust debug builds hold little debug info", "caches", `Set debug = false (or "line-tables-only") under [profile.dev] in ${heavy.join(", ")}: every worktree has its own copy.`);
 
   // Big packages that most changes touch are compiled again each time.
   const lines = new Map();

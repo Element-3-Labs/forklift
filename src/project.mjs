@@ -55,6 +55,7 @@ const DEFAULTS = {
   install: [],
   warm: [],
   cores: [],
+  checkEnv: {},
   builds: [],
   tasks: {},
   check: [],
