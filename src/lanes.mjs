@@ -194,23 +194,26 @@ export function describe(p) {
   });
 }
 
-/** Removes those of `folders` that git ignores and holds nothing of: only they can be made again. Returns them. */
-export function emptyIn(dir, folders) {
+/** Removes those of `folders` that git ignores and holds nothing of: only they can be made again. Returns them. `look`: only says their paths. */
+export function emptyIn(dir, folders, { look = false } = {}) {
   const there = folders.filter((w) => existsSync(join(dir, w)) && tryGit(dir, "check-ignore", "-q", w) !== null && git(dir, "ls-files", "--", w) === "");
+  if (look) return there.map((w) => join(dir, w));
   for (const w of there) rmSync(join(dir, w), { recursive: true, force: true });
   return there;
 }
 
+/** The lanes that nobody has and where nothing runs, the one given back first in front. */
+export const freeLanes = (p) =>
+  [...names(p), FULL]
+    .filter((n) => existsSync(laneFolder(p, n)) && !laneState(p, n).branch && programsIn(realpathSync(laneFolder(p, n))).length === 0)
+    .sort((a, b) => (laneState(p, a).givenAt ?? 0) - (laneState(p, b).givenAt ?? 0));
+
 /** Empties the build folders of the lanes nobody has, the oldest first, until `enough()`. */
 export function empty(p, enough) {
   const removed = [];
-  const open = [...names(p), FULL]
-    .filter((n) => existsSync(laneFolder(p, n)) && !laneState(p, n).branch)
-    .sort((a, b) => (laneState(p, a).givenAt ?? 0) - (laneState(p, b).givenAt ?? 0));
-  for (const n of open) {
+  for (const n of freeLanes(p)) {
     if (enough()) break;
     const dir = realpathSync(laneFolder(p, n));
-    if (programsIn(dir).length > 0) continue;
     removed.push(...emptyIn(dir, p.settings.warm).map((w) => `${n}/${w}`));
     save(p, n, { installed: {} });
   }

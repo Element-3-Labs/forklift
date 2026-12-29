@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { statfsSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,6 +15,7 @@ import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
 import { busy } from "../src/queue.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
+import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
@@ -49,13 +49,18 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   stats [--days=n]   where the time went, what was saved, the slowest and the unstable tests
 
   status             who has which worktree, the queue, the last full run, the disk
+  space [--later]    what can be removed safely when the disk runs low, to ask the person: first in this project,
+                     then on the whole disk (--later: they would rather not, today)
+  clean <name>...    removes what they chose from that list
   clean [--now]      empties the builds of free worktrees when the disk is short (--now: in any case;
                      --all: removes every worktree that nobody uses;
                      --programs: stops what still runs from removed worktrees)`;
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"] };
+const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"] };
+// After these, whoever ran them hears that the disk runs low.
+const ASKING = ["take", "give", "check", "run", "land"];
 
 async function main() {
   if (command === "queue") {
@@ -92,10 +97,7 @@ async function main() {
   }
   const p = project();
   const { main: branch } = p.settings;
-  const freeGb = () => {
-    const s = statfsSync(p.root);
-    return (s.bavail * s.bsize) / 1024 ** 3;
-  };
+  const freeGb = () => freeOn(p);
   const tidy = (enough) => {
     const removed = empty(p, enough);
     if (removed.length > 0) console.error(`Disk short: emptied ${removed.join(", ")}. ${Math.round(freeGb())} GB free.`);
@@ -108,7 +110,6 @@ async function main() {
       const start = Date.now();
       const dir = await take(p, words[0]);
       note(p, { kind: "take", seconds: (Date.now() - start) / 1000 });
-      tidy(roomy);
       return console.log(dir);
     }
     case "give": {
@@ -231,7 +232,7 @@ async function main() {
       const left = leftovers(p);
       for (const l of left) console.log(`left     ${l.command} (${l.pid}) for ${l.since}, from ${l.from}, which is gone`);
       if (left.length > 0) console.log("         forklift clean --programs stops them");
-      return console.log(`disk     ${Math.round(freeGb())} GB free (builds are emptied below ${p.settings.keepFree})`);
+      return console.log(`disk     ${Math.round(freeGb())} GB free ${freeGb() < p.settings.keepFree ? `, under ${p.settings.keepFree}: forklift space shows what can be removed` : ""}`);
     }
     case "steps":
       return console.log(overallLine(setSteps(p, laneAt(p, p.here), words)));
@@ -264,7 +265,12 @@ async function main() {
       console.log("**TASK COMPLETED**");
       return console.error("\nOnly if everything asked for is done and no question to the user is open. Otherwise say what is left.");
     }
+    case "space":
+      if (!has("--later")) return console.log(await space(p));
+      later(p);
+      return console.log("Not asked again for a day.");
     case "clean": {
+      if (words.length > 0) return console.log(cleanItems(p, words));
       if (has("--programs")) {
         const left = leftovers(p);
         for (const l of left) {
@@ -294,3 +300,7 @@ try {
   console.error(e instanceof Refused ? e.message : e);
   process.exitCode = 1;
 }
+if (ASKING.includes(command) && !process.env.FORKLIFT_RUN)
+  try {
+    askForSpace(project());
+  } catch {} // said above already

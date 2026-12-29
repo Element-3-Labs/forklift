@@ -14,6 +14,7 @@ export const KINDS = {
   blocked: { icon: "⏸️", sound: ALERT },
   needed: { icon: "🙋", sound: ALERT },
   taken: { icon: "🚧", sound: ALERT },
+  low: { icon: "💾", sound: ALERT },
   passed: { icon: "🟢" },
   failed: { icon: "🔴", sound: ALERT },
 };

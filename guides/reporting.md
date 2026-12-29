@@ -44,6 +44,7 @@ sound can wait.
 | ⏸️ | `blocked` | The agent ends with `**WAITING FOR MERGE**` (hooks) | alert |
 | 🙋 | `needed` | The agent asks something, or waits for a permission (hooks) | alert |
 | 🚧 | `taken` | A task can't start: every worktree is taken | alert |
+| 💾 | `low` | The disk runs low: an agent will ask what to clean | alert |
 | 🟢 | `passed` | The full run passed | no |
 | 🔴 | `failed` | The full run failed | alert |
 

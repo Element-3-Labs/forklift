@@ -35,6 +35,14 @@ there can be deleted at any time.
 
 ## Room
 
-Below `keepFree` GB, `take` empties the builds of lanes that nobody has, the oldest first. Only ignored folders named in
-`warm` are ever removed. On APFS, btrfs and XFS copies share their blocks: folder sizes add up to more than what they use.
+Nothing is removed without asking. Below `keepFree` GB, forklift tells the person (💾), and tells the agent whose command just ended to
+ask them, once an hour for all the agents of a project:
+
+1. `forklift space` lists what can be made again, with its size: **first in the project** (builds of free worktrees, kept
+   results, builds of the main checkout), **then on the whole disk** (what npm, pnpm, cargo, Homebrew, Xcode and others downloaded or built).
+2. Show the list, and ask which to remove. Propose the project first, and the disk only if that isn't enough.
+3. `forklift clean <name>...` removes those, and only those. What a program is using is kept, and said.
+4. "No" is an answer: `forklift space --later`, and nobody asks again for a day.
+
+Containers, virtual machines, the trash and personal files are not in the list: they may hold what exists nowhere else. On APFS, btrfs and XFS copies share their blocks: folder sizes add up to more than what they use.
 Never delete automatically: secrets, uploads, databases, uncommitted work.

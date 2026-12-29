@@ -48,7 +48,7 @@ export function doctor(p) {
 
   const s = statfsSync(root);
   const free = (s.bavail * s.bsize) / 1024 ** 3;
-  say(free >= settings.keepFree, `The disk has room (${Math.round(free)} GB)`, "caches", "forklift clean --now");
+  say(free >= settings.keepFree, `The disk has room (${Math.round(free)} GB)`, "caches", "forklift space");
   const memory = totalmem() / 1024 ** 3;
   say(memory / settings.places >= 12, `Memory for ${settings.places} heavy jobs at once (${Math.round(memory)} GB)`, "queue", 'Lower "places": when memory is short, one job at a time is faster.');
   if (process.platform === "darwin" || process.platform === "linux") {

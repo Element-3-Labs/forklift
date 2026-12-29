@@ -51,6 +51,9 @@ forklift give
 The first `init` removes the project's old worktrees, after saving their work, and empties its builds:
 [what it cleans](guides/existing-project.md#a-clean-start). `--keep` leaves them.
 
+When the disk runs low, the agents ask before cleaning: `forklift space` lists what can be made again, in the project, then on the
+whole disk.
+
 `forklift status` shows who has what, and how far it is; `forklift progress` what runs here; `forklift done` whether the task can end. `forklift help` lists the commands.
 
 ## Guides

@@ -29,10 +29,10 @@
 | `folder` | Where the worktrees are, ignored by git |
 | `worktrees` | How many tasks at once. Landing and the full run have one more each |
 | `places` | How many heavy tasks run at once |
-| `keepFree` | GB of free disk below which builds of free lanes are emptied |
+| `keepFree` | GB of free disk below which the person is asked what to clean (`caches`) |
 | `presets` | What is known of a technology: see `technologies` |
 | `install` | Commands run in a lane when one of the files `when` changed |
-| `warm` | Build folders that stay in each lane. Only these are ever emptied |
+| `warm` | Build folders that stay in each lane. Emptied only when asked |
 | `cores` | Variables that limit the processors of a build |
 | `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
 | `prepare` | Tasks that make a worktree ready once it is given back |
