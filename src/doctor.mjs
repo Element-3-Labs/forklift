@@ -42,7 +42,7 @@ export function doctor(p) {
     lines.set(pkg, (lines.get(pkg) ?? 0) + text(f).split("\n").length);
   }
   const large = [...lines].filter(([, n]) => n > 40_000).map(([d, n]) => `${d} (${Math.round(n / 1000)}k lines)`);
-  if (lines.size > 0) say(large.length === 0, "No compiled package is very large", "structure", `Split along features: ${large.join(", ")}`);
+  if (lines.size > 0) say(large.length === 0, "No compiled package is very large", "structure", `Measure what a split would save: ${large.join(", ")}`);
 
   const s = statfsSync(root);
   const free = (s.bavail * s.bsize) / 1024 ** 3;

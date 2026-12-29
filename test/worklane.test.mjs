@@ -378,6 +378,13 @@ test("light tasks run together, and only what failed is shown", (t) => {
   assert.doesNotMatch(r.stdout + r.stderr, /fine-a|never/);
 });
 
+test("the status says that a full run is under way", (t) => {
+  const p = setup(t, { tasks: { a: { run: `node "${BIN}" status > ../status.txt` } }, check: ["a"], full: ["a"] });
+  ok(p.w(p.root, "full"));
+  assert.match(readFileSync(join(p.root, ".worktrees/status.txt"), "utf8"), /full +under way; before: never run/);
+  assert.match(p.w(p.root, "status").stdout, /full +passed on/);
+});
+
 test("the full run goes to the end, keeps its log, and says when it is due", (t) => {
   const p = setup(t, {
     tasks: { a: { run: "echo wrong-a; exit 1", heavy: true }, b: { run: "echo then-b", heavy: true } }, check: ["b"], full: ["a", "b"],

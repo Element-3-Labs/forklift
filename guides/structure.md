@@ -14,6 +14,11 @@ The structure decides how much is built and tested for each change, and how ofte
 
 When: it is compiled again for most changes, and that takes the time (measure first).
 
+Measure the most it can save before touching any code. Change one line, build, and look at the time of each package
+(`cargo build --timings`, the bundler's or the compiler's own report). The large package's share is the limit, and the
+real saving is smaller: what depends on the moved feature is still compiled, and the new package too. If builds in a
+warm worktree already take seconds, or if features and base use each other in both directions, leave it whole.
+
 1. List what each feature uses, and what uses it. Start with a large one that no other uses.
 2. Take the base out first: what the features need, without any feature's name.
 3. Move one feature for each merge, on a day when nobody edits it. Export it again under its old name, so that nothing

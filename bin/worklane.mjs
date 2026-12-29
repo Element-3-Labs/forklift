@@ -94,10 +94,11 @@ async function main() {
       const q = busy(join(p.state, "queue"));
       const l = busy(join(p.state, "landing"));
       const f = laneState(p, FULL).result;
+      const running = busy(join(p.state, "full")).working.length > 0 ? "under way; before: " : "";
       console.log(describe(p).join("\n"));
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
-      console.log(`full     ${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
+      console.log(`full     ${running}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
       if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
       return console.log(`disk     ${Math.round(freeGb())} GB free (builds are emptied below ${p.settings.keepFree})`);
     }
