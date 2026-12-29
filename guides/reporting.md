@@ -27,10 +27,29 @@ An agent that waits for a command says nothing, and one that works may forget to
 - **Hooks for Claude Code.** `forklift init --hooks` adds them to the project's `.claude/settings.json`. They refuse a long forklift
   command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
   while something is left.
-- **Notifications.** The person is told on their desktop when a branch is merged or refused, when the full run ends, and, with the
-  hooks, when a session completes its task. `"notify": false` turns them off for a project, `FORKLIFT_NOTIFY=off` for a person;
-  `FORKLIFT_NOTIFY=/path/to/program` sends them elsewhere (it gets the title and the text).
+- **Notifications** on the person's desktop, as below.
 - **`forklift watch`** in a terminal shows every worktree live, without asking any agent.
+
+### Notifications
+
+The icon says what happened, the text begins with the task. Those that need the person sound like an alert; those without a
+sound can wait.
+
+| Icon | Name | When | Sound |
+| --- | --- | --- | --- |
+| 🏁 | `completed` | The whole session is completed, and can be closed (hooks) | yes |
+| ✅ | `step` | A step of a task is done (`forklift step`) | no |
+| 🔀 | `merged` | A branch is merged | yes |
+| ⛔ | `refused` | A merge is refused: conflict, failed check | alert |
+| ⏸️ | `blocked` | The agent ends with `**WAITING FOR MERGE**` (hooks) | alert |
+| 🙋 | `needed` | The agent asks something, or waits for a permission (hooks) | alert |
+| 🚧 | `taken` | A task can't start: every worktree is taken | alert |
+| 🟢 | `passed` | The full run passed | no |
+| 🔴 | `failed` | The full run failed | alert |
+
+Those marked (hooks) need `forklift init --hooks`; run it again in a project that has older hooks. `"notify": false` turns all of them
+off for a project, `"notify": { "step": false }` only that one, and `FORKLIFT_NOTIFY=off` all of them for a person.
+`FORKLIFT_NOTIFY=/path/to/program` sends them elsewhere: it gets the title, the text and the name.
 
 ## A task with several steps
 

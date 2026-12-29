@@ -37,7 +37,7 @@
 | `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
 | `prepare` | Tasks that make a worktree ready once it is given back |
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
-| `notify` | `false`: no notifications on the desktop |
+| `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see `reporting` for their names) |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check` |

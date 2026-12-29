@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { KINDS } from "./notify.mjs";
 import { BUILDS, withPresets } from "./presets.mjs";
 
 /** An error that says what to do: shown without its stack. */
@@ -76,6 +77,8 @@ export function settings(root) {
   const unknown = Object.keys(own).filter((k) => !(k in DEFAULTS) && k !== "$schema");
   if (unknown.length > 0) throw new Refused(`Unknown settings in ${file}: ${unknown.join(", ")}`);
   const all = withPresets({ ...DEFAULTS, ...own });
+  const odd = typeof all.notify === "boolean" ? [] : Object.keys(all.notify ?? {}).filter((k) => !KINDS[k]);
+  if (odd.length > 0) throw new Refused(`${file}: "notify" names ${odd.join(", ")}: there are ${Object.keys(KINDS).join(", ")}.`);
   for (const list of ["check", "full", "prepare"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);

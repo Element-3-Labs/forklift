@@ -1,20 +1,53 @@
-// Tells the person on their desktop. FORKLIFT_NOTIFY=off turns it off; another value is a program that gets
-// the title and the text instead, to send them elsewhere.
+// Tells the person on their desktop, with an icon and a sound for each kind of event. FORKLIFT_NOTIFY=off turns it
+// off; another value is a program that gets the title, the text and the kind instead, to send them elsewhere.
 import { spawn } from "node:child_process";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { readJson, writeJson } from "./project.mjs";
 
-const SCRIPT = ["on run a", "display notification (item 2 of a) with title (item 1 of a) sound name \"Glass\"", "end run"];
+const ALERT = "Basso";
+/** What is told. The icon is in the title: a script can't change the one of the system. No sound: nothing to do now. */
+export const KINDS = {
+  completed: { icon: "🏁", sound: "Glass" },
+  step: { icon: "✅" },
+  merged: { icon: "🔀", sound: "Pop" },
+  refused: { icon: "⛔", sound: ALERT },
+  blocked: { icon: "⏸️", sound: ALERT },
+  needed: { icon: "🙋", sound: ALERT },
+  taken: { icon: "🚧", sound: ALERT },
+  passed: { icon: "🟢" },
+  failed: { icon: "🔴", sound: ALERT },
+};
 
-export function notify(p, text) {
+const SCRIPT = [
+  "on run a",
+  'if item 3 of a is "" then',
+  "display notification (item 2 of a) with title (item 1 of a)",
+  "else",
+  "display notification (item 2 of a) with title (item 1 of a) sound name (item 3 of a)",
+  "end if",
+  "end run",
+];
+
+/** `once`: not again for the same text within so many minutes. */
+export function notify(p, kind, text, { once = 0 } = {}) {
   const how = process.env.FORKLIFT_NOTIFY;
-  if (how === "off" || (!how && (process.env.CI || !p.settings.notify))) return;
-  const title = basename(p.root);
+  const wanted = p.settings.notify;
+  if (how === "off" || (!how && process.env.CI) || (!how && wanted === false) || wanted?.[kind] === false) return;
+  const { icon, sound = "" } = KINDS[kind];
+  const title = `${icon} ${basename(p.root)}`;
   const words = how
-    ? [how, title, text]
+    ? [how, title, text, kind]
     : process.platform === "darwin"
-      ? ["osascript", ...SCRIPT.flatMap((l) => ["-e", l]), title, text]
-      : ["notify-send", "--app-name=forklift", title, text];
+      ? ["osascript", ...SCRIPT.flatMap((l) => ["-e", l]), title, text, sound]
+      : ["notify-send", "--app-name=forklift", `--urgency=${sound ? "normal" : "low"}`, title, text];
   try {
+    if (once > 0) {
+      const file = join(p.state, "told.json");
+      const now = Date.now();
+      const told = Object.fromEntries(Object.entries(readJson(file) ?? {}).filter(([, at]) => now - at < once * 60_000));
+      if (told[text]) return;
+      writeJson(file, { ...told, [text]: now });
+    }
     const c = spawn(words[0], words.slice(1), { stdio: "ignore", detached: true });
     c.on("error", () => {}); // no desktop here
     c.unref();

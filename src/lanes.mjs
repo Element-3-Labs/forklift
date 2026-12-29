@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { MADE } from "./presets.mjs";
 import { git, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
+import { notify } from "./notify.mjs";
 import { programsIn } from "./programs.mjs";
 import { forget, overall, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
@@ -124,7 +125,10 @@ export async function take(p, branch) {
         break;
       }
     }
-    if (!name) throw new Refused([`No free worktree (${p.settings.worktrees} in all).`, ...problems, ...describe(p)].join("\n  "));
+    if (!name) {
+      notify(p, "taken", `${branch} can't start: no worktree is free (${p.settings.worktrees} in all)`, { once: 10 });
+      throw new Refused([`No free worktree (${p.settings.worktrees} in all).`, ...problems, ...describe(p)].join("\n  "));
+    }
     const exists = tryGit(dir, "rev-parse", "--verify", "-q", `refs/heads/${branch}`) !== null;
     if (exists) git(dir, "switch", "-q", branch);
     else git(dir, "switch", "-q", "--no-track", "-c", branch, main);

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { median, unstable } from "../src/events.mjs";
 import { hook, lastSaid, title } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
 import { counter } from "../src/progress.mjs";
-import { ok, refused, setup, until } from "./helpers.mjs";
+import { BIN, ok, refused, setup, until } from "./helpers.mjs";
 
 test("a removed worktree leaves nothing behind that can't be brought back", (t) => {
   const p = setup(t);
@@ -107,21 +107,55 @@ test("unstable, failed and slow tests are known by name", (t) => {
   assert.match(ok(p.w(p.root, "stats")), /odd +2 +0 +1[\s\S]*Unstable tests[\s\S]*1 times {2}luck/);
 });
 
-test("the person is told on their desktop when something ends", (t) => {
-  const p = setup(t);
+test("the person is told what happened, with an icon for each kind", async (t) => {
+  const p = setup(t, { worktrees: 1, notify: { passed: false } });
   const heard = join(p.base, "heard");
-  writeFileSync(join(p.base, "tell"), `#!/bin/sh\necho "$1: $2" >> "${heard}"\n`, { mode: 0o755 });
+  writeFileSync(join(p.base, "tell"), `#!/bin/sh\necho "$3 $1: $2" >> "${heard}"\n`, { mode: 0o755 });
   p.env.FORKLIFT_NOTIFY = join(p.base, "tell");
+  const said = () => (existsSync(heard) ? readFileSync(heard, "utf8").trim().split("\n") : []);
+  const next = async (l) => {
+    await until(() => said().length > 0);
+    assert.deepEqual(said(), [l]);
+    rmSync(heard);
+  };
   const dir = ok(p.w(p.root, "take", "a"));
+  for (let i = 0; i < 2; i++) refused(p.w(p.root, "take", "b"), /No free worktree/);
+  await next("taken 🚧 project: b can't start: no worktree is free (1 in all)");
+  ok(p.w(dir, "steps", "Server", "App"));
+  ok(p.w(dir, "step", "40%"));
+  ok(p.w(dir, "step"));
+  await next("step ✅ project: a: step 1 of 2 is done, Server. Next: App");
   p.commit(dir, "a.txt", "a");
   ok(p.w(dir, "land"));
+  await next("merged 🔀 project: a is merged into main (1 commits)");
   p.commit(dir, "bad", "");
   refused(p.w(dir, "land"), /not landed/);
-  ok(p.w(p.root, "full"));
-  return until(() => existsSync(heard) && readFileSync(heard, "utf8").split("\n").length > 3).then(() => {
-    const text = readFileSync(heard, "utf8");
-    for (const l of [/project: Merged into main: 1 commits from lane-1/, /project: Not merged \(lane-1\): a was not landed/, /project: Every test passed/]) assert.match(text, l);
-  });
+  await next('refused ⛔ project: a was not merged: "check" fails once it is on top of main. main did not change.');
+
+  const hooked = (input) => {
+    const r = spawnSync(process.execPath, [BIN, "hook"], { cwd: dir, env: p.env, encoding: "utf8", input: JSON.stringify({ cwd: dir, ...input }) });
+    assert.deepEqual([r.status, r.stdout], [0, ""]);
+  };
+  const stop = (text) => hooked({ hook_event_name: "Stop", last_assistant_message: text });
+  hooked({ hook_event_name: "Notification", notification_type: "idle_prompt", message: "idle" });
+  hooked({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission" });
+  await next("needed 🙋 project: a: Claude needs your permission");
+  stop("Is it? Yes, it is.");
+  stop("Two ways.\n\n**Which one do you want?**");
+  await next("needed 🙋 project: a: Which one do you want?");
+  stop("The search works\n\n**WAITING FOR MERGE**");
+  await next("blocked ⏸️ project: a: waiting for merge. The search works");
+  p.git(dir, "reset", "-q", "--hard", "main");
+  ok(p.w(dir, "give"));
+  stop("The search works\n\n**TASK COMPLETED**");
+  await next("completed 🏁 project: a: completed, the session can be closed. The search works");
+
+  ok(p.w(p.root, "full")); // turned off above
+  p.commit(p.root, "bad", "");
+  assert.equal(p.w(p.root, "full").status, 1);
+  await next("failed 🔴 project: The full run failed on main: check");
+  writeFileSync(join(p.root, "forklift.json"), JSON.stringify({ notify: { steps: false } }));
+  refused(p.w(p.root, "status"), /"notify" names steps: there are completed, step,/);
 });
 
 test("follow gives a line for what runs, and ends with it", async (t) => {

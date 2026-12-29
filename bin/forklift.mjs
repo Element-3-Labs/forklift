@@ -10,7 +10,7 @@ import { note, stats } from "../src/events.mjs";
 import { guide } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { init } from "../src/init.mjs";
-import { placeOf, project, Refused } from "../src/project.mjs";
+import { placeOf, project, Refused, tryGit } from "../src/project.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
@@ -128,17 +128,17 @@ async function main() {
     }
     case "land": {
       const start = Date.now();
-      const name = p.here;
+      const name = tryGit(p.here, "branch", "--show-current") || basename(p.here);
       let r;
       try {
         r = await land(p, p.here, { fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
       } catch (e) {
         note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000 });
-        notify(p, `Not merged (${basename(name)}): ${e.message.split("\n")[0]}`);
+        notify(p, "refused", `${name} was not merged: ${e.message.split("\n")[0].replace(`${name} was not landed: `, "")}`);
         throw e;
       }
       note(p, { kind: "land", ok: true, seconds: (Date.now() - start) / 1000 - (r.waited ?? 0), waited: r.waited, together: r.together });
-      notify(p, `Merged into ${branch}: ${r.commits} commits from ${basename(name)}`);
+      notify(p, "merged", `${name} is merged into ${branch} (${r.commits} commits)`);
       console.log(`Landed ${r.commits} commits: ${branch} is at ${r.commit.slice(0, 8)}.`);
       if (!r.same) console.log("Work went on in this worktree meanwhile: rebase it on main before going on.");
       return;
@@ -147,7 +147,7 @@ async function main() {
       setPriority(constants.priority.PRIORITY_LOW);
       const r = await full(p, { force: has("--force"), due: has("--due") });
       console.log(`Full checks of ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
-      if (!r.reused) notify(p, r.ok ? "Every test passed on the main branch" : `The full run failed: ${r.failed}`);
+      if (!r.reused) notify(p, r.ok ? "passed" : "failed", r.ok ? `Every test passed on ${branch}` : `The full run failed on ${branch}: ${r.failed}`);
       process.exitCode = r.ok ? 0 : 1;
       return;
     }
@@ -235,8 +235,12 @@ async function main() {
     }
     case "steps":
       return console.log(overallLine(setSteps(p, laneAt(p, p.here), words)));
-    case "step":
-      return console.log(overallLine(step(p, laneAt(p, p.here), words[0])));
+    case "step": {
+      const lane = laneAt(p, p.here);
+      const s = step(p, lane, words[0]);
+      if (words.length === 0) notify(p, "step", `${laneState(p, lane).branch ?? lane}: step ${s.at} of ${s.steps.length} is done, ${s.steps[s.at - 1]}. Next: ${s.steps[s.at]}`);
+      return console.log(overallLine(s));
+    }
     case "progress": {
       const all = running(p);
       const mine = has("--all") || p.here === p.root ? all : all.filter((r) => r.from === p.here || r.at === p.here);

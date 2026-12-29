@@ -107,7 +107,7 @@ export function withRules(text, rules) {
   return `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${block}\n`;
 }
 
-const HOOKED = { PreToolUse: "Bash", PostToolUse: "", Stop: undefined };
+const HOOKED = { PreToolUse: "Bash", PostToolUse: "", Notification: "", Stop: undefined };
 // Nothing happens where forklift isn't installed.
 const HOOK = "command -v forklift >/dev/null 2>&1 && forklift hook || true";
 

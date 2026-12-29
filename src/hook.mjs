@@ -2,7 +2,8 @@
 // forget: worktrees go through forklift, the person hears something every 30 seconds, and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { unfinished } from "./lanes.mjs";
+import { basename } from "node:path";
+import { laneState, unfinished } from "./lanes.mjs";
 import { notify } from "./notify.mjs";
 import { project } from "./project.mjs";
 import { line, running } from "./progress.mjs";
@@ -45,6 +46,15 @@ export function lastSaid(transcript) {
   return { said, asked };
 }
 
+const NEEDED = /^(permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input)$/;
+
+/** The task of the worktree that the agent is in, to begin a text with. Nothing in the main checkout. */
+function task(p) {
+  if (p.here === p.root) return "";
+  const { branch, last } = laneState(p, basename(p.here));
+  return `${branch ?? last?.branch ?? basename(p.here)}: `;
+}
+
 const deny = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } });
 
 export function hook(input, now = Date.now()) {
@@ -69,19 +79,32 @@ export function hook(input, now = Date.now()) {
       },
     };
   }
+  if (event === "Notification") {
+    // Others say that the agent is idle or signed in: nothing that the person has to do.
+    if (!NEEDED.test(input.notification_type ?? "")) return null;
+    const p = project(input.cwd);
+    notify(p, "needed", `${task(p)}${input.message ?? "An agent waits for your answer"}`);
+    return null;
+  }
   if (event === "Stop") {
     const text = input.last_assistant_message ?? lastSaid(input.transcript_path).said?.text ?? "";
     // The line itself, not a sentence about it.
-    if (!/^\s*\*\*TASK COMPLETED\*\*\s*$/m.test(text)) return null;
+    const ends = (words) => new RegExp(`^\\s*\\*\\*${words}\\*\\*\\s*$`, "m").test(text);
     const p = project(input.cwd);
+    if (!ends("TASK COMPLETED")) {
+      const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
+      if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}waiting for merge. ${title(text)}`);
+      else if (last.endsWith("?")) notify(p, "needed", `${task(p)}${last.slice(-160)}`);
+      return null;
+    }
     const { left } = unfinished(p, p.here, running(p).filter((r) => p.here !== p.root && (r.from === p.here || r.at === p.here)).map((r) => r.name));
     if (left.length > 0 && !input.stop_hook_active)
       return { decision: "block", reason: `The task isn't completed:\n${left.map((l) => `- ${l}`).join("\n")}\nFinish it, or say what is left without the line **TASK COMPLETED**.` };
-    if (left.length === 0) notify(p, `Task completed: ${title(text)}`);
+    if (left.length === 0) notify(p, "completed", `${task(p)}completed, the session can be closed. ${title(text)}`);
   }
   return null;
 }
 
 /** The first sentence of a report, without its marks. */
 export const title = (text) =>
-  (text.split("\n").map((l) => l.replace(/[*_`#>|[\]]/g, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|TASK)/.test(l)) ?? "").slice(0, 120);
+  (text.split("\n").map((l) => l.replace(/[*_`#>|[\]]/g, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|WAITING|TASK)/.test(l)) ?? "").slice(0, 120);
