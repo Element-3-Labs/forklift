@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fullIsDue } from "../src/land.mjs";
 import { next } from "../src/queue.mjs";
 import { stepsOf } from "../src/results.mjs";
 import { share } from "../src/project.mjs";
@@ -373,4 +374,21 @@ test("light tasks run together, and only what failed is shown", (t) => {
   assert.ok(Date.now() - start < 2800, "at the same time");
   assert.match(r.stderr, /── b\nwrong-b[\s\S]*✗ b failed/);
   assert.doesNotMatch(r.stdout + r.stderr, /fine-a|never/);
+});
+
+test("the full run goes to the end, keeps its log, and says when it is due", (t) => {
+  const p = setup(t, {
+    tasks: { a: { run: "echo wrong-a; exit 1", heavy: true }, b: { run: "echo then-b", heavy: true } }, check: ["b"], full: ["a", "b"],
+  });
+  const r = p.w(p.root, "full");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAILED \(a\), see (\S+)/);
+  assert.match(readFileSync(r.stdout.match(/see (\S+)/)[1], "utf8"), /wrong-a[\s\S]*then-b/);
+  assert.match(p.w(p.root, "full", "--due").stdout, /nothing to run again/);
+  const day = 24 * 3600_000;
+  assert.equal(fullIsDue(null, "x"), true);
+  assert.equal(fullIsDue({ commit: "x", ok: false, at: 0 }, "x", day), false, "the same code fails again");
+  assert.equal(fullIsDue({ commit: "x", ok: false, at: 0 }, "y", 1), true, "maybe repaired");
+  assert.equal(fullIsDue({ commit: "x", ok: true, at: 0 }, "y", 1), false);
+  assert.equal(fullIsDue({ commit: "x", ok: true, at: 0 }, "y", day), true);
 });

@@ -1,5 +1,6 @@
 // Merges in turn. One branch at a time is put on top of the main branch in a worktree of its own, checked
 // there, and only then becomes the main branch: main never holds a version that wasn't checked.
+import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { dirty, ensure, FULL, install, LANDING, laneState, programsIn, save } from "./lanes.mjs";
 import { git, Refused, settings, tryGit } from "./project.mjs";
@@ -91,20 +92,30 @@ export async function land(p, here, { fix = false, wait = () => {} } = {}) {
   }
 }
 
+export const fullLog = (p) => join(p.state, "full.log");
+
+/** Whether everything has to run again: main moved, and the last run failed or is a day old. */
+export const fullIsDue = (last, commit, now = Date.now()) =>
+  !last || (last.commit !== commit && (!last.ok || now - last.at >= 24 * 3600_000));
+
 /** Runs every check on main as it is now, in a worktree of its own, after everyone else's work. */
-export async function full(p, { force = false } = {}) {
+export async function full(p, { force = false, due = false } = {}) {
   const free = await turn(join(p.state, "full"), { expected: 1, waiting: () => console.log("Another full run is under way.") });
   try {
     const commit = git(p.root, "rev-parse", p.settings.main);
     const last = laneState(p, FULL).result;
-    if (!force && last?.commit === commit) return last;
+    if (!force && (last?.commit === commit || (due && !fullIsDue(last, commit)))) return { ...last, reused: true };
     const dir = ensure(p, FULL);
     if (dirty(dir)) throw new Refused(`${dir} has changes: nobody should work there.\n${dirty(dir)}`);
     git(dir, "switch", "-q", "--detach", commit);
     const mine = { ...p, settings: { ...settings(dir), folder: p.settings.folder } };
     await install(mine, FULL, dir);
     const names = mine.settings.full.length > 0 ? mine.settings.full : mine.settings.check;
-    const failed = await runTasks(mine, names, dir, { last: true });
+    mkdirSync(p.state, { recursive: true });
+    const file = openSync(fullLog(p), "w");
+    const log = (text) => writeSync(file, text);
+    // To the end, to know everything that has to be repaired.
+    const failed = await runTasks(mine, names, dir, { last: true, all: true, log }).finally(() => closeSync(file));
     const result = { commit, ok: !failed, failed, at: Date.now() };
     save(p, FULL, { result, givenAt: Date.now() });
     return result;

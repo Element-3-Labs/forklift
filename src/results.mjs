@@ -127,27 +127,36 @@ export function stepsOf(names, tasks) {
 
 const time = (n) => (n < 60 ? `${Math.round(n)} s` : `${Math.floor(n / 60)} min ${Math.round(n % 60)} s`);
 
-/** Runs tasks and stops after the step in which one fails. Returns the names of those that failed, or null. */
-export async function runTasks(project, names, at, options) {
+/**
+ * Runs tasks and stops after the step in which one fails (`all`: goes on to the end). Returns the names of
+ * those that failed, or null. `log(text)` gets everything, instead of the terminal.
+ */
+export async function runTasks(project, names, at, { all = false, log, ...options } = {}) {
   const said = [];
+  const wrong = [];
+  const say = log ?? ((text) => process.stdout.write(text));
   for (const step of stepsOf(names, project.settings.tasks)) {
-    console.log(`\n▸ ${step.join(", ")}`);
+    say(`\n▸ ${step.join(", ")}\n`);
     const failed = await Promise.all(
       step.map(async (name) => {
         const parts = [];
-        const output = step.length > 1 ? (d) => parts.push(d) : undefined;
+        const output = step.length > 1 ? (d) => parts.push(d) : log;
         const r = await runTask(project, name, at, { ...options, output });
         said.push(r.reused ? `${name} already passed` : `${name} ${time(r.seconds)}${r.waited > 2 ? ` (waited ${time(r.waited)})` : ""}`);
         // Together, only what failed is shown: whole, not mixed with the others.
-        if (!r.ok && output) process.stderr.write(`\n── ${name}\n${Buffer.concat(parts)}`);
+        if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(text)))(`\n── ${name}\n${Buffer.concat(parts)}`);
         return r.ok ? null : name;
       }),
     ).then((all) => all.filter(Boolean).join(", "));
-    if (failed) {
-      console.error(`\n✗ ${failed} failed. ${said.join(", ")}.`);
-      return failed;
-    }
+    if (failed) wrong.push(failed);
+    if (failed && !all) break;
   }
-  console.log(`\n✓ ${said.join(", ") || "nothing to run"}.`);
+  if (wrong.length > 0) {
+    const text = `\n✗ ${wrong.join(", ")} failed. ${said.join(", ")}.\n`;
+    if (log) log(text);
+    else process.stderr.write(text);
+    return wrong.join(", ");
+  }
+  say(`\n✓ ${said.join(", ") || "nothing to run"}.\n`);
   return null;
 }

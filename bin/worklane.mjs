@@ -2,7 +2,7 @@
 import { statfsSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
-import { full, land } from "../src/land.mjs";
+import { full, fullLog, land } from "../src/land.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, take } from "../src/lanes.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { guide } from "../src/guide.mjs";
@@ -22,13 +22,14 @@ const HELP = `worklane: permanent worktrees, one build queue, merges in turn.
   check              the project's checks, here; what passed on the same code isn't run again
   run <task>...      these tasks of worklane.json, here
   land [--fix]       waits its turn, puts this branch on top of main, checks it, then moves main
-  full [--force]     every check on main, after everyone else's work
+  full [--due]       every check on main, after everyone else's work (--due: unless it passed today;
+                     --force: also what ran on the same commit)
   status             who has which worktree, the queue, the last full run, the disk
   clean [--now]      empties the builds of free worktrees when the disk is short (--now: in any case)`;
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], full: ["--force"], clean: ["--now"] };
+const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now"] };
 
 async function main() {
   if (!command || ["help", "--help", "-h"].includes(command)) return console.log(HELP);
@@ -84,8 +85,8 @@ async function main() {
     }
     case "full": {
       setPriority(constants.priority.PRIORITY_LOW);
-      const r = await full(p, { force: has("--force") });
-      console.log(`Full checks of ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed})`}`);
+      const r = await full(p, { force: has("--force"), due: has("--due") });
+      console.log(`Full checks of ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
       process.exitCode = r.ok ? 0 : 1;
       return;
     }
@@ -97,6 +98,7 @@ async function main() {
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
       console.log(`full     ${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
+      if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
       return console.log(`disk     ${Math.round(freeGb())} GB free (builds are emptied below ${p.settings.keepFree})`);
     }
     case "clean": {
