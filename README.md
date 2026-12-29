@@ -512,9 +512,12 @@ What can't be shared is on the disk once for each worktree, so each GB saved the
 - **Measure what is really used.** `du` and the Finder count shared blocks once for each copy. Outside libraries and `node_modules` are
   often shared already; what remains is mostly the project's own code.
 - **Only as many `worktrees` as tasks that really run at once.** One is made when it is first needed, and then keeps its builds.
-- **No cache for the next edit where nobody edits.** `landing` and `full` build Rust without the incremental cache (`checkEnv`). One made
-  there before stays until you remove `target/debug/incremental`, while nothing builds.
-- **Little debug info.** In Rust, for the project and for the libraries:
+- **No cache for the next edit where nobody edits.** `landing` and `full` build Rust without the incremental cache (`checkEnv`). It is
+  often most of what a worktree holds: in one project, its own code took 1.0 GB instead of 3.4. The price is time: there, a small
+  change in a large crate took 3.5 min to compile instead of 40 s, and a whole build no longer than before. Where landing fast matters
+  more than room, bring it back: `"checkEnv": { "CARGO_INCREMENTAL": "1" }`. A cache made there before stays until you remove
+  `target/debug/incremental`, while nothing builds.
+- **Little debug info.** A smaller gain (0.6 GB for each worktree in the same project), for almost nothing lost. In Rust, for the project and for the libraries:
 
   ```toml
   [profile.dev]
