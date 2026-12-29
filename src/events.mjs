@@ -33,7 +33,11 @@ export function events(p, since = 0) {
 }
 
 const sum = (list) => list.reduce((n, x) => n + (x ?? 0), 0);
-const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+export const median = (list) => {
+  const l = [...list].sort((a, b) => a - b);
+  const at = l.length / 2;
+  return l.length === 0 ? 0 : Number.isInteger(at) ? (l[at - 1] + l[at]) / 2 : l[Math.floor(at)];
+};
 const time = (s) => (s < 1 ? "0 s" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
 /** Tests that failed and passed on the same code: `Map(name -> times)`. */

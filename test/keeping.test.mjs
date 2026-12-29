@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { unstable } from "../src/events.mjs";
+import { median, unstable } from "../src/events.mjs";
 import { hook, lastSaid, title } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
 import { counter } from "../src/progress.mjs";
@@ -170,4 +170,8 @@ test("the hook keeps worktrees, long commands, silence and the last line right",
   // Whatever it is given, it stays out of the way.
   const r = p.run(p.root, "sh", "-c", `echo nonsense | "${process.execPath}" "${join(import.meta.dirname, "../bin/forklift.mjs")}" hook`);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
+});
+
+test("the usual time is in the middle, also of two", () => {
+  assert.deepEqual([[], [3], [42, 0], [9, 1, 5]].map(median), [0, 3, 21, 5]);
 });

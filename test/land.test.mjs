@@ -38,6 +38,20 @@ test("a failed check, a conflict and uncommitted work leave main as it was", (t)
   assert.equal(readFileSync(join(dir, "src.txt"), "utf8"), "mine");
 });
 
+test("landing on a main that moved touches no other branch, and drops what main already has", (t) => {
+  const p = setup(t);
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.git(dir, "config", "rebase.updateRefs", "true");
+  p.commit(dir, "a.txt", "a");
+  p.git(dir, "branch", "bookmark");
+  const at = p.git(dir, "rev-parse", "bookmark");
+  p.commit(dir, "same.txt", "same");
+  p.commit(p.root, "same.txt", "same");
+  ok(p.w(dir, "land"));
+  assert.equal(p.git(p.root, "rev-parse", "bookmark"), at);
+  assert.equal(p.git(p.root, "log", "--format=%s", "-3", "main"), "a.txt\nsame.txt\nsrc.txt");
+});
+
 const HELD = { worktrees: 3, tasks: { check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; while test -e "$(dirname "$LOG")/hold"; do sleep 0.05; done; test ! -e bad' } } };
 
 /** Three branches, landed while the turn is taken: they are all waiting when it is given. */

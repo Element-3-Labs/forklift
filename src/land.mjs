@@ -24,12 +24,29 @@ function forward(p, commit, from) {
   }
 }
 
+/**
+ * Puts the commits `from..tip` on top of `onto`, without those that change nothing there any more. A rebase and not
+ * a cherry-pick: that one only drops empty commits since Git 2.45. The settings are those that would touch other branches
+ * or hide work. Returns nothing, or `{ error, files }`, where `files` are those in conflict.
+ */
+function replay(dir, onto, from, tip) {
+  try {
+    git(dir, "switch", "-q", "--detach", tip);
+    git(dir, "-c", "rebase.updateRefs=false", "-c", "rebase.autoStash=false", "rebase", "-q", "--empty=drop", "--onto", onto, from);
+  } catch (error) {
+    const files = tryGit(dir, "diff", "--name-only", "--diff-filter=U");
+    tryGit(dir, "rebase", "--abort");
+    return { error, files };
+  }
+}
+
 /** The branch's commits on top of main, in the landing worktree. Only the files they change are written. */
 function place(p, dir, tip) {
   const { main } = p.settings;
   const from = git(p.root, "rev-parse", main);
   // What a stopped landing left there; nobody works in this worktree.
-  tryGit(dir, "cherry-pick", "--abort");
+  tryGit(dir, "rebase", "--abort");
+  tryGit(dir, "cherry-pick", "--abort"); // of an earlier version
   git(dir, "reset", "-q", "--hard");
   git(dir, "clean", "-qfd");
   git(dir, "switch", "-q", "--detach", from);
@@ -39,13 +56,9 @@ function place(p, dir, tip) {
     throw new Refused(`The branch holds merge commits: rebase it on ${main} first (git rebase ${main}).`);
   if (git(dir, "merge-base", from, tip) === from) git(dir, "switch", "-q", "--detach", tip);
   else {
-    try {
-      git(dir, "cherry-pick", "--empty=drop", `${from}..${tip}`);
-    } catch {
-      const files = git(dir, "diff", "--name-only", "--diff-filter=U");
-      tryGit(dir, "cherry-pick", "--abort");
-      throw new Refused(`Conflicts with ${main}: run "git rebase ${main}" in your worktree, solve them, then land again.\n${files}`);
-    }
+    const failed = replay(dir, from, from, tip);
+    if (failed?.files) throw new Refused(`Conflicts with ${main}: run "git rebase ${main}" in your worktree, solve them, then land again.\n${failed.files}`);
+    if (failed) throw failed.error;
   }
   return { from, commit: git(dir, "rev-parse", "HEAD"), commits: Number(commits) };
 }
@@ -54,9 +67,9 @@ function place(p, dir, tip) {
 function add(dir, from, tip) {
   const before = git(dir, "rev-parse", "HEAD");
   if (tryGit(dir, "rev-list", "--count", `${from}..${tip}`) === "0" || git(dir, "rev-list", "--merges", `${from}..${tip}`)) return false;
-  if (tryGit(dir, "cherry-pick", "--empty=drop", `${from}..${tip}`) !== null) return git(dir, "rev-parse", "HEAD") !== before;
-  tryGit(dir, "cherry-pick", "--abort");
-  git(dir, "reset", "-q", "--hard", before);
+  if (!replay(dir, before, from, tip)) return git(dir, "rev-parse", "HEAD") !== before;
+  git(dir, "reset", "-q", "--hard");
+  git(dir, "switch", "-q", "--detach", before);
   return false;
 }
 

@@ -103,6 +103,20 @@ test("init finds what a project is made of", (t) => {
   ok(bare.w(bare.root, "status"));
 });
 
+test("init keeps a project's own checks and its folder of worktrees", (t) => {
+  const p = repo(t, {
+    "package.json": { scripts: { typecheck: "x", test: "y", check: "z", "test:related": "r", "test:full": "f" } }, "pnpm-lock.yaml": "",
+    "Cargo.toml": "", "Cargo.lock": "", ".gitignore": ".claude/worktrees/\n",
+  });
+  ok(p.w(p.root, "init"));
+  const s = p.settings();
+  assert.equal(s.folder, ".claude/worktrees");
+  assert.deepEqual(s.check, ["typecheck", "check", "test:related"]);
+  assert.deepEqual(s.full, ["typecheck", "test", "clippy", "cargo-test", "check", "test:full"], "what is slow is not forgotten");
+  assert.equal(readFileSync(join(p.root, ".gitignore"), "utf8").match(/worktrees/g).length, 1);
+  ok(p.w(p.root, "status"));
+});
+
 test("a project's first settings land with forklift itself", (t) => {
   const p = repo(t, { "a.txt": "a" });
   const first = p.lane("setup");

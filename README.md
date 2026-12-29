@@ -15,7 +15,7 @@ branch. It works with any technology, and knows nothing of any particular projec
 
 ## Install
 
-Node 22 or later, git 2.45 or later, `lsof`. No other dependency. From a copy of this repository:
+Node 22 or later, git 2.39 or later, `lsof`. No other dependency. From a copy of this repository:
 
 ```sh
 ln -s "$PWD/bin/forklift.mjs" ~/.local/bin/forklift

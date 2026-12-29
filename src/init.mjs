@@ -8,7 +8,10 @@ import { git, readJson, Refused, tryGit } from "./project.mjs";
 const BEGIN = "<!-- forklift: begin (forklift init writes this part again) -->";
 const END = "<!-- forklift: end -->";
 
-/** What the project uses, from the files that git knows: `{ presets, install, warm, builds, tasks }`. */
+// The names that projects give to their own checks.
+const OWN = { check: ["check", "verify", "validate"], related: ["test:related", "test:affected", "test:changed"], all: ["test:full", "test:all"] };
+
+/** What the project uses, from the files that git knows: `{ presets, install, warm, builds, tasks, check, full }`. */
 export function detect(root) {
   const files = git(root, "ls-files").split("\n");
   const has = (name) => files.includes(name);
@@ -69,7 +72,30 @@ export function detect(root) {
     presets.push("composer");
     if (has("phpunit.xml") || has("phpunit.xml.dist")) tasks.phpunit = { run: "vendor/bin/phpunit", heavy: true };
   }
-  return { presets, install, warm: [...warm], builds, tasks };
+  return { presets, install, warm: [...warm], builds, ...lists(tasks, runner, top?.scripts ?? {}) };
+}
+
+/**
+ * What is checked before landing, and what in the full run. A project with checks of its own knows best what a change
+ * needs: those come before landing, and the slow tasks found here wait for the full run. Nothing is left out of both.
+ */
+function lists(tasks, runner, scripts) {
+  const own = (kind) => OWN[kind].find((name) => runner && scripts[name]);
+  const names = Object.keys(tasks);
+  if (!own("check") && !own("related")) {
+    if (own("all")) tasks[own("all")] = { run: `${runner} run ${own("all")}`, heavy: true };
+    return { tasks, check: names, full: own("all") ? [...names, own("all")] : [] };
+  }
+  const first = ["check", "related"].map(own).filter(Boolean);
+  for (const name of [...first, own("all")].filter(Boolean)) tasks[name] = { run: `${runner} run ${name}`, heavy: true };
+  const light = names.filter((n) => !tasks[n].heavy);
+  return { tasks, check: [...light, ...first], full: [...names, ...first.slice(0, own("check") ? 1 : 0), ...(own("all") ? [own("all")] : [])] };
+}
+
+/** Where the project already has its worktrees, or the usual place. */
+function folderOf(root) {
+  const claude = join(".claude", "worktrees");
+  return existsSync(join(root, claude)) || tryGit(root, "check-ignore", "-q", `${claude}/x`) !== null ? ".claude/worktrees" : ".worktrees";
 }
 
 /** Puts the rules in the file that the agents read, in place of those of an earlier `init`. */
@@ -104,10 +130,11 @@ export function init(cwd, { hooks = false } = {}) {
   const file = join(root, "forklift.json");
   if (existsSync(file)) said.push("forklift.json: kept as it is");
   else {
-    const { presets, install, warm, builds, tasks } = detect(root);
+    const { presets, install, warm, builds, tasks, check, full } = detect(root);
+    const folder = folderOf(root);
     const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
-    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
-    said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${Object.keys(tasks).join(", ") || "none found, write them"}`);
+    writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}) }, null, 2)}\n`);
+    said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${check.join(", ") || "none found, write them"}${full.length > 0 ? `; full run: ${full.join(", ")}` : ""}`);
   }
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");
   if (tryGit(root, "check-ignore", "-q", `${folder}/x`) === null) {
