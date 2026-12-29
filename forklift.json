@@ -1,0 +1,9 @@
+{
+  "main": "main",
+  "worktrees": 3,
+  "places": 2,
+  "tasks": {
+    "test": { "run": "npm test", "inputs": ["."], "tools": ["node -v"], "heavy": true }
+  },
+  "check": ["test"]
+}
