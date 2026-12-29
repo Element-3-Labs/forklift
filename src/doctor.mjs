@@ -18,7 +18,7 @@ export function doctor(p) {
   say(settings.check.length > 0, "There are checks before a merge", "tests", 'Name them in "check": lint, types and tests.');
   const tests = Object.entries(settings.tasks).filter(([n, t]) => /test|spec|e2e/i.test(`${n} ${t.run}`));
   say(tests.length > 0, "Tests are part of the checks", "tests", 'Add a task that runs the tests, and name it in "check".');
-  say(tests.every(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
+  say(tests.length === 0 || tests.some(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
   say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
   const full = laneState(p, FULL).result;
   const days = full ? (Date.now() - full.at) / 86_400_000 : null;
