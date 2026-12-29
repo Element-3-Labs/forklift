@@ -44,4 +44,5 @@
 | `outputs` | Ignored files it makes, kept and put back in other lanes |
 | `tools` | Commands whose output counts as input, such as `rustc -vV` |
 | `heavy` | Waits for a place in the queue |
+| `after` | Tasks that must have passed before it. Light tasks that follow each other otherwise run together |
 | `queued` | The command waits in a queue of its own |

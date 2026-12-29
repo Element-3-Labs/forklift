@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { next } from "../src/queue.mjs";
+import { stepsOf } from "../src/results.mjs";
 import { share } from "../src/project.mjs";
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "worklane.mjs");
@@ -355,4 +356,19 @@ test("the skill only names guides that exist, and guides only name guides that e
   for (const f of topics)
     for (const [, topic] of readFileSync(join(root, "guides", `${f}.md`), "utf8").matchAll(/(?:worklane guide|[Ss]ee) `?([a-z-]+)`/g))
       assert.ok(topics.includes(topic), `${f} names ${topic}`);
+});
+
+test("light tasks run together, and only what failed is shown", (t) => {
+  const tasks = { lint: {}, types: {}, unit: { after: ["types"] }, build: { heavy: true }, e2e: { queued: true }, last: {} };
+  assert.deepEqual(stepsOf(Object.keys(tasks), tasks), [["lint", "types"], ["unit"], ["build"], ["e2e"], ["last"]]);
+  const p = setup(t, {
+    tasks: { a: { run: "sleep 1; echo fine-a" }, b: { run: "sleep 1; echo wrong-b; exit 3" }, c: { run: "sleep 1" }, d: { run: "echo never", after: ["b"] } },
+    check: ["a", "b", "c", "d"],
+  });
+  const start = Date.now();
+  const r = p.w(p.root, "check");
+  assert.equal(r.status, 1);
+  assert.ok(Date.now() - start < 2800, "at the same time");
+  assert.match(r.stderr, /── b\nwrong-b[\s\S]*✗ b failed/);
+  assert.doesNotMatch(r.stdout + r.stderr, /fine-a|never/);
 });
