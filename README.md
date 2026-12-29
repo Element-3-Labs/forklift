@@ -54,6 +54,8 @@ The first `init` removes the project's old worktrees, after saving their work, a
 When the disk runs low, the agents ask before cleaning: `forklift space` lists what can be made again, in the project, then on the
 whole disk.
 
+After an update of forklift, `forklift update` refreshes the rules and hooks in every project that uses it here.
+
 `forklift status` shows who has what, and how far it is; `forklift progress` what runs here; `forklift done` whether the task can end. `forklift help` lists the commands.
 
 ## Guides

@@ -150,7 +150,12 @@ test("init adds the hooks for Claude Code, beside a project's own settings", (t)
   const before = text();
   ok(p.w(p.root, "init", "--no-hooks"));
   assert.equal(text(), before);
-  assert.match(ok(p.w(p.root, "init")), /hooks for Claude Code/);
+  ok(p.w(p.root, "init"));
+  assert.equal(text(), before, "that choice stays");
+  assert.match(ok(p.w(p.root, "init", "--hooks")), /hooks for Claude Code/);
+  const s = p.settings();
+  delete s.hooks;
+  writeFileSync(join(p.root, "forklift.json"), JSON.stringify(s));
   const once = text();
   assert.equal(JSON.parse(once).model, "x");
   assert.match(once, /forklift hook/);

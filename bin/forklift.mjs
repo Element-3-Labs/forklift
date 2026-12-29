@@ -8,11 +8,12 @@ import { doctor } from "../src/doctor.mjs";
 import { note, stats } from "../src/events.mjs";
 import { guide } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
-import { init } from "../src/init.mjs";
+import { copies, init } from "../src/init.mjs";
 import { placeOf, project, Refused, tryGit } from "../src/project.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
+import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
@@ -23,6 +24,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   init               sets this project up: forklift.json, .gitignore, rules for the agents, reminders for
                      Claude Code (--no-hooks: without those). The first time it also removes the old
                      worktrees, after saving their work, and the builds (--clean: again; --keep: never)
+  update [folder]... refreshes the rules and hooks copied into every project that uses forklift here, or into
+                     these, also the projects inside a folder (--commit: and commits them)
   doctor             compares this project with the guidelines, and says what to do
   guide [topic]      the guidelines (forklift guide: the list)
 
@@ -58,7 +61,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"] };
+const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -88,14 +91,21 @@ async function main() {
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
   if (command === "guide") return console.log(guide(words[0]));
-  if (command === "init") return console.log(await init(process.cwd(), { hooks: !has("--no-hooks"), clean: has("--clean"), keep: has("--keep") }));
+  if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--no-hooks") ? false : has("--hooks") || undefined, clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
     const found = doctor(project());
     for (const f of found) console.log(`${f.ok ? "✓" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    forklift guide ${f.guide}`}`);
     if (found.some((f) => !f.ok)) process.exitCode = 1;
     return;
   }
+  if (command === "update") {
+    const r = await update(words, { commit: has("--commit") });
+    console.log(r.said.join("\n"));
+    if (r.failed) process.exitCode = 1;
+    return;
+  }
   const p = project();
+  register(p);
   const { main: branch } = p.settings;
   const freeGb = () => freeOn(p);
   const tidy = (enough) => {
@@ -227,6 +237,8 @@ async function main() {
       console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
       console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
       if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
+      const stale = copies(p.root, p.settings).files.map((f) => f.file);
+      if (stale.length > 0) console.log(`update   ${stale.join(", ")} not of this version of forklift: forklift update`);
       const kept = rescued(p).length;
       if (kept > 0) console.log(`saved    ${kept} pieces of work from removed worktrees: forklift rescue`);
       const left = leftovers(p);

@@ -1,7 +1,7 @@
 // `forklift init`: reads what a project is made of, and writes the least that it needs. What exists already
 // is kept. The first time, it also removes what earlier ways of working left (tidy.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { read } from "./guide.mjs";
 import { git, project, readJson, Refused, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
@@ -123,8 +123,33 @@ export function withHooks(settings) {
   return out;
 }
 
-/** `clean`: also in a project that is set up already. `keep`: never. */
-export async function init(cwd, { hooks = true, clean = false, keep = false } = {}) {
+/** The files that forklift copies into a project and that aren't those of this version: `{ files: [{ file, text, what }], notes }`. */
+export function copies(root, { hooks = true } = {}) {
+  const files = [];
+  const notes = [];
+  const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
+  const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
+  const text = withRules(before, read("agent-rules").split("\n").slice(1).join("\n").trim());
+  if (text !== before) files.push({ file: target, text, what: "the rules for agents" });
+  if (hooks) {
+    const file = ".claude/settings.json";
+    const now = existsSync(join(root, file)) ? readJson(join(root, file)) : {};
+    // Someone's own settings are never written over.
+    if (now === null) notes.push(`${file}: is not valid JSON, so it has no hooks yet. Repair it, then: forklift init`);
+    else if (JSON.stringify(withHooks(now)) !== JSON.stringify(now)) files.push({ file, text: `${JSON.stringify(withHooks(now), null, 2)}\n`, what: "the hooks for Claude Code" });
+  }
+  return { files, notes };
+}
+
+export function write(root, files) {
+  for (const { file, text } of files) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+}
+
+/** `hooks`: as the settings say, unless given. `clean`: also in a project that is set up already. `keep`: never. */
+export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
   const root = tryGit(cwd, "rev-parse", "--show-toplevel");
   if (!root) throw new Refused("Not in a git repository: run git init and make a first commit, then again.");
   if (tryGit(root, "rev-parse", "HEAD") === null) throw new Refused("Make a first commit, then again: worktrees are made from one.");
@@ -136,7 +161,7 @@ export async function init(cwd, { hooks = true, clean = false, keep = false } = 
     const { presets, install, warm, builds, tasks, check, full } = detect(root);
     const folder = folderOf(root);
     const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
-    writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}) }, null, 2)}\n`);
+    writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}), ...(hooks === false ? { hooks } : {}) }, null, 2)}\n`);
     said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${check.join(", ") || "none found, write them"}${full.length > 0 ? `; full run: ${full.join(", ")}` : ""}`);
   }
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");
@@ -146,24 +171,9 @@ export async function init(cwd, { hooks = true, clean = false, keep = false } = 
     writeFileSync(ignore, `${now}${now && !now.endsWith("\n") ? "\n" : ""}/${folder}/\n`);
     said.push(`.gitignore: ${folder}`);
   }
-  const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
-  const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
-  const after = withRules(before, read("agent-rules").split("\n").slice(1).join("\n").trim());
-  if (after !== before) {
-    writeFileSync(join(root, target), after);
-    said.push(`${target}: the rules for agents`);
-  }
-  if (hooks) {
-    const at = join(root, ".claude", "settings.json");
-    const now = existsSync(at) ? readJson(at) : {};
-    // Someone's own settings are never written over.
-    if (now === null) said.push(".claude/settings.json: is not valid JSON, so it has no hooks yet. Repair it, then: forklift init");
-    else if (JSON.stringify(withHooks(now)) !== JSON.stringify(now)) {
-      mkdirSync(join(root, ".claude"), { recursive: true });
-      writeFileSync(at, `${JSON.stringify(withHooks(now), null, 2)}\n`);
-      said.push(".claude/settings.json: the hooks for Claude Code");
-    }
-  }
+  const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false });
+  write(root, files);
+  said.push(...files.map((f) => `${f.file}: ${f.what}`), ...notes);
   if ((first || clean) && !keep) said.push("", ...(await tidy(project(cwd))));
   said.push("", "Read what it wrote, commit it, then: forklift doctor");
   return said.join("\n");

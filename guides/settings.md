@@ -38,6 +38,7 @@
 | `prepare` | Tasks that make a worktree ready once it is given back |
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
 | `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see `reporting` for their names) |
+| `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check` |

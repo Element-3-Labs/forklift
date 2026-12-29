@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { copies } from "./init.mjs";
 import { FULL, laneState } from "./lanes.mjs";
 import { git, tryGit, worktrees } from "./project.mjs";
 
@@ -34,6 +35,8 @@ export function doctor(p) {
   say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
   const rules = ["AGENTS.md", "CLAUDE.md"].map(text).join("\n");
   say(/forklift land/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it adds the rules to AGENTS.md or CLAUDE.md.");
+  const stale = copies(root, settings).files.map((f) => f.file);
+  say(stale.length === 0, "The rules and hooks are those of this version of forklift", "agent-rules", `forklift update ${JSON.stringify(p.root)} refreshes ${stale.join(", ")}.`);
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
 

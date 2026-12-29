@@ -2,7 +2,7 @@
 name: forklift
 description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check and merge a task. Works with any language or framework."
 user-invocable: true
-argument-hint: "[setup · audit · speed · task · guide] [topic]"
+argument-hint: "[setup · update · audit · speed · task · guide] [topic]"
 ---
 
 Guidelines for a fast, safe workflow, and the `forklift` command that enforces them.
@@ -17,6 +17,7 @@ Read `guides/principles.md` first, once per session. Then only the guides that t
 | Command | Do |
 | --- | --- |
 | `setup` | A new project: `guides/new-project.md`. One with code already: `guides/existing-project.md` |
+| `update` | `forklift update <the project>`, then "When forklift itself is updated" in `guides/existing-project.md`. All projects only when asked |
 | `audit` | `guides/audit.md` |
 | `speed` | `forklift stats` and `guides/speed.md`, then the guide that it points to |
 | `task` | `guides/agent-rules.md`: take a worktree, work, check, land, give back. `guides/reporting.md`: what to tell the person meanwhile |

@@ -33,6 +33,15 @@ It keeps a worktree, and says why, when a program runs there, a task of forklift
 holds ignored files that are nowhere else, such as a `.env` that differs from the main checkout's. Settle each with the
 person, then run `forklift init --clean` until nothing is kept. Decide with them what to do with the saved work too.
 
+## When forklift itself is updated
+
+The command, the guides and what the hooks do are the same for every project at once. The rules for agents and the list of hooks
+are copied into each: `forklift status` and `forklift doctor` say when they are of another version.
+
+`forklift update` refreshes them in the main checkout of every project where forklift was used on this computer; name folders to
+choose. It touches nothing else, and leaves alone a project whose main checkout is on another branch. Look at the changes and
+commit them, or let `forklift update --commit` commit those files, and only those. Then start new sessions, which read them.
+
 ## A project that has its own queue or its own memory of tests
 
 A queue of its own gives way to `forklift queue`. If it must stay, write `"queued": true` on a task that waits for

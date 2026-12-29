@@ -61,6 +61,7 @@ const DEFAULTS = {
   full: [],
   prepare: [],
   notify: true,
+  hooks: true,
   ports: null,
 };
 
@@ -87,6 +88,9 @@ export function settings(root) {
   return all;
 }
 
+/** Where what can be made again is kept, for every project. */
+export const cacheBase = () => process.env.FORKLIFT_CACHE ?? join(homedir(), ".cache", "forklift");
+
 /** The project that `cwd` is in. */
 export function project(cwd = process.cwd()) {
   const here = tryGit(cwd, "rev-parse", "--show-toplevel");
@@ -94,7 +98,7 @@ export function project(cwd = process.cwd()) {
   const common = realpathSync(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"));
   const root = dirname(common);
   const id = `${basename(root)}-${createHash("sha256").update(root).digest("hex").slice(0, 6)}`;
-  const base = process.env.FORKLIFT_CACHE ?? join(homedir(), ".cache", "forklift");
+  const base = cacheBase();
   return {
     here: realpathSync(here),
     root,
