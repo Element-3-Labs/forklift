@@ -30,7 +30,9 @@ Without a command, choose from the request. When nothing fits, run `audit` and p
   measured reason.
 - **Look, measure, then change.** Read the project's scripts before writing any. Give numbers from this project, before and after.
 - **One change for each merge**, that is useful alone and can be undone.
-- **Ask before** changing how everyone works, removing a worktree or branch you didn't make, or touching the server's settings.
+- **Ask before** changing how everyone works, removing a worktree or branch you didn't make (except in a setup, through `forklift init`), or touching the server's settings.
 - Don't set up what the project doesn't need yet: a suite of 30 seconds needs no choice of tests, one developer needs no lanes.
-- `forklift init` only adds. Read `forklift.json` after it, and run each check once: what it found may be wrong.
+- `forklift init` keeps the project's files, and the first time cleans: old worktrees (their work is saved), builds, results. Before
+  it, make sure that nobody works in those worktrees. Setup is over when it has nothing left to clean, `forklift doctor` has no ✗
+  that can be repaired now, and `forklift check` passes. Read `forklift.json` after it, and run each check once: what it found may be wrong.
 - When a guide is wrong or lacks something, say so to the user, so that it is corrected here for every project.

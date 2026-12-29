@@ -1,11 +1,12 @@
 // Permanent worktrees ("lanes"). An agent takes one for a task and gives it back; the folder stays, with
 // its builds. Switching branch only rewrites the files that differ, and dates them now, so build
 // tools see exactly what changed.
-import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { git, readJson, Refused, tryGit, writeJson } from "./project.mjs";
+import { MADE } from "./presets.mjs";
+import { git, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
 import { programsIn } from "./programs.mjs";
 import { forget, overall, stepsIn } from "./progress.mjs";
@@ -189,6 +190,13 @@ export function describe(p) {
   });
 }
 
+/** Removes those of `folders` that git ignores and holds nothing of: only they can be made again. Returns them. */
+export function emptyIn(dir, folders) {
+  const there = folders.filter((w) => existsSync(join(dir, w)) && tryGit(dir, "check-ignore", "-q", w) !== null && git(dir, "ls-files", "--", w) === "");
+  for (const w of there) rmSync(join(dir, w), { recursive: true, force: true });
+  return there;
+}
+
 /** Empties the build folders of the lanes nobody has, the oldest first, until `enough()`. */
 export function empty(p, enough) {
   const removed = [];
@@ -199,12 +207,7 @@ export function empty(p, enough) {
     if (enough()) break;
     const dir = realpathSync(laneFolder(p, n));
     if (programsIn(dir).length > 0) continue;
-    for (const w of p.settings.warm) {
-      // Only what git ignores can be made again.
-      if (!existsSync(join(dir, w)) || tryGit(dir, "check-ignore", "-q", w) === null) continue;
-      rmSync(join(dir, w), { recursive: true, force: true });
-      removed.push(`${n}/${w}`);
-    }
+    removed.push(...emptyIn(dir, p.settings.warm).map((w) => `${n}/${w}`));
     save(p, n, { installed: {} });
   }
   return removed;
@@ -246,9 +249,12 @@ export async function removeAll(p) {
   return { removed, kept };
 }
 
+/** Whether both are files with the same content, such as a `.env` copied from the main checkout. */
+const alike = (a, b) => [a, b].every((f) => existsSync(f) && statSync(f).isFile()) && readFileSync(a).equals(readFileSync(b));
+
 /** Removes any worktree of the project, after saving what isn't committed or that no branch holds. Returns `{ id, branch }`. */
 export async function remove(p, which, { ignored = false } = {}) {
-  const all = git(p.root, "worktree", "list", "--porcelain").split("\n\n").map((w) => w.split("\n")[0].slice("worktree ".length)).filter(Boolean);
+  const all = worktrees(p.root).map((w) => w.dir);
   const dir = all.find((d) => d === which || basename(d) === which || (existsSync(which) && existsSync(d) && realpathSync(d) === realpathSync(which)));
   if (!dir) throw new Refused(`No worktree "${which}": there are ${all.slice(1).map((d) => basename(d)).join(", ") || "none"}.`);
   if (dir === all[0]) throw new Refused("That is the main checkout.");
@@ -261,7 +267,7 @@ export async function remove(p, which, { ignored = false } = {}) {
     // Git doesn't know these, so they can't be saved: only what is known to be made again goes without asking.
     const again = [...p.settings.warm, ...Object.values(p.settings.tasks).flatMap((t) => t.outputs ?? [])];
     const lost = git(dir, "status", "--porcelain", "--ignored").split("\n").filter((l) => l.startsWith("!! ")).map((l) => l.slice(3).replace(/\/$/, ""))
-      .filter((f) => !/(^|\/)node_modules$/.test(f) && !again.some((a) => f === a || f.startsWith(`${a}/`)));
+      .filter((f) => !MADE.test(f) && !alike(join(dir, f), join(p.root, f)) && !again.some((a) => f === a || f.startsWith(`${a}/`)));
     if (lost.length > 0 && !ignored) throw new Refused(`${name} holds files that git ignores, and that can't be saved:\n${lost.map((f) => `  ${f}`).join("\n")}\nLook at them. To remove them too: forklift remove ${name} --ignored`);
     const branch = git(dir, "branch", "--show-current");
     const id = keepWork(p, dir, name);

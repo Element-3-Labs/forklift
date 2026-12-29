@@ -2,9 +2,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { totalmem } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { FULL, laneState } from "./lanes.mjs";
-import { git, tryGit } from "./project.mjs";
+import { git, tryGit, worktrees } from "./project.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
 
@@ -24,6 +24,8 @@ export function doctor(p) {
   const days = full ? (Date.now() - full.at) / 86_400_000 : null;
   say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");
   say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
+  const old = worktrees(p.root).slice(1).map((w) => w.dir).filter((d) => dirname(d) !== join(p.root, settings.folder) || !/^(lane-\d+|landing|full)$/.test(basename(d)));
+  say(old.length === 0, "No worktree is left from before", "worktrees", `forklift init --clean saves their work and removes them: ${old.join(", ")}`);
   const shown = settings.warm.filter((w) => tryGit(root, "check-ignore", "-q", w) === null && tryGit(root, "check-ignore", "-q", `${w}/x`) === null);
   say(shown.length === 0, "Build folders are ignored by git", "caches", `Add to .gitignore: ${shown.join(", ")}`);
   const locks = files.filter((f) => LOCKS.includes(f));

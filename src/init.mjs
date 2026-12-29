@@ -1,9 +1,10 @@
 // `forklift init`: reads what a project is made of, and writes the least that it needs. What exists already
-// is kept: it only adds.
+// is kept. The first time, it also removes what earlier ways of working left (tidy.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { read } from "./guide.mjs";
-import { git, readJson, Refused, tryGit } from "./project.mjs";
+import { git, project, readJson, Refused, tryGit } from "./project.mjs";
+import { tidy } from "./tidy.mjs";
 
 const BEGIN = "<!-- forklift: begin (forklift init writes this part again) -->";
 const END = "<!-- forklift: end -->";
@@ -122,13 +123,15 @@ export function withHooks(settings) {
   return out;
 }
 
-export function init(cwd, { hooks = false } = {}) {
+/** `clean`: also in a project that is set up already. `keep`: never. */
+export async function init(cwd, { hooks = false, clean = false, keep = false } = {}) {
   const root = tryGit(cwd, "rev-parse", "--show-toplevel");
   if (!root) throw new Refused("Not in a git repository: run git init and make a first commit, then again.");
   if (tryGit(root, "rev-parse", "HEAD") === null) throw new Refused("Make a first commit, then again: worktrees are made from one.");
   const said = [];
   const file = join(root, "forklift.json");
-  if (existsSync(file)) said.push("forklift.json: kept as it is");
+  const first = !existsSync(file);
+  if (!first) said.push("forklift.json: kept as it is");
   else {
     const { presets, install, warm, builds, tasks, check, full } = detect(root);
     const folder = folderOf(root);
@@ -157,6 +160,7 @@ export function init(cwd, { hooks = false } = {}) {
     writeFileSync(at, `${JSON.stringify(withHooks(now), null, 2)}\n`);
     said.push(".claude/settings.json: the hooks for Claude Code");
   }
+  if ((first || clean) && !keep) said.push("", ...(await tidy(project(cwd))));
   said.push("", "Read what it wrote, commit it, then: forklift doctor");
   return said.join("\n");
 }

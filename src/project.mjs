@@ -21,6 +21,14 @@ export function tryGit(cwd, ...args) {
   }
 }
 
+/** The worktrees of the repository, the main checkout first: `{ dir, locked }`. */
+export function worktrees(root) {
+  return git(root, "worktree", "list", "--porcelain").split("\n\n").filter(Boolean).map((w) => {
+    const lines = w.split("\n");
+    return { dir: lines[0].slice("worktree ".length), locked: lines.some((l) => /^locked\b/.test(l)) };
+  });
+}
+
 export const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));

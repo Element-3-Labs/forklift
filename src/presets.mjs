@@ -27,6 +27,12 @@ export const PRESETS = {
   nuxt: { warm: [".nuxt", ".output"] },
 };
 
+/** Folders that an install fills: not builds. */
+export const DEPENDENCIES = Object.values(PRESETS).flatMap((p) => (p.install ? p.warm : []));
+
+/** Files that tools make for themselves, in any project: never someone's work. */
+export const MADE = /(^|\/)(node_modules|\.DS_Store|\.turbo|\.vite|\.next|\.nuxt|\.eslintcache|__pycache__|\.pytest_cache|[^/]*\.tsbuildinfo)$/;
+
 /**
  * Builds that a new worktree can start from (`builds` in forklift.json). Paths are from the folder of the build.
  *   folder   everything the tool writes          copied   the part that is worth copying

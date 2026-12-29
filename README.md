@@ -34,7 +34,7 @@ is; the skill does what needs judgment.
 
 ```sh
 cd my-project
-forklift init --hooks   # finds the technologies, writes forklift.json and the rules for agents
+forklift init --hooks   # finds the technologies, writes forklift.json and the rules for agents, cleans what is left from before
 forklift doctor         # what to improve, and which guide says how
 ```
 
@@ -47,6 +47,9 @@ forklift check
 forklift land
 forklift give
 ```
+
+The first `init` removes the project's old worktrees, after saving their work, and empties its builds:
+[what it cleans](guides/existing-project.md#a-clean-start). `--keep` leaves them.
 
 `forklift status` shows who has what, and how far it is; `forklift progress` what runs here; `forklift done` whether the task can end. `forklift help` lists the commands.
 
