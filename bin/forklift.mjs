@@ -10,6 +10,7 @@ import { guide } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
 import { placeOf, project, Refused, tryGit } from "../src/project.mjs";
+import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
@@ -51,6 +52,12 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   env                ports and a database name for this worktree: eval "$(forklift env)"
   stats [--days=n]   where the time went, what was saved, the slowest and the unstable tests
 
+  dev [on|off]       development mode, where forklift itself is developed: at the end of a task that met trouble,
+                     the agent proposes what forklift could do better
+  trouble <what>     notes what got in the agent's way and that forklift can't see
+  ideas              the proposals; ideas add <change> --seen=<what happened>, ideas again <n> --seen=...,
+                     ideas keep|drop|built <n>
+
   status             who has which worktree, the queue, the last full run, the disk
   space [--later]    what can be removed safely when the disk runs low, to ask the person: first in this project,
                      then on the whole disk (--later: they would rather not, today)
@@ -83,14 +90,31 @@ async function main() {
       for await (const d of process.stdin) parts.push(d);
       const answer = hook(JSON.parse(Buffer.concat(parts).toString()));
       if (answer) console.log(JSON.stringify(answer));
-    } catch {}
+    } catch (e) {
+      // Not what isn't JSON, or a project without forklift.
+      if (!(e instanceof SyntaxError || e instanceof Refused)) trouble(process.cwd(), "crash", e?.stack ?? e, command);
+    }
     return;
   }
   if (!command || ["help", "--help", "-h"].includes(command)) return console.log(HELP);
-  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(command === "stats" && /^--days=\d+$/.test(a)));
+  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(command === "stats" && /^--days=\d+$/.test(a)) && !(command === "ideas" && a.startsWith("--seen=")));
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
   if (command === "guide") return console.log(guide(words[0]));
+  if (command === "dev") {
+    if (words.length > 1 || !["on", "off", undefined].includes(words[0])) throw new Refused("forklift dev [on|off]");
+    if (words[0]) setDeveloping(words[0] === "on");
+    return console.log(`Development mode is ${developing() ? "on: agents propose what forklift could do better (forklift ideas)" : "off"}.`);
+  }
+  if (command === "ideas") {
+    if (words.length === 0) return console.log(listIdeas());
+    return console.log(await changeIdeas(words, rest.find((a) => a.startsWith("--seen="))?.slice(7).trim(), process.cwd()));
+  }
+  if (command === "trouble") {
+    if (words.length !== 1) throw new Refused('Say what went wrong: forklift trouble "<what>"');
+    if (!trouble(process.cwd(), "noted", words[0])) throw new Refused("Not in a project that uses forklift.");
+    return console.log("Noted.");
+  }
   if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--no-hooks") ? false : has("--hooks") || undefined, clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
     const found = doctor(project());
@@ -120,6 +144,7 @@ async function main() {
       const start = Date.now();
       const dir = await take(p, words[0]);
       note(p, { kind: "take", seconds: (Date.now() - start) / 1000 });
+      if (developing()) console.error('Forklift is developed here: when something gets in your way that it could prevent, note it at once: forklift trouble "<what>"');
       return console.log(dir);
     }
     case "give": {
@@ -241,6 +266,8 @@ async function main() {
       if (stale.length > 0) console.log(`update   ${stale.join(", ")} not of this version of forklift: forklift update`);
       const kept = rescued(p).length;
       if (kept > 0) console.log(`saved    ${kept} pieces of work from removed worktrees: forklift rescue`);
+      const ideas = waitingIdeas();
+      if (developing() && p.root === ownRoot() && ideas.proposed + ideas.kept > 0) console.log(`ideas    ${ideas.proposed} to decide, ${ideas.kept} to build: forklift ideas`);
       const left = leftovers(p);
       for (const l of left) console.log(`left     ${l.command} (${l.pid}) for ${l.since}, from ${l.from}, which is gone`);
       if (left.length > 0) console.log("         forklift clean --programs stops them");
@@ -273,6 +300,8 @@ async function main() {
         process.exitCode = 1;
         return;
       }
+      const learned = lesson(p);
+      if (learned) console.error(`${learned}\n`);
       if (u.merged) console.log("**MERGED SUCCESSFULLY**");
       console.log("**TASK COMPLETED**");
       return console.error("\nOnly if everything asked for is done and no question to the user is open. Otherwise say what is left.");
@@ -310,6 +339,7 @@ try {
   await main();
 } catch (e) {
   console.error(e instanceof Refused ? e.message : e);
+  trouble(process.cwd(), e instanceof Refused ? "refused" : "crash", e instanceof Refused ? e.message : (e?.stack ?? e), command);
   process.exitCode = 1;
 }
 if (ASKING.includes(command) && !process.env.FORKLIFT_RUN)

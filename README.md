@@ -29,7 +29,7 @@ This page is the whole documentation. `forklift guide` lists its sections, and `
 | Working with agents | [Telling the person where the work is](#telling-the-person-where-the-work-is) (and [notifications](#notifications)) · [A project that agents work well in](#a-project-that-agents-work-well-in) · [The rules for agents](#the-rules-for-agents) |
 | Improving a project | [Auditing a project](#auditing-a-project) · [Finding why a workflow is slow](#finding-why-a-workflow-is-slow) · [Code that several people can change at once](#code-that-several-people-can-change-at-once) · [Running only the tests that a change can break](#running-only-the-tests-that-a-change-can-break) |
 | A clean project | [The principles](#the-principles) · [What must never happen](#what-must-never-happen) · [Dependencies](#dependencies) · [The checks on a server](#the-checks-on-a-server) |
-| Forklift itself | [Where things are](#where-things-are) · [Working on forklift](#working-on-forklift) |
+| Forklift itself | [Learning from what goes wrong](#learning-from-what-goes-wrong) · [Where things are](#where-things-are) · [Working on forklift](#working-on-forklift) |
 
 A **lane** is one of the permanent worktrees: `lane-1`, `lane-2`... The **main checkout** is the project's own folder.
 
@@ -135,6 +135,17 @@ forklift give
 | `remove <worktree>` | Removes any worktree, after saving its work (`--ignored`: also with files that git ignores, which can't be saved) |
 | `rescue` | Lists the saved work |
 | `rescue <id> <branch>` | Puts it on a new branch (`rescue <id> --drop`: forgets it for good) |
+
+**Learning from errors**
+
+| Command | What it does |
+| --- | --- |
+| `dev [on\|off]` | Development mode, on a computer where forklift itself is developed |
+| `trouble "<what>"` | Notes what got in the agent's way and that forklift can't see |
+| `ideas` | The proposals: what waits for a decision or for being built first |
+| `ideas add "<change>"` | Saves a proposal, with `--seen="<what happened>"` |
+| `ideas again <n>` | The same thing happened again (`--seen="<what happened>"`) |
+| `ideas keep <n>`, `drop`, `built` | What was decided, or that it is done |
 
 **Other**
 
@@ -988,6 +999,24 @@ that changed alone doesn't, and two small changes in a row are compared with the
 - Check there that generated files are up to date: generate them, then `git diff --exit-code`.
 - Build releases only there, from a tagged commit that passed.
 
+<!-- guide: learning -->
+## Learning from what goes wrong
+
+On a computer where forklift itself is developed, turn it on once: `forklift dev on`. Nothing changes anywhere else.
+
+1. **Forklift notes what goes wrong**, in each project: commands it refused, its own crashes, what the hooks denied, long waits, tests
+   that are unstable or keep failing. The agent adds what forklift can't see: `forklift trouble "the server kept the port"`.
+2. **At the end of the task**, `forklift done` shows this to the agent, which looks for the causes. It proposes at most 3 changes to
+   forklift, only those that would help in any project. When nothing went wrong, or nothing would help, it says nothing.
+3. **You answer** "keep 1", "build 1" or "drop 1". Building is done in a worktree of forklift, with a test, and lands there. Without an
+   answer nothing is lost: proposals are saved before they are shown, so the session can be closed.
+
+An idea that comes up again isn't added twice: its count goes up, and `forklift ideas` shows the most frequent first. One that was dropped
+isn't proposed again; one that was built and still happens comes back. An ordinary failed test is the project's work, and isn't listed.
+
+To build what was kept, open a session in forklift's folder and ask for it: each idea is one merge, then `forklift ideas built <n>`.
+Ideas are in `~/.config/forklift` (`FORKLIFT_CONFIG` moves it), never in the repository, since they name projects. Nothing is sent anywhere.
+
 ## Where things are
 
 | What | Where |
@@ -997,6 +1026,7 @@ that changed alone doesn't, and two small changes in a row are compared with the
 | Hooks for Claude Code | `.claude/settings.json`, in git |
 | Who has which worktree, the queue, the log of the full run | `.git/forklift` |
 | Finished results, and the list of projects | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
+| Ideas and the development mode | `~/.config/forklift` (`FORKLIFT_CONFIG` moves it) |
 
 Nothing is sent anywhere, and `forklift` never pushes.
 

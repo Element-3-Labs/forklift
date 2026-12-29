@@ -4,6 +4,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { laneState, unfinished } from "./lanes.mjs";
+import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
 import { project } from "./project.mjs";
 import { line, running } from "./progress.mjs";
@@ -55,16 +56,20 @@ function task(p) {
   return `${branch ?? last?.branch ?? basename(p.here)}: `;
 }
 
-const deny = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } });
+/** Refuses what the agent is about to do, and notes it. */
+function deny(reason, input) {
+  trouble(input.cwd, "denied", `${reason.split(". ")[0]}: ${input.tool_input.command.slice(0, 200).replaceAll("\n", " ")}`);
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } };
+}
 
 export function hook(input, now = Date.now()) {
   const event = input.hook_event_name;
   const command = input.tool_input?.command ?? "";
   if (event === "PreToolUse" && input.tool_name === "Bash") {
     if (/\bgit\b[^;&|\n]*\bworktree\s+(remove|add|move)\b/.test(command) && !/forklift/.test(command))
-      return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.");
+      return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
-      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it gives a line to report every 25 seconds.");
+      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it gives a line to report every 25 seconds.", input);
     return null;
   }
   if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
@@ -98,8 +103,10 @@ export function hook(input, now = Date.now()) {
       return null;
     }
     const { left } = unfinished(p, p.here, running(p).filter((r) => p.here !== p.root && (r.from === p.here || r.at === p.here)).map((r) => r.name));
-    if (left.length > 0 && !input.stop_hook_active)
+    if (left.length > 0 && !input.stop_hook_active) {
+      trouble(input.cwd, "denied", `**TASK COMPLETED** written too early: ${left.join("; ").replaceAll("\n", " ")}`);
       return { decision: "block", reason: `The task isn't completed:\n${left.map((l) => `- ${l}`).join("\n")}\nFinish it, or say what is left without the line **TASK COMPLETED**.` };
+    }
     if (left.length === 0) notify(p, "completed", `${task(p)}${title(text) || "the session can be closed"}`);
   }
   return null;
