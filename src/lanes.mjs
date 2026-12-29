@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git, readJson, Refused, tryGit, writeJson } from "./project.mjs";
-import { turn } from "./queue.mjs";
+import { alive, turn } from "./queue.mjs";
 import { hashOf, shell } from "./results.mjs";
 
 export const LANDING = "landing";
@@ -20,11 +20,11 @@ const names = (p) => Array.from({ length: p.settings.worktrees }, (_, i) => `lan
 export const dirty = (dir) => git(dir, "status", "--porcelain");
 const contains = (dir, commit, of) => tryGit(dir, "merge-base", "--is-ancestor", of, commit) !== null;
 
-/** Programs whose current folder is in `dir`, those that started this one left out. */
+/** Programs whose current folder is in `dir`, without those that started this one or are part of the same command (`… | tail`). */
 export function programsIn(dir) {
   let out;
   try {
-    out = execFileSync("lsof", ["-w", "-d", "cwd", "-Fpcn"], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
+    out = execFileSync("lsof", ["-w", "-d", "cwd", "-Fpgcn"], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
   } catch (e) {
     out = String(e.stdout ?? "");
   }
@@ -37,16 +37,20 @@ export function programsIn(dir) {
       break;
     }
   }
+  const group = Number(execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }));
   const found = [];
   let pid;
+  let ours;
   let command;
   for (const l of out.split("\n")) {
     if (l[0] === "p") pid = Number(l.slice(1));
+    if (l[0] === "g") ours = Number(l.slice(1)) === group;
     if (l[0] === "c") command = l.slice(1);
-    if (l[0] === "n" && (l.slice(1) === dir || l.slice(1).startsWith(`${dir}/`)) && !parents.has(pid) && command !== "lsof")
-      found.push(`${command} (${pid})`);
+    if (l[0] === "n" && (l.slice(1) === dir || l.slice(1).startsWith(`${dir}/`)) && !parents.has(pid) && !ours) found.push({ pid, command });
   }
-  return found;
+  // What only lived for a moment, such as the start of another command, doesn't count.
+  if (found.length > 0) execFileSync("sleep", ["0.3"]);
+  return found.filter((f) => alive(f.pid)).map((f) => `${f.command} (${f.pid})`);
 }
 
 /** Runs the install commands whose files changed since the last time in this lane. */

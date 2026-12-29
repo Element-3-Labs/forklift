@@ -89,13 +89,15 @@ test("a worktree is only given back when nothing is lost", (t) => {
 test("a worktree with a program running in it, or with someone's work, is left alone", async (t) => {
   const p = setup(t);
   const dir = ok(p.w(p.root, "take", "a"));
-  const child = spawn("sleep", ["30"], { cwd: dir });
+  const child = spawn("sleep", ["30"], { cwd: dir, detached: true }); // as a server started by an earlier command
   t.after(() => child.kill());
   await new Promise((r) => child.on("spawn", r));
   refused(p.w(dir, "give"), /Still running in lane-1: sleep/);
   child.kill();
   await new Promise((r) => child.on("exit", r));
-  ok(p.w(dir, "give"));
+  // The command that it is a part of doesn't count.
+  const piped = spawnSync("sh", ["-c", `"${process.execPath}" "${BIN}" give | cat`], { cwd: dir, env: p.env, encoding: "utf8" });
+  assert.match(piped.stdout, /lane-1 is free/, piped.stderr);
   writeFileSync(join(dir, "mine.txt"), "x"); // without taking it
   assert.equal(ok(p.w(p.root, "take", "b")), p.lane("lane-2"));
   refused(p.w(p.root, "take", "c"), /lane-1: has uncommitted work/);
