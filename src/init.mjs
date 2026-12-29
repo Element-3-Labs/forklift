@@ -8,13 +8,14 @@ import { git, readJson, Refused, tryGit } from "./project.mjs";
 const BEGIN = "<!-- worklane: begin (worklane init writes this part again) -->";
 const END = "<!-- worklane: end -->";
 
-/** What the project uses, from the files that git knows: `{ presets, warm, tasks }`. */
+/** What the project uses, from the files that git knows: `{ presets, install, warm, tasks }`. */
 export function detect(root) {
   const files = git(root, "ls-files").split("\n");
   const has = (name) => files.includes(name);
   const folders = (name) => files.filter((f) => f === name || f.endsWith(`/${name}`)).map((f) => f.slice(0, -name.length));
   const presets = [];
   const warm = new Set();
+  const install = [];
   const tasks = {};
   const packages = folders("package.json").map((dir) => ({ dir, json: readJson(join(root, dir, "package.json")) ?? {} }));
   const top = packages.find((p) => p.dir === "")?.json;
@@ -34,6 +35,12 @@ export function detect(root) {
   if (pm)
     for (const name of ["lint", "typecheck", "test"])
       if (top?.scripts?.[name]) tasks[name] = { run: `${pm} run ${name}`, ...(name === "test" ? { heavy: true } : {}) };
+  // The finished build of the project itself, made once for every worktree. Not Next's: its folder also holds unfinished work.
+  const nuxt = files.find((f) => /^nuxt\.config\.\w+$/.test(f));
+  const built = nuxt ? ".output" : uses("vite").some((u) => u.dir === "") && !uses("next").length ? "dist" : null;
+  if (pm && built && top?.scripts?.build && tryGit(root, "check-ignore", "-q", built) !== null)
+    tasks.build = { run: `${pm} run build`, inputs: ["."], outputs: [built], heavy: true };
+  if (pm && nuxt) install.push({ when: [nuxt], run: `${pm === "npm" ? "npx --no" : `${pm} exec`} nuxt prepare` });
   // The workspace's folder, not each of its packages: that is where the lock file is.
   const rust = folders("Cargo.lock");
   if (rust.length > 0) presets.push("cargo");
@@ -58,7 +65,7 @@ export function detect(root) {
     presets.push("composer");
     if (has("phpunit.xml") || has("phpunit.xml.dist")) tasks.phpunit = { run: "vendor/bin/phpunit", heavy: true };
   }
-  return { presets, warm: [...warm], tasks };
+  return { presets, install, warm: [...warm], tasks };
 }
 
 /** Puts the rules in the file that the agents read, in place of those of an earlier `init`. */
@@ -77,9 +84,9 @@ export function init(cwd) {
   const file = join(root, "worklane.json");
   if (existsSync(file)) said.push("worklane.json: kept as it is");
   else {
-    const { presets, warm, tasks } = detect(root);
+    const { presets, install, warm, tasks } = detect(root);
     const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
-    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, warm, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
+    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, install, warm, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
     said.push(`worklane.json: ${presets.join(", ") || "no known technology"}; checks: ${Object.keys(tasks).join(", ") || "none found, write them"}`);
   }
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");

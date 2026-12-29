@@ -12,8 +12,8 @@ imports. A project with Turborepo or Nx keeps it, as a task without `inputs`: it
 **Next.** `.next` stays in its lane. To share the finished build, leave `.next/cache` out of `outputs`. Two development servers can't
 run in one folder: one for each lane, each on its own port.
 
-**Nuxt.** `.nuxt` is generated: run `nuxt prepare` after installing (add it to `install`, when `nuxt.config.ts` changes), or
-types are missing. Share `.output` through `outputs`.
+**Nuxt.** `.nuxt` is generated: types are missing until `nuxt prepare` has run, so `init` adds it to
+`install`. Share `.output` through `outputs`.
 
 **Rust.** `target` stays in its lane, with its incremental cache: `rustc` ignores one that comes from another folder.
 Always build the whole workspace with the same options: with `-p`, Cargo picks other features and compiles the libraries

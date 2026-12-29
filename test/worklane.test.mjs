@@ -284,10 +284,12 @@ function repo(t, files) {
 }
 
 test("init finds what a project is made of", (t) => {
-  const nuxt = repo(t, { "package.json": { scripts: { lint: "x", test: "y" }, devDependencies: { nuxt: "4" } }, "pnpm-lock.yaml": "" });
+  const nuxt = repo(t, { "package.json": { scripts: { lint: "x", test: "y", build: "z" }, devDependencies: { nuxt: "4" } }, "pnpm-lock.yaml": "", "nuxt.config.ts": "", ".gitignore": ".output\n" });
   ok(nuxt.w(nuxt.root, "init"));
   assert.deepEqual(nuxt.settings().presets, ["pnpm", "nuxt"]);
-  assert.deepEqual(nuxt.settings().check, ["lint", "test"]);
+  assert.deepEqual(nuxt.settings().check, ["lint", "test", "build"]);
+  assert.deepEqual(nuxt.settings().tasks.build.outputs, [".output"]);
+  assert.deepEqual(nuxt.settings().install, [{ when: ["nuxt.config.ts"], run: "pnpm exec nuxt prepare" }]);
   const mixed = repo(t, {
     "package.json": { scripts: { typecheck: "x" } }, "package-lock.json": "{}",
     "apps/web/package.json": { dependencies: { next: "16" } }, "server/Cargo.toml": "", "server/Cargo.lock": "",
