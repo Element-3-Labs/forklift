@@ -1,0 +1,36 @@
+---
+name: worklane
+description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a worklane.json, to start, check and merge a task. Works with any language or framework."
+user-invocable: true
+argument-hint: "[setup · audit · speed · task · guide] [topic]"
+---
+
+Guidelines for a fast, safe workflow, and the `worklane` command that enforces them.
+
+The command is `<skill-base-dir>/bin/worklane.mjs`, run with `node` from inside the user's project (or `worklane`, when it is
+installed). `<skill-base-dir>` is the folder of this file. The guides are in `<skill-base-dir>/guides`.
+
+Read `guides/principles.md` first, once per session. Then only the guides that the request needs.
+
+## Commands
+
+| Command | Do |
+| --- | --- |
+| `setup` | A new project: `guides/new-project.md`. One with code already: `guides/existing-project.md` |
+| `audit` | `guides/audit.md` |
+| `speed` | `guides/speed.md`, then the guide that it points to |
+| `task` | `guides/agent-rules.md`: take a worktree, work, check, land, give back |
+| `guide <topic>` | Read `guides/<topic>.md` and apply it to this project |
+
+Without a command, choose from the request. When nothing fits, run `audit` and propose the three changes that matter most.
+
+## Rules
+
+- **The project decides.** Its own instructions win over these guides. Keep the tools it has; propose a replacement only with a
+  measured reason.
+- **Look, measure, then change.** Read the project's scripts before writing any. Give numbers from this project, before and after.
+- **One change for each merge**, that is useful alone and can be undone.
+- **Ask before** changing how everyone works, removing a worktree or branch you didn't make, or touching the server's settings.
+- Don't set up what the project doesn't need yet: a suite of 30 seconds needs no choice of tests, one developer needs no lanes.
+- `worklane init` only adds. Read `worklane.json` after it, and run each check once: what it found may be wrong.
+- When a guide is wrong or lacks something, say so to the user, so that it is corrected here for every project.

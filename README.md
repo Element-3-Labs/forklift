@@ -1,0 +1,75 @@
+# worklane
+
+Several people or AI agents on one computer, in one repository, without waiting for each other's builds or breaking the main
+branch. It works with any technology, and knows nothing of any particular project: each describes itself in `worklane.json`.
+
+- **Permanent worktrees.** Take one for a task, give it back after. Its builds stay ready.
+- **Merges in turn.** The main branch only receives what was tested on top of it.
+- **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
+- **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
+- **Guidelines** for new and existing projects, that agents can read: `worklane guide`.
+
+## Install
+
+Node 22 or later, git 2.45 or later, `lsof`. No other dependency. From a copy of this repository:
+
+```sh
+ln -s "$PWD/bin/worklane.mjs" ~/.local/bin/worklane
+```
+
+As a skill, for agents that support them (Claude Code and others): this repository is the skill's folder.
+
+```sh
+ln -s "$PWD" ~/.claude/skills/worklane
+```
+
+Then `/worklane setup`, `/worklane audit`, `/worklane speed`, `/worklane task`. The tool does what must be exact, such as whose turn it
+is; the skill does what needs judgment.
+
+## Start
+
+```sh
+cd my-project
+worklane init      # finds the technologies, writes worklane.json and the rules for agents
+worklane doctor    # what to improve, and which guide says how
+```
+
+Then, for each task:
+
+```sh
+cd "$(worklane take add-search)"
+# work, commit
+worklane check
+worklane land
+worklane give
+```
+
+`worklane status` shows who has what. `worklane help` lists the commands.
+
+## Guides
+
+| For | Read |
+| --- | --- |
+| The rules in short, for any project | [principles](guides/principles.md) |
+| A new project | [new-project](guides/new-project.md) |
+| An existing project | [existing-project](guides/existing-project.md) |
+| The daily work | [worktrees](guides/worktrees.md), [merging](guides/merging.md), [tests](guides/tests.md) |
+| Working with agents | [agents](guides/agents.md), [agent-rules](guides/agent-rules.md) |
+| Improving a project | [audit](guides/audit.md), [speed](guides/speed.md) |
+| Speed | [queue](guides/queue.md), [caches](guides/caches.md), [structure](guides/structure.md), [choosing-tests](guides/choosing-tests.md) |
+| A clean project | [safety](guides/safety.md), [dependencies](guides/dependencies.md), [ci](guides/ci.md) |
+| Reference | [settings](guides/settings.md), [technologies](guides/technologies.md) |
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| Settings | `worklane.json`, in git |
+| Who has which worktree, the queue | `.git/worklane` |
+| Finished results | `~/.cache/worklane` (`WORKLANE_CACHE` moves it), which can be deleted at any time |
+
+macOS and Linux. Nothing is sent anywhere, and `worklane` never pushes.
+
+## Working on worklane
+
+`npm test`. Nothing here may name a project that uses it: that belongs in the project's `worklane.json`.

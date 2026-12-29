@@ -1,0 +1,62 @@
+// `worklane doctor`: what can be checked of the guidelines without running anything of the project.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statfsSync } from "node:fs";
+import { totalmem } from "node:os";
+import { join } from "node:path";
+import { FULL, laneState } from "./lanes.mjs";
+import { git, tryGit } from "./project.mjs";
+
+const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
+
+export function doctor(p) {
+  const { here: root, settings } = p;
+  const files = git(root, "ls-files").split("\n");
+  const out = [];
+  const say = (ok, what, guide, todo = "") => out.push({ ok: Boolean(ok), what, guide, todo });
+  const text = (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : "");
+
+  say(settings.check.length > 0, "There are checks before a merge", "tests", 'Name them in "check": lint, types and tests.');
+  const tests = Object.entries(settings.tasks).filter(([n, t]) => /test|spec|e2e/i.test(`${n} ${t.run}`));
+  say(tests.length > 0, "Tests are part of the checks", "tests", 'Add a task that runs the tests, and name it in "check".');
+  say(tests.every(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
+  say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
+  const full = laneState(p, FULL).result;
+  const days = full ? (Date.now() - full.at) / 86_400_000 : null;
+  say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", "Repair it, then: worklane full");
+  say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
+  const shown = settings.warm.filter((w) => tryGit(root, "check-ignore", "-q", w) === null && tryGit(root, "check-ignore", "-q", `${w}/x`) === null);
+  say(shown.length === 0, "Build folders are ignored by git", "caches", `Add to .gitignore: ${shown.join(", ")}`);
+  const locks = files.filter((f) => LOCKS.includes(f));
+  if (files.includes("package.json")) say(locks.length === 1, "One lock file for the JavaScript packages, in git", "dependencies", locks.length === 0 ? "Commit the lock file." : `Keep the one of the package manager in use: ${locks.join(", ")}`);
+  const secrets = files.filter((f) => /(^|\/)(\.env(\.(local|production|development))?|.*\.pem|id_rsa|credentials\.json)$/.test(f));
+  say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
+  const rules = ["AGENTS.md", "CLAUDE.md"].map(text).join("\n");
+  say(/worklane land/.test(rules), "Agents are told how to work here", "agent-rules", "Run worklane init: it adds the rules to AGENTS.md or CLAUDE.md.");
+  const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
+  say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
+
+  // Big packages that most changes touch are compiled again each time.
+  const lines = new Map();
+  for (const f of files.filter((f) => /\.(rs|go|kt|swift|java)$/.test(f) && !/(^|\/)tests?\//.test(f))) {
+    const pkg = f.split("/src/")[0];
+    lines.set(pkg, (lines.get(pkg) ?? 0) + text(f).split("\n").length);
+  }
+  const large = [...lines].filter(([, n]) => n > 40_000).map(([d, n]) => `${d} (${Math.round(n / 1000)}k lines)`);
+  if (lines.size > 0) say(large.length === 0, "No compiled package is very large", "structure", `Split along features: ${large.join(", ")}`);
+
+  const s = statfsSync(root);
+  const free = (s.bavail * s.bsize) / 1024 ** 3;
+  say(free >= settings.keepFree, `The disk has room (${Math.round(free)} GB)`, "caches", "worklane clean --now");
+  const memory = totalmem() / 1024 ** 3;
+  say(memory / settings.places >= 12, `Memory for ${settings.places} heavy jobs at once (${Math.round(memory)} GB)`, "queue", 'Lower "places": when memory is short, one job at a time is faster.');
+  if (process.platform === "darwin" || process.platform === "linux") {
+    let lsof = true;
+    try {
+      execFileSync("which", ["lsof"], { stdio: "ignore" });
+    } catch {
+      lsof = false;
+    }
+    say(lsof, "lsof is there, to see what runs in a worktree", "worktrees", "Install lsof.");
+  }
+  return out;
+}

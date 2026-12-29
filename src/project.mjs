@@ -1,0 +1,93 @@
+// The project around a folder: its main checkout, its settings (`worklane.json`), and where its state is.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { availableParallelism, homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { withPresets } from "./presets.mjs";
+
+/** An error that says what to do: shown without its stack. */
+export class Refused extends Error {}
+
+export function git(cwd, ...args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
+}
+/** The same, or null when git refuses. */
+export function tryGit(cwd, ...args) {
+  try {
+    return git(cwd, ...args);
+  } catch {
+    return null;
+  }
+}
+
+export const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+};
+/** Written whole or not at all: other processes read it meanwhile. */
+export function writeJson(file, value) {
+  mkdirSync(dirname(file), { recursive: true });
+  const part = `${file}.${process.pid}`;
+  writeFileSync(part, `${JSON.stringify(value, null, 1)}\n`);
+  renameSync(part, file);
+}
+
+const DEFAULTS = {
+  main: "main",
+  folder: ".worktrees",
+  worktrees: 4,
+  places: 2,
+  keepFree: 20,
+  presets: [],
+  install: [],
+  warm: [],
+  cores: [],
+  tasks: {},
+  check: [],
+  full: [],
+};
+
+/** Reads the settings of the checkout at `root`. */
+export function settings(root) {
+  const file = join(root, "worklane.json");
+  if (!existsSync(file)) throw new Refused(`No worklane.json in ${root}: write one first (see the README).`);
+  let own;
+  try {
+    own = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new Refused(`${file} is not valid JSON: ${e.message}`);
+  }
+  const unknown = Object.keys(own).filter((k) => !(k in DEFAULTS) && k !== "$schema");
+  if (unknown.length > 0) throw new Refused(`Unknown settings in ${file}: ${unknown.join(", ")}`);
+  const all = withPresets({ ...DEFAULTS, ...own });
+  for (const list of ["check", "full"])
+    for (const name of all[list])
+      if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);
+  return all;
+}
+
+/** The project that `cwd` is in. */
+export function project(cwd = process.cwd()) {
+  const here = tryGit(cwd, "rev-parse", "--show-toplevel");
+  if (!here) throw new Refused(`${cwd} is not in a git repository.`);
+  const common = realpathSync(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+  const root = dirname(common);
+  const id = `${basename(root)}-${createHash("sha256").update(root).digest("hex").slice(0, 6)}`;
+  const base = process.env.WORKLANE_CACHE ?? join(homedir(), ".cache", "worklane");
+  return {
+    here: realpathSync(here),
+    root,
+    /** Who has which worktree, and whose turn it is. In .git: never committed, shared by every worktree. */
+    state: join(common, "worklane"),
+    /** Finished results, which can all be made again. */
+    cache: join(base, id),
+    settings: settings(root),
+  };
+}
+
+/** The processors of one build, so that a build in every place fills the computer just once. */
+export const share = (places, cores = availableParallelism()) => Math.max(2, Math.floor(cores / Math.max(1, places)));

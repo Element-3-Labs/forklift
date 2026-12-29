@@ -1,0 +1,101 @@
+// `worklane init`: reads what a project is made of, and writes the least that it needs. What exists already
+// is kept: it only adds.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { read } from "./guide.mjs";
+import { git, readJson, Refused, tryGit } from "./project.mjs";
+
+const BEGIN = "<!-- worklane: begin (worklane init writes this part again) -->";
+const END = "<!-- worklane: end -->";
+
+/** What the project uses, from the files that git knows: `{ presets, warm, tasks }`. */
+export function detect(root) {
+  const files = git(root, "ls-files").split("\n");
+  const has = (name) => files.includes(name);
+  const folders = (name) => files.filter((f) => f === name || f.endsWith(`/${name}`)).map((f) => f.slice(0, -name.length));
+  const presets = [];
+  const warm = new Set();
+  const tasks = {};
+  const packages = folders("package.json").map((dir) => ({ dir, json: readJson(join(root, dir, "package.json")) ?? {} }));
+  const top = packages.find((p) => p.dir === "")?.json;
+  const pm = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : has("package-lock.json") ? "npm" : null;
+  if (pm) presets.push(pm);
+  const uses = (dep) => packages.filter((p) => p.json.dependencies?.[dep] || p.json.devDependencies?.[dep]);
+  for (const [dep, preset, dirs] of [
+    ["vite", "vite", ["node_modules/.vite"]],
+    ["next", "next", [".next"]],
+    ["nuxt", "nuxt", [".nuxt", ".output"]],
+  ]) {
+    const users = uses(dep);
+    if (users.length === 0) continue;
+    if (users.some((u) => u.dir === "")) presets.push(preset);
+    for (const u of users) if (u.dir) for (const d of dirs) warm.add(`${u.dir}${d}`);
+  }
+  if (pm)
+    for (const name of ["lint", "typecheck", "test"])
+      if (top?.scripts?.[name]) tasks[name] = { run: `${pm} run ${name}`, ...(name === "test" ? { heavy: true } : {}) };
+  // The workspace's folder, not each of its packages: that is where the lock file is.
+  const rust = folders("Cargo.lock");
+  if (rust.length > 0) presets.push("cargo");
+  for (const dir of rust) {
+    warm.add(`${dir}target`);
+    const at = dir ? ` --manifest-path ${dir}Cargo.toml` : "";
+    const id = dir ? `-${dir.replace(/\/$/, "").replace(/\W+/g, "-")}` : "";
+    const inputs = [dir || "."];
+    const tools = ["rustc -vV"];
+    tasks[`clippy${id}`] = { run: `cargo clippy${at} --workspace --all-targets -- -D warnings`, inputs, tools, heavy: true };
+    tasks[`cargo-test${id}`] = { run: `cargo test${at} --workspace`, heavy: true };
+  }
+  if (has("go.mod")) {
+    presets.push("go");
+    tasks["go-test"] = { run: "go vet ./... && go test ./...", heavy: true };
+  }
+  if (has("uv.lock")) {
+    presets.push("uv");
+    tasks.pytest = { run: "uv run pytest", heavy: true };
+  }
+  if (has("composer.lock")) {
+    presets.push("composer");
+    if (has("phpunit.xml") || has("phpunit.xml.dist")) tasks.phpunit = { run: "vendor/bin/phpunit", heavy: true };
+  }
+  return { presets, warm: [...warm], tasks };
+}
+
+/** Puts the rules in the file that the agents read, in place of those of an earlier `init`. */
+export function withRules(text, rules) {
+  const block = `${BEGIN}\n${rules}\n${END}`;
+  const [from, to] = [text.indexOf(BEGIN), text.indexOf(END)];
+  if (from >= 0 && to > from) return text.slice(0, from) + block + text.slice(to + END.length);
+  return `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${block}\n`;
+}
+
+export function init(cwd) {
+  const root = tryGit(cwd, "rev-parse", "--show-toplevel");
+  if (!root) throw new Refused("Not in a git repository: run git init and make a first commit, then again.");
+  if (tryGit(root, "rev-parse", "HEAD") === null) throw new Refused("Make a first commit, then again: worktrees are made from one.");
+  const said = [];
+  const file = join(root, "worklane.json");
+  if (existsSync(file)) said.push("worklane.json: kept as it is");
+  else {
+    const { presets, warm, tasks } = detect(root);
+    const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
+    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, warm, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
+    said.push(`worklane.json: ${presets.join(", ") || "no known technology"}; checks: ${Object.keys(tasks).join(", ") || "none found, write them"}`);
+  }
+  const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");
+  if (tryGit(root, "check-ignore", "-q", `${folder}/x`) === null) {
+    const ignore = join(root, ".gitignore");
+    const now = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+    writeFileSync(ignore, `${now}${now && !now.endsWith("\n") ? "\n" : ""}/${folder}/\n`);
+    said.push(`.gitignore: ${folder}`);
+  }
+  const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
+  const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
+  const after = withRules(before, read("agent-rules").split("\n").slice(1).join("\n").trim());
+  if (after !== before) {
+    writeFileSync(join(root, target), after);
+    said.push(`${target}: the rules for agents`);
+  }
+  said.push("", "Read what it wrote, commit it, then: worklane doctor");
+  return said.join("\n");
+}
