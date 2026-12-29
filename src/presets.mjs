@@ -1,5 +1,5 @@
 // What is known about each technology. A preset only fills in settings: everything can be written in
-// worklane.json instead, and what is written there adds to it.
+// forklift.json instead, and what is written there adds to it.
 //   install   commands to run in a worktree when one of the files `when` changed
 //   warm      folders of unfinished work, kept in each worktree and never shared
 //   cores     environment variables that limit the processors of a build

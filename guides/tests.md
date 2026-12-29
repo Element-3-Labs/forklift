@@ -3,9 +3,9 @@
 | When | What | Wait for it? |
 | --- | --- | --- |
 | While coding | The test of the thing being changed, by name | Yes |
-| Before landing | `worklane check`: lint, types, unit tests, the slow tests about the change | Yes |
-| In `worklane land` | The same, on what main will be | Yes |
-| Once a day | `worklane full --due`, after landing: everything, on main, after everyone else's work | No |
+| Before landing | `forklift check`: lint, types, unit tests, the slow tests about the change | Yes |
+| In `forklift land` | The same, on what main will be | Yes |
+| Once a day | `forklift full --due`, after landing: everything, on main, after everyone else's work | No |
 | Before a release | Everything, on the exact commit of the release | Yes |
 
 - **Finish a batch of edits, then run `check` once**, rather than one command after each edit.

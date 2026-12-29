@@ -1,4 +1,4 @@
-// `worklane doctor`: what can be checked of the guidelines without running anything of the project.
+// `forklift doctor`: what can be checked of the guidelines without running anything of the project.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { totalmem } from "node:os";
@@ -22,7 +22,7 @@ export function doctor(p) {
   say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
   const full = laneState(p, FULL).result;
   const days = full ? (Date.now() - full.at) / 86_400_000 : null;
-  say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "worklane full --due" : "Repair it, then: worklane full");
+  say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");
   say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
   const shown = settings.warm.filter((w) => tryGit(root, "check-ignore", "-q", w) === null && tryGit(root, "check-ignore", "-q", `${w}/x`) === null);
   say(shown.length === 0, "Build folders are ignored by git", "caches", `Add to .gitignore: ${shown.join(", ")}`);
@@ -31,7 +31,7 @@ export function doctor(p) {
   const secrets = files.filter((f) => /(^|\/)(\.env(\.(local|production|development))?|.*\.pem|id_rsa|credentials\.json)$/.test(f));
   say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
   const rules = ["AGENTS.md", "CLAUDE.md"].map(text).join("\n");
-  say(/worklane land/.test(rules), "Agents are told how to work here", "agent-rules", "Run worklane init: it adds the rules to AGENTS.md or CLAUDE.md.");
+  say(/forklift land/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it adds the rules to AGENTS.md or CLAUDE.md.");
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
 
@@ -46,7 +46,7 @@ export function doctor(p) {
 
   const s = statfsSync(root);
   const free = (s.bavail * s.bsize) / 1024 ** 3;
-  say(free >= settings.keepFree, `The disk has room (${Math.round(free)} GB)`, "caches", "worklane clean --now");
+  say(free >= settings.keepFree, `The disk has room (${Math.round(free)} GB)`, "caches", "forklift clean --now");
   const memory = totalmem() / 1024 ** 3;
   say(memory / settings.places >= 12, `Memory for ${settings.places} heavy jobs at once (${Math.round(memory)} GB)`, "queue", 'Lower "places": when memory is short, one job at a time is faster.');
   if (process.platform === "darwin" || process.platform === "linux") {

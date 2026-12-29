@@ -3,7 +3,7 @@
 Measure first. Guesses are often wrong, and each cure only treats its own cause.
 
 1. **Where does the time go?** Take one normal task and split it: preparing the folder, waiting, compiling, testing,
-   merging. `worklane` prints the time of each task and how long it waited.
+   merging. `forklift` prints the time of each task and how long it waited.
 2. **Is the computer full?** Compare `uptime` with the number of processors, and look at the swap.
 3. **What is built?** Change one line and count what is compiled, in the detailed output. Do it twice: the second time without a
    change must build nothing.

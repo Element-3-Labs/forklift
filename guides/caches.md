@@ -10,7 +10,7 @@
 another's. You would then test the wrong code without knowing. Copying it is little better: some compilers ignore a
 cache that comes from another folder.
 
-**Why not in `/tmp`:** systems empty it, at restart or after some days. Results are in `~/.cache/worklane`. Everything
+**Why not in `/tmp`:** systems empty it, at restart or after some days. Results are in `~/.cache/forklift`. Everything
 there can be deleted at any time.
 
 ## A task whose result is shared

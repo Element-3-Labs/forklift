@@ -1,50 +1,50 @@
-# worklane
+# Forklift
 
 Several people or AI agents on one computer, in one repository, without waiting for each other's builds or breaking the main
-branch. It works with any technology, and knows nothing of any particular project: each describes itself in `worklane.json`.
+branch. It works with any technology, and knows nothing of any particular project: each describes itself in `forklift.json`.
 
 - **Permanent worktrees.** Take one for a task, give it back after. Its builds stay ready.
 - **Merges in turn.** The main branch only receives what was tested on top of it.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
-- **Guidelines** for new and existing projects, that agents can read: `worklane guide`.
+- **Guidelines** for new and existing projects, that agents can read: `forklift guide`.
 
 ## Install
 
 Node 22 or later, git 2.45 or later, `lsof`. No other dependency. From a copy of this repository:
 
 ```sh
-ln -s "$PWD/bin/worklane.mjs" ~/.local/bin/worklane
+ln -s "$PWD/bin/forklift.mjs" ~/.local/bin/forklift
 ```
 
 As a skill, for agents that support them (Claude Code and others): this repository is the skill's folder.
 
 ```sh
-ln -s "$PWD" ~/.claude/skills/worklane
+ln -s "$PWD" ~/.claude/skills/forklift
 ```
 
-Then `/worklane setup`, `/worklane audit`, `/worklane speed`, `/worklane task`. The tool does what must be exact, such as whose turn it
+Then `/forklift setup`, `/forklift audit`, `/forklift speed`, `/forklift task`. The tool does what must be exact, such as whose turn it
 is; the skill does what needs judgment.
 
 ## Start
 
 ```sh
 cd my-project
-worklane init      # finds the technologies, writes worklane.json and the rules for agents
-worklane doctor    # what to improve, and which guide says how
+forklift init      # finds the technologies, writes forklift.json and the rules for agents
+forklift doctor    # what to improve, and which guide says how
 ```
 
 Then, for each task:
 
 ```sh
-cd "$(worklane take add-search)"
+cd "$(forklift take add-search)"
 # work, commit
-worklane check
-worklane land
-worklane give
+forklift check
+forklift land
+forklift give
 ```
 
-`worklane status` shows who has what. `worklane help` lists the commands.
+`forklift status` shows who has what. `forklift help` lists the commands.
 
 ## Guides
 
@@ -64,12 +64,12 @@ worklane give
 
 | What | Where |
 | --- | --- |
-| Settings | `worklane.json`, in git |
-| Who has which worktree, the queue | `.git/worklane` |
-| Finished results | `~/.cache/worklane` (`WORKLANE_CACHE` moves it), which can be deleted at any time |
+| Settings | `forklift.json`, in git |
+| Who has which worktree, the queue | `.git/forklift` |
+| Finished results | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
 
-macOS and Linux. Nothing is sent anywhere, and `worklane` never pushes.
+macOS and Linux. Nothing is sent anywhere, and `forklift` never pushes.
 
-## Working on worklane
+## Working on forklift
 
-`npm test`. Nothing here may name a project that uses it: that belongs in the project's `worklane.json`.
+`npm test`. Nothing here may name a project that uses it: that belongs in the project's `forklift.json`.

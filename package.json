@@ -1,10 +1,10 @@
 {
-  "name": "worklane",
+  "name": "forklift",
   "version": "0.1.0",
   "description": "Permanent git worktrees, one build queue and merges in turn, for several people or AI agents on one computer.",
   "private": true,
   "type": "module",
-  "bin": { "worklane": "bin/worklane.mjs" },
+  "bin": { "forklift": "bin/forklift.mjs" },
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test 'test/*.test.mjs'" }
 }

@@ -10,18 +10,18 @@ import { next } from "../src/queue.mjs";
 import { stepsOf } from "../src/results.mjs";
 import { share } from "../src/project.mjs";
 
-const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "worklane.mjs");
+const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "forklift.mjs");
 
 /** A project with a `check` that fails when a file named `bad` exists, and logs each run. */
 function setup(t, more = {}) {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "worklane-")));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "forklift-")));
   t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
   const root = join(base, "project");
   mkdirSync(root);
   const log = join(base, "runs");
   writeFileSync(log, "");
   const env = {
-    ...process.env, WORKLANE_CACHE: join(base, "cache"), WORKLANE_HELD: "", LOG: log,
+    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_HELD: "", LOG: log,
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
   };
   const run = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
@@ -45,7 +45,7 @@ function setup(t, more = {}) {
   };
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, ".gitignore"), ".worktrees\nbuild\nout\n");
-  writeFileSync(join(root, "worklane.json"), JSON.stringify({
+  writeFileSync(join(root, "forklift.json"), JSON.stringify({
     worktrees: 2, keepFree: 0, warm: ["build"],
     tasks: {
       check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; sleep ${SLOW:-0}; test ! -e bad' },
@@ -272,14 +272,14 @@ test("settings that are wrong are named", (t) => {
 /** A repository with these files, committed. */
 function repo(t, files) {
   const p = setup(t);
-  rmSync(join(p.root, "worklane.json"));
+  rmSync(join(p.root, "forklift.json"));
   for (const [f, text] of Object.entries(files)) {
     mkdirSync(dirname(join(p.root, f)), { recursive: true });
     writeFileSync(join(p.root, f), typeof text === "string" ? text : JSON.stringify(text));
   }
   p.git(p.root, "add", "-A");
   p.git(p.root, "commit", "-qm", "files");
-  p.settings = () => JSON.parse(readFileSync(join(p.root, "worklane.json"), "utf8"));
+  p.settings = () => JSON.parse(readFileSync(join(p.root, "forklift.json"), "utf8"));
   return p;
 }
 
@@ -304,16 +304,16 @@ test("init finds what a project is made of", (t) => {
   ok(bare.w(bare.root, "status"));
 });
 
-test("a project's first settings land with worklane itself", (t) => {
+test("a project's first settings land with forklift itself", (t) => {
   const p = repo(t, { "a.txt": "a" });
   const first = p.lane("setup");
   p.git(p.root, "worktree", "add", "-q", "-b", "setup", first);
   ok(p.w(first, "init"));
-  writeFileSync(join(first, "worklane.json"), JSON.stringify({ tasks: { t: { run: "test -e worklane.json" } }, check: ["t"] }));
+  writeFileSync(join(first, "forklift.json"), JSON.stringify({ tasks: { t: { run: "test -e forklift.json" } }, check: ["t"] }));
   p.git(first, "add", "-A");
   p.git(first, "commit", "-qm", "setup");
   ok(p.w(first, "land"));
-  assert.ok(existsSync(join(p.root, "worklane.json")));
+  assert.ok(existsSync(join(p.root, "forklift.json")));
   ok(p.w(p.root, "take", "next"));
 });
 
@@ -321,12 +321,12 @@ test("init keeps what is there, and can be run again", (t) => {
   const p = repo(t, { "CLAUDE.md": "# Mine\n\nKeep this.\n" });
   ok(p.w(p.root, "init"));
   const once = readFileSync(join(p.root, "CLAUDE.md"), "utf8");
-  assert.match(once, /^# Mine\n\nKeep this\.\n[\s\S]*worklane land/);
+  assert.match(once, /^# Mine\n\nKeep this\.\n[\s\S]*forklift land/);
   writeFileSync(join(p.root, "CLAUDE.md"), `${once.replace("never by hand", "changed")}\nAfter.\n`);
-  const settings = readFileSync(join(p.root, "worklane.json"), "utf8");
+  const settings = readFileSync(join(p.root, "forklift.json"), "utf8");
   ok(p.w(p.root, "init"));
   assert.equal(readFileSync(join(p.root, "CLAUDE.md"), "utf8"), `${once}\nAfter.\n`);
-  assert.equal(readFileSync(join(p.root, "worklane.json"), "utf8"), settings);
+  assert.equal(readFileSync(join(p.root, "forklift.json"), "utf8"), settings);
   assert.equal(readFileSync(join(p.root, ".gitignore"), "utf8").match(/worktrees/g).length, 1);
 });
 
@@ -336,9 +336,9 @@ test("doctor names what is missing, with its guide", (t) => {
   const r = p.w(p.root, "doctor");
   assert.equal(r.status, 1);
   assert.match(r.stdout, /✗ There are checks before a merge/);
-  assert.match(r.stdout, /✗ No secrets in git[\s\S]*\.env\n {4}worklane guide safety/);
+  assert.match(r.stdout, /✗ No secrets in git[\s\S]*\.env\n {4}forklift guide safety/);
   assert.match(r.stdout, /✓ Agents are told how to work here/);
-  for (const [, topic] of r.stdout.matchAll(/worklane guide (\S+)/g)) ok(p.w(p.root, "guide", topic));
+  for (const [, topic] of r.stdout.matchAll(/forklift guide (\S+)/g)) ok(p.w(p.root, "guide", topic));
 });
 
 test("the guides: listed, linked, and about no project", () => {
@@ -356,10 +356,10 @@ test("the skill only names guides that exist, and guides only name guides that e
   const root = join(dirname(BIN), "..");
   const topics = [...spawnSync(process.execPath, [BIN, "guide"], { encoding: "utf8" }).stdout.matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]);
   const skill = readFileSync(join(root, "SKILL.md"), "utf8");
-  assert.match(skill, /^---\nname: worklane\ndescription: ".{50,1000}"\n/);
+  assert.match(skill, /^---\nname: forklift\ndescription: ".{50,1000}"\n/);
   for (const [, topic] of skill.matchAll(/guides\/([\w-]+)\.md/g)) assert.ok(topics.includes(topic), topic);
   for (const f of topics)
-    for (const [, topic] of readFileSync(join(root, "guides", `${f}.md`), "utf8").matchAll(/(?:worklane guide|[Ss]ee) `?([a-z-]+)`/g))
+    for (const [, topic] of readFileSync(join(root, "guides", `${f}.md`), "utf8").matchAll(/(?:forklift guide|[Ss]ee) `?([a-z-]+)`/g))
       assert.ok(topics.includes(topic), `${f} names ${topic}`);
 });
 

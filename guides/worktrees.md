@@ -3,7 +3,7 @@
 Several people or agents in one folder overwrite each other's work. Each task needs its own folder; but a new folder
 for each task starts without its builds, and compilers can refuse those copied from another folder.
 
-So the folders stay, and only the branch changes. `worklane take <branch>` gives a free one, `worklane give` returns it.
+So the folders stay, and only the branch changes. `forklift take <branch>` gives a free one, `forklift give` returns it.
 
 - **Why it is fast:** git only rewrites the files that differ between two branches, and dates them now. Build tools
   then see exactly what changed, and keep the rest.

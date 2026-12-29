@@ -4,8 +4,8 @@ Do it in this order. Each step is useful alone: stop when the next one brings no
 
 1. **Measure**: the whole test suite, the ten slowest tests, a build after a one-line change, a build in a new
    checkout. Note the load of the computer (`uptime`) and its swap at that moment.
-2. **`worklane init`**, read what it found, correct the commands, commit. Then `worklane doctor`.
-3. **Get the whole suite to pass** (`worklane full`). Everything else relies on it: a suite that always fails hides
+2. **`forklift init`**, read what it found, correct the commands, commit. Then `forklift doctor`.
+3. **Get the whole suite to pass** (`forklift full`). Everything else relies on it: a suite that always fails hides
    the new failures. Repair unstable tests, or delete those that test nothing.
 4. **Work in lanes** (`worktrees`) and **merge in turn** (`merging`). Finish or give up the old worktrees first; look
    at what each holds before removing it.

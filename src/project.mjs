@@ -1,4 +1,4 @@
-// The project around a folder: its main checkout, its settings (`worklane.json`), and where its state is.
+// The project around a folder: its main checkout, its settings (`forklift.json`), and where its state is.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -53,8 +53,8 @@ const DEFAULTS = {
 
 /** Reads the settings of the checkout at `root`. */
 export function settings(root) {
-  const file = join(root, "worklane.json");
-  if (!existsSync(file)) throw new Refused(`No worklane.json in ${root}: write one first (see the README).`);
+  const file = join(root, "forklift.json");
+  if (!existsSync(file)) throw new Refused(`No forklift.json in ${root}: write one first (see the README).`);
   let own;
   try {
     own = JSON.parse(readFileSync(file, "utf8"));
@@ -77,16 +77,16 @@ export function project(cwd = process.cwd()) {
   const common = realpathSync(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"));
   const root = dirname(common);
   const id = `${basename(root)}-${createHash("sha256").update(root).digest("hex").slice(0, 6)}`;
-  const base = process.env.WORKLANE_CACHE ?? join(homedir(), ".cache", "worklane");
+  const base = process.env.FORKLIFT_CACHE ?? join(homedir(), ".cache", "forklift");
   return {
     here: realpathSync(here),
     root,
     /** Who has which worktree, and whose turn it is. In .git: never committed, shared by every worktree. */
-    state: join(common, "worklane"),
+    state: join(common, "forklift"),
     /** Finished results, which can all be made again. */
     cache: join(base, id),
     // The first time, they are only in the branch that brings them.
-    settings: settings(existsSync(join(root, "worklane.json")) ? root : realpathSync(here)),
+    settings: settings(existsSync(join(root, "forklift.json")) ? root : realpathSync(here)),
   };
 }
 

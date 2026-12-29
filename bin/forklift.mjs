@@ -11,16 +11,16 @@ import { project, Refused } from "../src/project.mjs";
 import { busy } from "../src/queue.mjs";
 import { runTasks } from "../src/results.mjs";
 
-const HELP = `worklane: permanent worktrees, one build queue, merges in turn.
+const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
-  init               sets this project up: worklane.json, .gitignore, rules for the agents
+  init               sets this project up: forklift.json, .gitignore, rules for the agents
   doctor             compares this project with the guidelines, and says what to do
-  guide [topic]      the guidelines (worklane guide: the list)
+  guide [topic]      the guidelines (forklift guide: the list)
 
   take <branch>      a free worktree, on a new branch from main; prints its folder
   give [--keep]      gives this worktree back (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
-  run <task>...      these tasks of worklane.json, here
+  run <task>...      these tasks of forklift.json, here
   land [--fix]       waits its turn, puts this branch on top of main, checks it, then moves main
   full [--due]       every check on main, after everyone else's work (--due: unless it passed today;
                      --force: also what ran on the same commit)
@@ -40,7 +40,7 @@ async function main() {
   if (command === "init") return console.log(init(process.cwd()));
   if (command === "doctor") {
     const found = doctor(project());
-    for (const f of found) console.log(`${f.ok ? "✓" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    worklane guide ${f.guide}`}`);
+    for (const f of found) console.log(`${f.ok ? "✓" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    forklift guide ${f.guide}`}`);
     if (found.some((f) => !f.ok)) process.exitCode = 1;
     return;
   }
@@ -58,7 +58,7 @@ async function main() {
   const roomy = () => freeGb() >= p.settings.keepFree;
   switch (command) {
     case "take": {
-      if (words.length !== 1) throw new Refused("Name the branch: worklane take <branch>");
+      if (words.length !== 1) throw new Refused("Name the branch: forklift take <branch>");
       const dir = await take(p, words[0]);
       tidy(roomy);
       return console.log(dir);

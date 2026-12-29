@@ -72,14 +72,14 @@ export async function runTask(project, name, at, { last = false, output } = {}) 
   let free = () => {};
   const env = {};
   const times = join(state, "times", `${name}.json`);
-  if (task.heavy && !process.env.WORKLANE_HELD) {
+  if (task.heavy && !process.env.FORKLIFT_HELD) {
     free = await turn(join(state, "queue"), {
       places: settings.places,
       expected: readJson(times)?.seconds ?? 300,
       last,
       waiting: () => console.log(`${name}: waiting for its turn (${settings.places} heavy jobs at once).`),
     });
-    env.WORKLANE_HELD = "1";
+    env.FORKLIFT_HELD = "1";
     for (const v of settings.cores) if (!process.env[v]) env[v] = String(share(settings.places));
   }
   const began = Date.now();

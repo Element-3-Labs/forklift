@@ -11,7 +11,7 @@ Do this in order; the whole list takes an hour at the start and days later on.
 4. **Settings from the environment**: ports, database, data folder. Then two copies can run side by side.
    Commit a `.env.example`, never the `.env`. See `safety`.
 5. **One test that goes through the application** as a user does, from the first feature.
-6. `worklane init`, read `worklane.json`, commit, then `worklane doctor`.
+6. `forklift init`, read `forklift.json`, commit, then `forklift doctor`.
 7. **The same checks on a server** (`ci`), from a clean checkout.
 
 Not needed yet: choosing tests (`choosing-tests`) before the suite takes several minutes, or splitting packages

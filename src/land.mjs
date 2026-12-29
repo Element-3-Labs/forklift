@@ -86,7 +86,7 @@ export async function land(p, here, { fix = false, wait = () => {} } = {}) {
       if (same) git(here, "reset", "-q", "--keep", commit);
       return { commit, commits, same };
     }
-    throw new Refused(`${main} keeps moving outside worklane: land everything with worklane.`);
+    throw new Refused(`${main} keeps moving outside forklift: land everything with forklift.`);
   } finally {
     free();
   }

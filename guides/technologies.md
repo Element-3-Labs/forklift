@@ -1,7 +1,7 @@
 # Notes for each technology
 
 `presets` fill in the install command, the build folders and the variables that limit processors. What you write in
-`worklane.json` is added to it.
+`forklift.json` is added to it.
 
 **JavaScript and TypeScript.** Prefer pnpm with several packages: its store is shared by every lane. Run `tsc --noEmit`
 apart from the bundler, which doesn't check types. `vitest --changed` and `jest --findRelatedTests` choose unit tests by

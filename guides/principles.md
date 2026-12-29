@@ -1,6 +1,6 @@
 # A fast, safe workflow for people and agents
 
-The rules that any project can follow, whatever its technology, with or without `worklane`. The other guides explain how.
+The rules that any project can follow, whatever its technology, with or without `forklift`. The other guides explain how.
 
 ## Safe
 

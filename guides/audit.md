@@ -1,6 +1,6 @@
 # Auditing a project
 
-1. Run `worklane doctor`. It checks what can be read from the files.
+1. Run `forklift doctor`. It checks what can be read from the files.
 2. Look at what it can't see, and read before judging:
    - Does the main branch pass its own checks now? When did everything last run?
    - Take the last 20 commits: how many changed the same few files? Those are the files to split (`structure`).

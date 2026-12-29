@@ -122,7 +122,7 @@ export async function take(p, branch) {
 export function laneAt(p, here) {
   const name = basename(here);
   if (!names(p).includes(name) || !existsSync(laneFolder(p, name)) || realpathSync(laneFolder(p, name)) !== here)
-    throw new Refused(`${here} is not one of the worktrees of worklane: run this from one (worklane status).`);
+    throw new Refused(`${here} is not one of the worktrees of forklift: run this from one (forklift status).`);
   return name;
 }
 

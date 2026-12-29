@@ -3,7 +3,7 @@
 With several branches, the main branch moves while you test. Rebasing and testing again wastes time, and merging
 without testing again lets in two changes that are right alone and wrong together.
 
-`worklane land` takes turns. It puts the branch on top of the main branch in a worktree kept for this, runs `check` there,
+`forklift land` takes turns. It puts the branch on top of the main branch in a worktree kept for this, runs `check` there,
 and moves the main branch only if everything passed. Until then nobody else lands.
 
 - The main branch only ever holds versions that were checked, exactly as they are.
