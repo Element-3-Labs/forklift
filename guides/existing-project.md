@@ -19,5 +19,5 @@ One step for each merge. Tell the others when a step changes how they work.
 
 ## A project that has its own queue or its own memory of tests
 
-Keep them. Write `"queued": true` on a task that waits for its turn by itself, and leave `inputs` out of a task that
-knows by itself what to run again. Use one queue for all the heavy work, never two that ignore each other.
+A queue of its own gives way to `forklift queue`. If it must stay, write `"queued": true` on a task that waits for
+its turn by itself. Keep its memory of tests when it knows single ones, and leave `inputs` out of such a task. Use one queue for all the heavy work, never two that ignore each other.

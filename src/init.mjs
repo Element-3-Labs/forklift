@@ -8,7 +8,7 @@ import { git, readJson, Refused, tryGit } from "./project.mjs";
 const BEGIN = "<!-- forklift: begin (forklift init writes this part again) -->";
 const END = "<!-- forklift: end -->";
 
-/** What the project uses, from the files that git knows: `{ presets, install, warm, tasks }`. */
+/** What the project uses, from the files that git knows: `{ presets, install, warm, builds, tasks }`. */
 export function detect(root) {
   const files = git(root, "ls-files").split("\n");
   const has = (name) => files.includes(name);
@@ -16,6 +16,7 @@ export function detect(root) {
   const presets = [];
   const warm = new Set();
   const install = [];
+  const builds = [];
   const tasks = {};
   const packages = folders("package.json").map((dir) => ({ dir, json: readJson(join(root, dir, "package.json")) ?? {} }));
   const top = packages.find((p) => p.dir === "")?.json;
@@ -46,6 +47,7 @@ export function detect(root) {
   if (rust.length > 0) presets.push("cargo");
   for (const dir of rust) {
     warm.add(`${dir}target`);
+    builds.push({ kind: "cargo", at: dir.replace(/\/$/, "") });
     const at = dir ? ` --manifest-path ${dir}Cargo.toml` : "";
     const id = dir ? `-${dir.replace(/\/$/, "").replace(/\W+/g, "-")}` : "";
     const inputs = [dir || "."];
@@ -65,7 +67,7 @@ export function detect(root) {
     presets.push("composer");
     if (has("phpunit.xml") || has("phpunit.xml.dist")) tasks.phpunit = { run: "vendor/bin/phpunit", heavy: true };
   }
-  return { presets, install, warm: [...warm], tasks };
+  return { presets, install, warm: [...warm], builds, tasks };
 }
 
 /** Puts the rules in the file that the agents read, in place of those of an earlier `init`. */
@@ -84,9 +86,9 @@ export function init(cwd) {
   const file = join(root, "forklift.json");
   if (existsSync(file)) said.push("forklift.json: kept as it is");
   else {
-    const { presets, install, warm, tasks } = detect(root);
+    const { presets, install, warm, builds, tasks } = detect(root);
     const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
-    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, install, warm, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
+    writeFileSync(file, `${JSON.stringify({ main, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check: Object.keys(tasks) }, null, 2)}\n`);
     said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${Object.keys(tasks).join(", ") || "none found, write them"}`);
   }
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");

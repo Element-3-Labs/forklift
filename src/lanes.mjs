@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git, readJson, Refused, tryGit, writeJson } from "./project.mjs";
-import { alive, turn } from "./queue.mjs";
+import { forget, overall, stepsIn } from "./progress.mjs";
+import { alive, busy, turn } from "./queue.mjs";
 import { hashOf, shell } from "./results.mjs";
+import { reuseBuilds } from "./reuse.mjs";
 
 export const LANDING = "landing";
 export const FULL = "full";
@@ -64,6 +66,7 @@ export async function install(p, name, dir) {
     done[run] = key;
     save(p, name, { installed: done });
   }
+  await reuseBuilds(p, dir);
 }
 
 /** The worktree `name`, made if it doesn't exist, without a branch. */
@@ -110,7 +113,8 @@ export async function take(p, branch) {
     const exists = tryGit(dir, "rev-parse", "--verify", "-q", `refs/heads/${branch}`) !== null;
     if (exists) git(dir, "switch", "-q", branch);
     else git(dir, "switch", "-q", "--no-track", "-c", branch, main);
-    save(p, name, { branch, takenAt: Date.now() });
+    save(p, name, { branch, takenAt: Date.now(), last: null });
+    forget(p, name);
   } finally {
     free();
   }
@@ -142,7 +146,7 @@ export async function give(p, name, { keep = false } = {}) {
       git(dir, "switch", "-q", "--detach");
       if (merged) git(p.root, "branch", "-q", "-D", branch); // its commits are in main: checked just above
     }
-    save(p, name, { branch: null, givenAt: Date.now() });
+    save(p, name, { branch: null, givenAt: Date.now(), last: branch ? { branch, merged } : null });
     return { branch, kept: !merged };
   } finally {
     free();
@@ -165,7 +169,9 @@ export function describe(p) {
     const changes = dirty(dir).split("\n").filter(Boolean).length;
     const touched = Math.max(s.takenAt, Number(git(dir, "log", "-1", "--format=%ct")) * 1000 * (commits > 0), statSync(git(dir, "rev-parse", "--path-format=absolute", "--git-path", "index")).mtimeMs);
     const old = Date.now() - touched > 24 * 3600_000 ? `; nothing for ${ago(touched)}, maybe forgotten` : "";
-    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${old}`;
+    const steps = stepsIn(p, n);
+    const far = steps ? `; ${overall(steps)}%, step ${steps.at + 1} of ${steps.steps.length}: ${steps.steps[steps.at]}` : "";
+    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${far}${old}`;
   });
 }
 
@@ -188,6 +194,68 @@ export function empty(p, enough) {
     save(p, n, { installed: {} });
   }
   return removed;
+}
+
+/** Removes every worktree that nobody uses; the next task makes a new one. Returns `{ removed, kept }`. */
+export async function removeAll(p) {
+  const removed = [];
+  const kept = [];
+  const free = await only(p);
+  try {
+    for (const n of [...names(p), LANDING, FULL]) {
+      if (!existsSync(join(laneFolder(p, n), ".git"))) continue;
+      const dir = realpathSync(laneFolder(p, n));
+      const { branch } = laneState(p, n);
+      const programs = programsIn(dir);
+      const why = branch
+        ? `${branch} is in progress there`
+        : dirty(dir)
+          ? "it has uncommitted work"
+          : !git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads") && n !== LANDING
+            ? "it has commits that no branch holds"
+            : programs.length > 0
+              ? `still running there: ${programs.join(", ")}`
+              : [LANDING, FULL].includes(n) && busy(join(p.state, n)).working.length > 0
+                ? "it is at work"
+                : null;
+      if (why) {
+        kept.push(`${n}: ${why}`);
+        continue;
+      }
+      git(p.root, "worktree", "remove", "--force", dir); // --force: for the ignored files, all looked at above
+      save(p, n, { installed: {}, branch: null });
+      removed.push(n);
+    }
+  } finally {
+    free();
+  }
+  return { removed, kept };
+}
+
+/** What would be lost or forgotten if the work at `here` ended now: `{ left, merged, waiting, notes }`. */
+export function unfinished(p, here, active) {
+  const { main } = p.settings;
+  const left = [];
+  const notes = [];
+  const branch = git(here, "branch", "--show-current");
+  const files = dirty(here);
+  const commits = Number(git(here, "rev-list", "--count", `${main}..HEAD`));
+  if (branch === main) {
+    if (files) notes.push(`Files not committed in the main checkout. Commit those that are yours:\n${files}`);
+    if (active.length > 0) left.push(`still running: ${active.join(", ")}`);
+    return { left, notes, merged: false, waiting: false };
+  }
+  if (files) left.push(`files not committed:\n${files}`);
+  if (commits > 0) left.push(`${commits} commits of ${branch || "no branch"} are not in ${main}: forklift land`);
+  if (active.length > 0) left.push(`still running: ${active.join(", ")}`);
+  const name = basename(here);
+  const lane = names(p).includes(name) ? laneState(p, name) : null;
+  if (lane?.branch && !files && commits === 0) left.push(`${lane.branch} still has its worktree: forklift give`);
+  if (lane?.last && !lane.last.merged) left.push(`${lane.last.branch} was given back without being merged`);
+  const steps = stepsIn(p, name);
+  if (steps && steps.at < steps.steps.length - 1) left.push(`steps not done: ${steps.steps.slice(steps.at).join(", ")}`);
+  const waiting = !files && (commits > 0 || lane?.last?.merged === false);
+  return { left, notes, waiting, merged: lane?.last?.merged === true };
 }
 
 export { save };

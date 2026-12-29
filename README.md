@@ -7,6 +7,7 @@ branch. It works with any technology, and knows nothing of any particular projec
 - **Merges in turn.** The main branch only receives what was tested on top of it.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
+- **Progress you can follow.** How far each agent is, from anywhere, and a check that nothing is left before a task ends.
 - **Guidelines** for new and existing projects, that agents can read: `forklift guide`.
 
 ## Install
@@ -44,7 +45,7 @@ forklift land
 forklift give
 ```
 
-`forklift status` shows who has what. `forklift help` lists the commands.
+`forklift status` shows who has what, and how far it is; `forklift progress` what runs here; `forklift done` whether the task can end. `forklift help` lists the commands.
 
 ## Guides
 
@@ -54,7 +55,7 @@ forklift give
 | A new project | [new-project](guides/new-project.md) |
 | An existing project | [existing-project](guides/existing-project.md) |
 | The daily work | [worktrees](guides/worktrees.md), [merging](guides/merging.md), [tests](guides/tests.md) |
-| Working with agents | [agents](guides/agents.md), [agent-rules](guides/agent-rules.md) |
+| Working with agents | [agents](guides/agents.md), [reporting](guides/reporting.md), [agent-rules](guides/agent-rules.md) |
 | Improving a project | [audit](guides/audit.md), [speed](guides/speed.md) |
 | Speed | [queue](guides/queue.md), [caches](guides/caches.md), [structure](guides/structure.md), [choosing-tests](guides/choosing-tests.md) |
 | A clean project | [safety](guides/safety.md), [dependencies](guides/dependencies.md), [ci](guides/ci.md) |

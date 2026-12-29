@@ -1,0 +1,159 @@
+// How far things are: what runs now, in every worktree, and the steps of a task. Kept in files, so that a
+// command running in the background can be followed from anywhere.
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import { readJson, Refused, writeJson } from "./project.mjs";
+import { alive } from "./queue.mjs";
+
+// What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
+// several: the number it captures), `percent` is their own percentage.
+const KNOWN = [
+  { total: /^Running (\d+) tests? using /, done: /^\s+(?:✓|✘|ok|x|-)\s+\d+ .*›/ }, // Playwright
+  { total: /^running (\d+) tests?$/, done: /^test .+ \.\.\. / }, // cargo
+  { done: /^(?:\S+ \S+: )?\s*[✓❯×] .*\((\d+) tests?\b/ }, // Vitest
+  { percent: /\[\s*(\d+)%\]\s*$/ }, // pytest
+];
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the colors of the terminal
+const COLORS = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+/** Counts tests in the output of a command, given to `read` piece by piece. */
+export function counter(own) {
+  const patterns = own ? [Object.fromEntries(Object.entries(own).map(([k, v]) => [k, new RegExp(v)]))] : KNOWN;
+  const seen = { total: 0, done: 0, percent: null };
+  let rest = "";
+  return {
+    seen,
+    read(text) {
+      const lines = (rest + text).split(/\r?\n|\r/);
+      rest = lines.pop().slice(-2000);
+      for (const raw of lines) {
+        const l = raw.replace(COLORS, "");
+        for (const p of patterns) {
+          const total = p.total?.exec(l);
+          const done = !total && p.done?.exec(l);
+          const percent = p.percent?.exec(l);
+          if (total) seen.total += Number(total[1]);
+          if (done) seen.done += Number(done[1] ?? 1);
+          if (percent) seen.percent = Number(percent[1]);
+          if (total || done || percent) break;
+        }
+      }
+    },
+  };
+}
+
+const folder = (p) => join(p.state, "progress");
+
+/** Says that `name` runs in the folder `at`, until `end()`. `update` changes what is said of it. */
+export function announce(p, name, at, first = {}) {
+  mkdirSync(folder(p), { recursive: true });
+  const file = join(folder(p), `run-${process.pid}-${name.replace(/[^\w-]+/g, "_").slice(0, 60)}.json`);
+  const state = { pid: process.pid, name, at, from: p.here, run: process.env.FORKLIFT_RUN ?? null, startedAt: Date.now(), ...first };
+  let written = 0;
+  let later;
+  const write = () => {
+    clearTimeout(later);
+    later = undefined;
+    written = Date.now();
+    writeJson(file, state);
+  };
+  const gone = () => rmSync(file, { force: true });
+  process.on("exit", gone);
+  write();
+  return {
+    update(change, now = false) {
+      Object.assign(state, change);
+      if (now || Date.now() - written > 1000) write();
+      else later ??= setTimeout(write, 1000).unref();
+    },
+    end() {
+      clearTimeout(later);
+      process.off("exit", gone);
+      gone();
+    },
+  };
+}
+
+/** What runs now, in every worktree. What a killed command left is removed. */
+export function running(p) {
+  let files = [];
+  try {
+    files = readdirSync(folder(p)).filter((f) => /^run-.*\.json$/.test(f));
+  } catch {}
+  const all = [];
+  for (const f of files) {
+    const r = readJson(join(folder(p), f));
+    if (r && alive(r.pid)) all.push(r);
+    else if (r) rmSync(join(folder(p), f), { force: true });
+  }
+  // A command that waits in the queue by itself knows better than the task it belongs to.
+  const inner = new Map(all.filter((r) => r.run).map((r) => [r.run, r]));
+  return all
+    .filter((r) => !r.run || !all.some((o) => o.id === r.run))
+    .map((r) => {
+      const i = inner.get(r.id);
+      return i ? { ...r, waiting: i.waiting, startedAt: i.startedAt, expected: i.expected ?? r.expected } : r;
+    })
+    .sort((a, b) => a.startedAt - b.startedAt);
+}
+
+const left = (s) => (s < 60 ? "less than a minute" : `about ${Math.round(s / 60)} min`);
+
+/** How far `r` is: `{ percent, said, left }`. `percent` is null when nothing tells it. */
+export function estimate(r, now = Date.now()) {
+  const spent = (now - r.startedAt) / 1000;
+  const cap = (n) => Math.max(0, Math.min(99, Math.floor(n)));
+  if (r.waiting) return { percent: 0, said: "waiting for its turn", left: null };
+  // Several programs in a row each announce their own tests: the last run knows how many there are in all.
+  const total = Math.max(r.total ?? 0, r.before ?? 0);
+  if (r.done > 0 && total > 0) {
+    const part = Math.min(1, r.done / total);
+    const since = (now - (r.firstAt ?? r.startedAt)) / 1000;
+    // The pace says something once a part is done.
+    const rest = part >= 0.05 && part < 1 ? left((since * (1 - part)) / part) : null;
+    return { percent: cap(part * 100), said: `${Math.min(r.done, total)} of ${total} tests`, left: rest };
+  }
+  if (r.percent != null) return { percent: cap(r.percent), said: null, left: null };
+  if (!r.expected) return { percent: null, said: `for ${Math.round(spent)} s`, left: null };
+  const over = spent >= r.expected;
+  return { percent: cap((spent / r.expected) * 100), said: over ? "longer than last time" : null, left: over ? null : left(r.expected - spent) };
+}
+
+/** The line to show for what runs. */
+export function line(r, now) {
+  const e = estimate(r, now);
+  const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
+  return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${e.left} left__` : ""}`;
+}
+
+// The steps of a task, for each worktree.
+const plan = (p, name) => join(folder(p), `steps-${name}.json`);
+export const stepsIn = (p, name) => readJson(plan(p, name));
+export const forget = (p, name) => rmSync(plan(p, name), { force: true });
+
+export function setSteps(p, name, steps) {
+  if (steps.length === 0) throw new Refused('Name the steps: forklift steps "Read the code" "Server" "App" "Land"');
+  const s = { steps, at: 0, part: 0 };
+  writeJson(plan(p, name), s);
+  return s;
+}
+
+/** Goes to the next step, or notes how far this one is (`part`, in percent). */
+export function step(p, name, part) {
+  const s = stepsIn(p, name);
+  if (!s) throw new Refused('No steps here yet: forklift steps "Read the code" "Server" "App" "Land"');
+  if (part === undefined) {
+    if (s.at === s.steps.length - 1) throw new Refused(`"${s.steps[s.at]}" is the last step. When it is done: forklift done`);
+    Object.assign(s, { at: s.at + 1, part: 0 });
+  } else {
+    const n = /^\d{1,3}%?$/.test(part) ? Number.parseInt(part, 10) : Number.NaN;
+    if (!(n >= 0 && n <= 100)) throw new Refused(`"${part}" is not a percentage: forklift step 40%, or forklift step for the next one.`);
+    s.part = n;
+  }
+  writeJson(plan(p, name), s);
+  return s;
+}
+
+export const overall = (s) => Math.min(99, Math.floor(((s.at + s.part / 100) / s.steps.length) * 100));
+export const overallLine = (s) => `**OVERALL ${overall(s)}%** - step ${s.at + 1} of ${s.steps.length}: ${s.steps[s.at]}`;
+export const place = (r) => basename(r.at);

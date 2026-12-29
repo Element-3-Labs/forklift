@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { withPresets } from "./presets.mjs";
+import { BUILDS, withPresets } from "./presets.mjs";
 
 /** An error that says what to do: shown without its stack. */
 export class Refused extends Error {}
@@ -46,6 +46,7 @@ const DEFAULTS = {
   install: [],
   warm: [],
   cores: [],
+  builds: [],
   tasks: {},
   check: [],
   full: [],
@@ -67,6 +68,8 @@ export function settings(root) {
   for (const list of ["check", "full"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);
+  for (const b of all.builds)
+    if (!BUILDS[b.kind]) throw new Refused(`${file}: "builds" has the kind "${b.kind}": there are ${Object.keys(BUILDS).join(", ")}.`);
   return all;
 }
 

@@ -7,8 +7,9 @@
 | Unfinished work: `target`, `.next`, `.nuxt`, `.vite`, `*.tsbuildinfo` | **No** | Stays in its lane (`warm`) |
 
 **Why not share unfinished work:** builds would wait for each other, and one branch's output could be taken for
-another's. You would then test the wrong code without knowing. Copying it is little better: some compilers ignore a
-cache that comes from another folder.
+another's. You would then test the wrong code without knowing. Copying it helps only
+to start a new lane, and only when dates are put right: build tools compare dates, so a file that differs could look
+already built. `builds` does it (see `settings`); some caches are ignored all the same when they come from another folder.
 
 **Why not in `/tmp`:** systems empty it, at restart or after some days. Results are in `~/.cache/forklift`. Everything
 there can be deleted at any time.

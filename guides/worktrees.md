@@ -1,7 +1,7 @@
 # Permanent worktrees
 
 Several people or agents in one folder overwrite each other's work. Each task needs its own folder; but a new folder
-for each task starts without its builds, and compilers can refuse those copied from another folder.
+for each task starts without its builds, and copies from another folder only replace a part of them.
 
 So the folders stay, and only the branch changes. `forklift take <branch>` gives a free one, `forklift give` returns it.
 

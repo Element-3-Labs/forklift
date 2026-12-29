@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "forklift.mjs");
+
+/** A project with a `check` that fails when a file named `bad` exists, and logs each run. */
+export function setup(t, more = {}) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "forklift-")));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
+  const root = join(base, "project");
+  mkdirSync(root);
+  const log = join(base, "runs");
+  writeFileSync(log, "");
+  const env = {
+    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_HELD: "", LOG: log,
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
+  };
+  const run = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
+  const git = (cwd, ...args) => {
+    const r = run(cwd, "git", ...args);
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const w = (cwd, ...args) => run(cwd, process.execPath, BIN, ...args);
+  const start = (cwd, ...args) =>
+    new Promise((resolve) => {
+      const c = spawn(process.execPath, [BIN, ...args], { cwd, env });
+      let out = "";
+      for (const s of [c.stdout, c.stderr]) s.on("data", (d) => { out += d; });
+      c.on("close", (status) => resolve({ status, out }));
+    });
+  const commit = (cwd, file, text) => {
+    writeFileSync(join(cwd, file), text);
+    git(cwd, "add", "-A");
+    git(cwd, "commit", "-qm", file);
+  };
+  git(root, "init", "-q", "-b", "main");
+  writeFileSync(join(root, ".gitignore"), ".worktrees\nbuild\nout\n");
+  writeFileSync(join(root, "forklift.json"), JSON.stringify({
+    worktrees: 2, keepFree: 0, warm: ["build"],
+    tasks: {
+      check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; sleep ${SLOW:-0}; test ! -e bad' },
+      make: { inputs: ["src.txt"], run: 'echo make >> "$LOG"; mkdir -p out; cp src.txt out/made', outputs: ["out"], heavy: true },
+    },
+    check: ["check"], ...more,
+  }));
+  commit(root, "src.txt", "one");
+  return { base, root, env, git, w, start, commit, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
+}
+export const ok = (r) => {
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  return r.stdout.trim();
+};
+export const refused = (r, about) => {
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr ?? r.out, about);
+};

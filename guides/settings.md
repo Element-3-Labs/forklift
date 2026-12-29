@@ -11,6 +11,7 @@
   "install": [{ "when": ["nuxt.config.ts"], "run": "pnpm nuxt prepare" }],
   "warm": [".cache"],
   "cores": [],
+  "builds": [{ "kind": "cargo", "at": "server" }],
   "tasks": {
     "lint": { "run": "pnpm lint", "inputs": ["."] },
     "build": { "run": "pnpm build", "inputs": ["app", "server", "package.json", "pnpm-lock.yaml", "nuxt.config.ts"], "outputs": [".output"], "heavy": true },
@@ -33,6 +34,7 @@
 | `install` | Commands run in a lane when one of the files `when` changed |
 | `warm` | Build folders that stay in each lane. Only these are ever emptied |
 | `cores` | Variables that limit the processors of a build |
+| `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check` |
@@ -45,4 +47,5 @@
 | `tools` | Commands whose output counts as input, such as `rustc -vV` |
 | `heavy` | Waits for a place in the queue |
 | `after` | Tasks that must have passed before it. Light tasks that follow each other otherwise run together |
-| `queued` | The command waits in a queue of its own |
+| `queued` | The command waits by itself, through `forklift queue` or a queue of its own |
+| `progress` | How to count its tests, when they aren't known: `{ "total": "^Running (\\d+)", "done": "^ok " }`. `total` announces how many come, `done` is a line for each (or captures how many), `percent` captures a percentage |

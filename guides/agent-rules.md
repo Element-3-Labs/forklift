@@ -12,8 +12,22 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
   `forklift give --keep`.
-- If a command waits for its turn, let it wait. Don't start builds or slow tests beside the queue.
+- If a command waits for its turn, let it wait. Start other builds and slow tests with
+  `forklift queue -- <command>`, unless the project's own command does it.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
 - When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.
+
+### Telling the person where the work is
+
+`forklift guide reporting` has the details.
+
+- Put a line `**PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
+  about 30 seconds: run longer commands in the background, and copy the line that `forklift progress` prints.
+- For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
+  line it prints.
+- To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
+  `**TASK COMPLETED**`. If the merge is blocked: `**WAITING FOR MERGE**`, with what blocks it.
+- The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
+  to them is open.

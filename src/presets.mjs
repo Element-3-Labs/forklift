@@ -3,6 +3,9 @@
 //   install   commands to run in a worktree when one of the files `when` changed
 //   warm      folders of unfinished work, kept in each worktree and never shared
 //   cores     environment variables that limit the processors of a build
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+
 export const PRESETS = {
   pnpm: {
     install: [{ when: ["pnpm-lock.yaml"], run: "pnpm install --frozen-lockfile --prefer-offline" }],
@@ -22,6 +25,31 @@ export const PRESETS = {
   vite: { warm: ["node_modules/.vite"] },
   next: { warm: [".next"] },
   nuxt: { warm: [".nuxt", ".output"] },
+};
+
+/**
+ * Builds that a new worktree can start from (`builds` in forklift.json). Paths are from the folder of the build.
+ *   folder   everything the tool writes          copied   the part that is worth copying
+ *   locks    open while the tool builds          not      with one of these, it can't be copied
+ *   drop     removes from a copy what holds the path of the worktree it comes from
+ */
+export const BUILDS = {
+  cargo: {
+    folder: "target",
+    copied: "target/debug/build",
+    locks: ["target/debug/.cargo-lock", "target/debug/.cargo-build-lock"],
+    // Older versions of cargo keep the rest beside it.
+    not: ["target/debug/.fingerprint"],
+    drop(dir, donor) {
+      const folders = (d) => readdirSync(d).map((n) => join(d, n)).filter((f) => statSync(f).isDirectory());
+      const holds = (d) =>
+        existsSync(d) &&
+        readdirSync(d).some((f) => f.endsWith(".d") && readFileSync(join(d, f), "utf8").split("\n").some((l) => l.startsWith("# env-dep:") && l.includes(donor)));
+      for (const crate of folders(dir))
+        for (const unit of [crate, ...folders(crate)])
+          if (existsSync(unit) && (holds(unit) || holds(join(unit, "out")))) rmSync(unit, { recursive: true, force: true });
+    },
+  },
 };
 
 export function withPresets(settings) {
