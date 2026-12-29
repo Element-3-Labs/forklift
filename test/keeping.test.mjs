@@ -73,7 +73,7 @@ test("each worktree has ports and a database name of its own, and its tasks know
 });
 
 test("a worktree given back is prepared on the main branch, and handed over at once when needed", async (t) => {
-  const tasks = { check: { run: "true" }, prepare: { run: 'ls | tr "\\n" " " >> "$LOG"; sleep ${SLOW:-0}; echo ready >> "$LOG"' } };
+  const tasks = { check: { run: "true" }, prepare: { run: 'ls | tr "\\n" " " >> "$LOG"; sleep ${SLOW:-0} && echo ready >> "$LOG"' } };
   const p = setup(t, { worktrees: 1, tasks, check: ["check"], prepare: ["prepare"] });
   const dir = ok(p.w(p.root, "take", "a"));
   p.commit(p.root, "later.txt", "x");
