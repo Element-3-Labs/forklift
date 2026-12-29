@@ -116,7 +116,9 @@ export function estimate(r, now = Date.now()) {
   if (r.percent != null) return { percent: cap(r.percent), said: null, left: null };
   if (!r.expected) return { percent: null, said: `for ${Math.round(spent)} s`, left: null };
   const over = spent >= r.expected;
-  return { percent: cap((spent / r.expected) * 100), said: over ? "longer than last time" : null, left: over ? null : left(r.expected - spent) };
+  // The last tenth is reached slower and slower: a time is only a guess.
+  const part = spent / r.expected;
+  return { percent: cap(part <= 0.9 ? part * 100 : 90 + 9 * (1 - 0.9 / part)), said: over ? "longer than last time" : null, left: over ? null : left(r.expected - spent) };
 }
 
 /** The line to show for what runs. */
