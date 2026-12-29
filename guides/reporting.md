@@ -32,7 +32,7 @@ An agent that waits for a command says nothing, and one that works may forget to
 
 ### Notifications
 
-The icon says what happened, the text begins with the task. Those that need the person sound like an alert; those without a
+The title is `[project]`, an icon and what happened, such as `[shop] 🔀 Merged`; the text begins with the task. Those that need the person sound like an alert; those without a
 sound can wait.
 
 | Icon | Name | When | Sound |

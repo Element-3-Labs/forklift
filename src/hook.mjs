@@ -93,14 +93,14 @@ export function hook(input, now = Date.now()) {
     const p = project(input.cwd);
     if (!ends("TASK COMPLETED")) {
       const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
-      if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}waiting for merge. ${title(text)}`);
+      if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}${title(text) || "say what to do next"}`);
       else if (last.endsWith("?")) notify(p, "needed", `${task(p)}${last.slice(-160)}`);
       return null;
     }
     const { left } = unfinished(p, p.here, running(p).filter((r) => p.here !== p.root && (r.from === p.here || r.at === p.here)).map((r) => r.name));
     if (left.length > 0 && !input.stop_hook_active)
       return { decision: "block", reason: `The task isn't completed:\n${left.map((l) => `- ${l}`).join("\n")}\nFinish it, or say what is left without the line **TASK COMPLETED**.` };
-    if (left.length === 0) notify(p, "completed", `${task(p)}completed, the session can be closed. ${title(text)}`);
+    if (left.length === 0) notify(p, "completed", `${task(p)}${title(text) || "the session can be closed"}`);
   }
   return null;
 }

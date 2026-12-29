@@ -7,16 +7,16 @@ import { readJson, writeJson } from "./project.mjs";
 const ALERT = "Basso";
 /** What is told. The icon is in the title: a script can't change the one of the system. No sound: nothing to do now. */
 export const KINDS = {
-  completed: { icon: "🏁", sound: "Glass" },
-  step: { icon: "✅" },
-  merged: { icon: "🔀", sound: "Pop" },
-  refused: { icon: "⛔", sound: ALERT },
-  blocked: { icon: "⏸️", sound: ALERT },
-  needed: { icon: "🙋", sound: ALERT },
-  taken: { icon: "🚧", sound: ALERT },
-  low: { icon: "💾", sound: ALERT },
-  passed: { icon: "🟢" },
-  failed: { icon: "🔴", sound: ALERT },
+  completed: { icon: "🏁", says: "Session completed", sound: "Glass" },
+  step: { icon: "✅", says: "Step done" },
+  merged: { icon: "🔀", says: "Merged", sound: "Pop" },
+  refused: { icon: "⛔", says: "Not merged", sound: ALERT },
+  blocked: { icon: "⏸️", says: "Waiting for merge", sound: ALERT },
+  needed: { icon: "🙋", says: "Needs you", sound: ALERT },
+  taken: { icon: "🚧", says: "No free worktree", sound: ALERT },
+  low: { icon: "💾", says: "Disk running low", sound: ALERT },
+  passed: { icon: "🟢", says: "Full run passed" },
+  failed: { icon: "🔴", says: "Full run failed", sound: ALERT },
 };
 
 const SCRIPT = [
@@ -34,8 +34,8 @@ export function notify(p, kind, text, { once = 0 } = {}) {
   const how = process.env.FORKLIFT_NOTIFY;
   const wanted = p.settings.notify;
   if (how === "off" || (!how && process.env.CI) || (!how && wanted === false) || wanted?.[kind] === false) return;
-  const { icon, sound = "" } = KINDS[kind];
-  const title = `${icon} ${basename(p.root)}`;
+  const { icon, says, sound = "" } = KINDS[kind];
+  const title = `[${basename(p.root)}] ${icon} ${says}`;
   const words = how
     ? [how, title, text, kind]
     : process.platform === "darwin"
