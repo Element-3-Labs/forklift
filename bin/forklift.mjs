@@ -244,7 +244,7 @@ async function main() {
       const left = leftovers(p);
       for (const l of left) console.log(`left     ${l.command} (${l.pid}) for ${l.since}, from ${l.from}, which is gone`);
       if (left.length > 0) console.log("         forklift clean --programs stops them");
-      return console.log(`disk     ${Math.round(freeGb())} GB free ${freeGb() < p.settings.keepFree ? `, under ${p.settings.keepFree}: forklift space shows what can be removed` : ""}`);
+      return console.log(`disk     ${Math.round(freeGb())} GB free${freeGb() < p.settings.keepFree ? `, under ${p.settings.keepFree}: forklift space shows what can be removed` : ""}`);
     }
     case "steps":
       return console.log(overallLine(setSteps(p, laneAt(p, p.here), words)));
