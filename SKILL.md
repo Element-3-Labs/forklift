@@ -8,20 +8,21 @@ argument-hint: "[setup · update · audit · speed · task · guide] [topic]"
 Guidelines for a fast, safe workflow, and the `forklift` command that enforces them.
 
 The command is `<skill-base-dir>/bin/forklift.mjs`, run with `node` from inside the user's project (or `forklift`, when it is
-installed). `<skill-base-dir>` is the folder of this file. The guides are in `<skill-base-dir>/guides`.
+installed). `<skill-base-dir>` is the folder of this file. The documentation is
+`<skill-base-dir>/README.md`, and `forklift guide <topic>` prints one section of it.
 
-Read `guides/principles.md` first, once per session. Then only the guides that the request needs.
+Read `forklift guide principles` first, once per session. Then only the guides that the request needs.
 
 ## Commands
 
 | Command | Do |
 | --- | --- |
-| `setup` | A new project: `guides/new-project.md`. One with code already: `guides/existing-project.md` |
-| `update` | `forklift update <the project>`, then "When forklift itself is updated" in `guides/existing-project.md`. All projects only when asked |
-| `audit` | `guides/audit.md` |
-| `speed` | `forklift stats` and `guides/speed.md`, then the guide that it points to |
-| `task` | `guides/agent-rules.md`: take a worktree, work, check, land, give back. `guides/reporting.md`: what to tell the person meanwhile |
-| `guide <topic>` | Read `guides/<topic>.md` and apply it to this project |
+| `setup` | A new project: `forklift guide new-project`. One with code already: `forklift guide existing-project` |
+| `update` | `forklift update <the project>`, then "When forklift itself is updated" in `forklift guide existing-project`. All projects only when asked |
+| `audit` | `forklift guide audit` |
+| `speed` | `forklift stats` and `forklift guide speed`, then the guide that it points to |
+| `task` | `forklift guide agent-rules`: take a worktree, work, check, land, give back. `forklift guide reporting`: what to tell the person meanwhile |
+| `guide <topic>` | Read it and apply it to this project |
 
 Without a command, choose from the request. When nothing fits, run `audit` and propose the three changes that matter most.
 

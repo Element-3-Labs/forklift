@@ -2,7 +2,7 @@
 // is kept. The first time, it also removes what earlier ways of working left (tidy.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { read } from "./guide.mjs";
+import { rules } from "./guide.mjs";
 import { git, project, readJson, Refused, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
 
@@ -129,7 +129,7 @@ export function copies(root, { hooks = true } = {}) {
   const notes = [];
   const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
   const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
-  const text = withRules(before, read("agent-rules").split("\n").slice(1).join("\n").trim());
+  const text = withRules(before, rules());
   if (text !== before) files.push({ file: target, text, what: "the rules for agents" });
   if (hooks) {
     const file = ".claude/settings.json";

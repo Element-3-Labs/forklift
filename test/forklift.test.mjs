@@ -177,26 +177,37 @@ test("doctor names what is missing, with its guide", (t) => {
   for (const [, topic] of r.stdout.matchAll(/forklift guide (\S+)/g)) ok(p.w(p.root, "guide", topic));
 });
 
-test("the guides: listed, linked, and about no project", () => {
+test("the README is the only documentation: whole, and about no project", () => {
   const root = join(dirname(BIN), "..");
-  const list = spawnSync(process.execPath, [BIN, "guide"], { encoding: "utf8" }).stdout;
+  const cli = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8" }).stdout;
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  for (const [, topic] of list.matchAll(/^ {2}(\S+)/gm)) assert.ok(readme.includes(`guides/${topic}.md`), topic);
+  const listed = [...cli("guide").matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]);
+  assert.ok(listed.length >= 20);
+  for (const topic of listed) assert.match(cli("guide", topic), /^## .+\n[\s\S]{200}/, topic);
+  assert.doesNotMatch(cli("guide", "worktrees"), /What to test/, "one section only");
+  assert.match(cli("guide", "worktrees"), /### Removing one/, "with its parts");
+  // Every command and option of the help is explained there.
+  const commands = readme.slice(readme.indexOf("\n## Commands\n"), readme.indexOf("<!-- guide:"));
+  const help = cli("help");
+  for (const [, command] of help.matchAll(/^ {2}([a-z]+)\b/gm)) assert.match(commands, new RegExp(`\`${command}\\b`), command);
+  for (const [option] of help.matchAll(/--[a-z-]+[a-z]/g)) assert.ok(commands.includes(option), option);
+  // Links go to sections that exist, once each.
+  const text = readme.replace(/^```[\s\S]*?^```$/gm, "");
+  const anchors = [...text.matchAll(/^#+ (.+)$/gm)].map(([, t]) => t.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-"));
+  for (const [, to] of text.matchAll(/\]\(#([^)]+)\)/g)) assert.equal(anchors.filter((a) => a === to).length, 1, to);
   const files = spawnSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   // Names of projects, companies or people that used it first, hidden here so that this file passes too.
   const names = new RegExp(["ho" + "my", "lith" + "ium", "bos" + "sel", "oliv" + "ier", "/Us" + "ers/"].join("|"), "i");
   for (const f of files) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), names, f);
 });
 
-test("the skill only names guides that exist, and guides only name guides that exist", () => {
+test("what names a guide names one that exists", () => {
   const root = join(dirname(BIN), "..");
   const topics = [...spawnSync(process.execPath, [BIN, "guide"], { encoding: "utf8" }).stdout.matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]);
   const skill = readFileSync(join(root, "SKILL.md"), "utf8");
   assert.match(skill, /^---\nname: forklift\ndescription: ".{50,1000}"\n/);
-  for (const [, topic] of skill.matchAll(/guides\/([\w-]+)\.md/g)) assert.ok(topics.includes(topic), topic);
-  for (const f of topics)
-    for (const [, topic] of readFileSync(join(root, "guides", `${f}.md`), "utf8").matchAll(/(?:forklift guide|[Ss]ee) `?([a-z-]+)`/g))
-      assert.ok(topics.includes(topic), `${f} names ${topic}`);
+  for (const text of [skill, readFileSync(join(root, "README.md"), "utf8")])
+    for (const [, topic] of text.matchAll(/forklift guide ([a-z][a-z-]*)`/g)) assert.ok(topics.includes(topic), topic);
 });
 
 test("light tasks run together, and only what failed is shown", (t) => {
