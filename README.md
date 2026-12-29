@@ -34,7 +34,7 @@ is; the skill does what needs judgment.
 
 ```sh
 cd my-project
-forklift init --hooks   # finds the technologies, writes forklift.json and the rules for agents, cleans what is left from before
+forklift init           # finds the technologies, writes forklift.json, the rules and hooks for agents, cleans what is left from before
 forklift doctor         # what to improve, and which guide says how
 ```
 

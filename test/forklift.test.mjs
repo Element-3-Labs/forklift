@@ -143,6 +143,24 @@ test("init keeps what is there, and can be run again", (t) => {
   assert.equal(readFileSync(join(p.root, ".gitignore"), "utf8").match(/worktrees/g).length, 1);
 });
 
+test("init adds the hooks for Claude Code, beside a project's own settings", (t) => {
+  const p = repo(t, { ".claude/settings.json": { model: "x" } });
+  const file = join(p.root, ".claude/settings.json");
+  const text = () => readFileSync(file, "utf8");
+  const before = text();
+  ok(p.w(p.root, "init", "--no-hooks"));
+  assert.equal(text(), before);
+  assert.match(ok(p.w(p.root, "init")), /hooks for Claude Code/);
+  const once = text();
+  assert.equal(JSON.parse(once).model, "x");
+  assert.match(once, /forklift hook/);
+  assert.doesNotMatch(ok(p.w(p.root, "init", "--hooks")), /hooks for Claude Code/, "nothing to add");
+  assert.equal(text(), once);
+  writeFileSync(file, "{ // mine");
+  assert.match(ok(p.w(p.root, "init")), /not valid JSON/);
+  assert.equal(text(), "{ // mine");
+});
+
 test("doctor names what is missing, with its guide", (t) => {
   const p = repo(t, { "package.json": {}, ".env": "KEY=1" });
   ok(p.w(p.root, "init"));

@@ -124,7 +124,7 @@ export function withHooks(settings) {
 }
 
 /** `clean`: also in a project that is set up already. `keep`: never. */
-export async function init(cwd, { hooks = false, clean = false, keep = false } = {}) {
+export async function init(cwd, { hooks = true, clean = false, keep = false } = {}) {
   const root = tryGit(cwd, "rev-parse", "--show-toplevel");
   if (!root) throw new Refused("Not in a git repository: run git init and make a first commit, then again.");
   if (tryGit(root, "rev-parse", "HEAD") === null) throw new Refused("Make a first commit, then again: worktrees are made from one.");
@@ -155,10 +155,14 @@ export async function init(cwd, { hooks = false, clean = false, keep = false } =
   }
   if (hooks) {
     const at = join(root, ".claude", "settings.json");
-    const now = existsSync(at) ? JSON.parse(readFileSync(at, "utf8")) : {};
-    mkdirSync(join(root, ".claude"), { recursive: true });
-    writeFileSync(at, `${JSON.stringify(withHooks(now), null, 2)}\n`);
-    said.push(".claude/settings.json: the hooks for Claude Code");
+    const now = existsSync(at) ? readJson(at) : {};
+    // Someone's own settings are never written over.
+    if (now === null) said.push(".claude/settings.json: is not valid JSON, so it has no hooks yet. Repair it, then: forklift init");
+    else if (JSON.stringify(withHooks(now)) !== JSON.stringify(now)) {
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      writeFileSync(at, `${JSON.stringify(withHooks(now), null, 2)}\n`);
+      said.push(".claude/settings.json: the hooks for Claude Code");
+    }
   }
   if ((first || clean) && !keep) said.push("", ...(await tidy(project(cwd))));
   said.push("", "Read what it wrote, commit it, then: forklift doctor");

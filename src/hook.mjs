@@ -1,4 +1,4 @@
-// What Claude Code asks before and after its actions (`forklift init --hooks`). It keeps the rules that are easy to
+// What Claude Code asks before and after its actions (`forklift init` adds it). It keeps the rules that are easy to
 // forget: worktrees go through forklift, the person hears something every 30 seconds, and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";

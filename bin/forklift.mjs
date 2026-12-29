@@ -20,8 +20,8 @@ import { queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
-  init [--hooks]     sets this project up: forklift.json, .gitignore, rules for the agents
-                     (--hooks: also the reminders for Claude Code). The first time it also removes the old
+  init               sets this project up: forklift.json, .gitignore, rules for the agents, reminders for
+                     Claude Code (--no-hooks: without those). The first time it also removes the old
                      worktrees, after saving their work, and the builds (--clean: again; --keep: never)
   doctor             compares this project with the guidelines, and says what to do
   guide [topic]      the guidelines (forklift guide: the list)
@@ -58,7 +58,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"] };
+const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"] };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -88,7 +88,7 @@ async function main() {
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
   if (command === "guide") return console.log(guide(words[0]));
-  if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--hooks"), clean: has("--clean"), keep: has("--keep") }));
+  if (command === "init") return console.log(await init(process.cwd(), { hooks: !has("--no-hooks"), clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
     const found = doctor(project());
     for (const f of found) console.log(`${f.ok ? "✓" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    forklift guide ${f.guide}`}`);
