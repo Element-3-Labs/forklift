@@ -3,6 +3,11 @@
 // These run the text they are given.
 const RUNNER = /(?:^|[\s/])(?:eval|ssh|su|watch|parallel|xargs|source|(?:ba|z|da|k)?sh|fish|node|bun|deno|perl|ruby|osascript|tmux|screen|concurrently)(?=\s|$)/;
 const SHELL = /(?:^|[\s/])(?:ssh|su|(?:ba|z|da|k)?sh|fish)(?=\s|$)/;
+// Code follows, in a language that is no shell: `node -e`, `python3 -c`, `perl -ne`.
+const CODE = /(?:^|[\s/])(?:node|bun|deno|python[\d.]*|perl|ruby|php|osascript)(?:\s+-\S+)*?\s+(?:-\w*[cepr]|--eval|--print|eval)[\s=]\s*\$?$/;
+// What such code needs to start a program: one of these names. `.exec(` alone is a search in a text, since the module that
+// starts programs is named too.
+const STARTS = /child_process|subprocess|exec(?!\()|(?<!\.)exec\(|spawn|\bfork\(|system|popen|proc_open|shell|\.Command\b|\brun\w*\s*\(|%x|\bqx\b|`/;
 const PIPED = /\|[^|;\n]*[\s|/&](?:eval|ssh|su|parallel|xargs|source|(?:ba|z|da|k)?sh|fish)(?=\s|$|[;)&])|\|(?:ba|z|da|k)?sh\b/;
 
 class Unreadable extends Error {}
@@ -13,7 +18,6 @@ class Unreadable extends Error {}
  * rule that looks at the result then sees too much, never too little.
  */
 export function carried(text) {
-  if (PIPED.test(text)) return text;
   const out = text.split("");
   const hide = (ranges) => {
     for (const [from, to] of ranges) for (let i = from; i < to; i++) out[i] = "_";
@@ -76,7 +80,7 @@ export function carried(text) {
       } else if (c === "'" || c === '"') {
         const { plain, at } = c === '"' ? parts(i + 1, { end: c }) : single(i + 1, text[i - 1] === "$");
         const inside = text.slice(i + 1, at);
-        const runs = /\s-\w*c\s+\$?$/.test(before) || RUNNER.test(before);
+        const runs = CODE.test(before) ? STARTS.test(inside) : /\s-\w*c\s+\$?$/.test(before) || RUNNER.test(before);
         if (/\s/.test(inside) && !runs && !/^[^\n]*forklift(\.mjs)?$/.test(inside)) hide(plain);
         i = at + 1;
       } else if (text.startsWith("<<<", i)) i += 3;
@@ -101,7 +105,9 @@ export function carried(text) {
   }
   try {
     read(0);
-    return out.join("");
+    const left = out.join("");
+    // What goes into a shell is run, whatever carries it. Not a pipe that is itself only text.
+    return PIPED.test(left) ? text : left;
   } catch (e) {
     if (e instanceof Unreadable) return text;
     throw e;

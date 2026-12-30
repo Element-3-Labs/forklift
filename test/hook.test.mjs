@@ -48,7 +48,7 @@ test("the hook judges what a command runs, not the text it carries, and lets hel
   const p = setup(t, { flow: true });
   const says = (command, cwd = p.root) => hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd })?.hookSpecificOutput.permissionDecision;
   for (const c of [
-    "cat > notes.md <<'EOF'\nforklift release sync\ngit commit -m x\nEOF", 'forklift trouble "the hook refused git merge a"', 'echo "a; forklift land" > x',
+    "cat > notes.md <<'EOF'\nforklift release sync\ngit commit -m x\nEOF", 'forklift trouble "the hook refused git merge a"', 'echo "a; forklift land" > x', "node -e 'if (/ forklift full/.test(line)) count += 1'",
     "git merge-tree --write-tree main side", "git merge-base main side", "forklift land --help", "forklift release publish --help", "forklift queue --help",
   ]) assert.equal(says(c), undefined, c);
   for (const c of ["git commit -m 'a b'", "git merge side", "forklift check", "forklift queue -- npm test --help", 'echo "a b"; forklift land', 'bash -c "cd x; forklift land"'])
