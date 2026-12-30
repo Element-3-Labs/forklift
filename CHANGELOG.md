@@ -14,6 +14,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 
 ### Changed
 
+- forklift moved to `github.com/Element-3-Labs/forklift`. The old address still leads there.
 - What a demo made is removed once the task is merged or given back.
 - When a check fails on a test that already failed in the full run, forklift says that your branch is most likely not the cause.
 - When forklift refuses because of an edit of `forklift.json` that is not committed, it says so.

@@ -6,7 +6,7 @@
 set -eu
 
 main() {
-  from="${FORKLIFT_REPOSITORY:-https://github.com/olivierbossel/forklift.git}"
+  from="${FORKLIFT_REPOSITORY:-https://github.com/Element-3-Labs/forklift.git}"
   home="${FORKLIFT_HOME:-$HOME/.local/share/forklift}"
   bin="${FORKLIFT_BIN:-$HOME/.local/bin}"
 
