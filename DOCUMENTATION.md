@@ -26,7 +26,7 @@ The command holds the whole documentation too: `forklift guide` lists its sectio
 | --- | --- |
 | Starting | [Install](#install) · [Start](#start) · [Commands](#commands) |
 | Setting up | [Starting a project](#starting-a-project) · [Bringing an existing project to these guidelines](#bringing-an-existing-project-to-these-guidelines) · [Settings](#the-settings-forkliftjson) · [Notes for each technology](#notes-for-each-technology) |
-| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Writing tests that can run alone](#writing-tests-that-can-run-alone) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Showing the result](#showing-the-result) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
+| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Writing tests that can run alone](#writing-tests-that-can-run-alone) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Showing the result](#showing-the-result) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) · [Moving to another computer](#moving-to-another-computer) |
 | Working with agents | [Telling the person where the work is](#telling-the-person-where-the-work-is) (and [notifications](#notifications)) · [A project that agents work well in](#a-project-that-agents-work-well-in) · [The rules for agents](#the-rules-for-agents) |
 | Improving a project | [Auditing a project](#auditing-a-project) · [Finding why a workflow is slow](#finding-why-a-workflow-is-slow) · [Code that several people can change at once](#code-that-several-people-can-change-at-once) · [Running only the tests that a change can break](#running-only-the-tests-that-a-change-can-break) |
 | A clean project | [The principles](#the-principles) · [What must never happen](#what-must-never-happen) · [Dependencies](#dependencies) · [The checks on a server](#the-checks-on-a-server) |
@@ -162,6 +162,13 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `remove <worktree>` | Removes any worktree, after saving its work (`--ignored`: also with files that git ignores, which can't be saved) |
 | `rescue` | Lists the saved work |
 | `rescue <id> <branch>` | Puts it on a new branch (`rescue <id> --drop`: forgets it for good) |
+
+**Another computer**
+
+| Command | What it does |
+| --- | --- |
+| `export [file]` | Puts what the project needs and git doesn't hold in one encrypted file, by default in your home folder, reads it again and compares. Refuses until it is decided about each file (`--look`: only says what would go, `--password-file=<file>`) |
+| `import <file>` | Puts it back, in a clone on the other computer: everything, or nothing (`--password-file=<file>`, `--replace`: also over files that differ, after saving them) |
 
 **Learning from errors**
 
@@ -338,6 +345,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
 | `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see [reporting](#telling-the-person-where-the-work-is) for their names) |
 | `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
+| `transfer` | What `forklift export` can't find or tell by itself ([another computer](#moving-to-another-computer)) |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check`. One that is only here is refused in the worktree of a task |
@@ -795,6 +803,88 @@ ask them, once an hour for all the agents of a project:
 Containers, virtual machines, the trash and personal files are not in the list: they may hold what exists nowhere else. On APFS, btrfs and XFS copies share their blocks: folder sizes add up to more than what they use.
 Never delete automatically: secrets, uploads, databases, uncommitted work.
 
+<!-- guide: transfer -->
+## Moving to another computer
+
+A clone has what git holds. The rest stays behind: `.env` files, data, signing keys in the home folder, commits that were never pushed.
+
+```sh
+forklift export                      # ~/<project>-<date>.forklift
+# on the other computer, once forklift is installed
+git clone <the project> && cd <the project>
+forklift import <the file>
+```
+
+### What goes along
+
+forklift finds it from the project's files and technologies. Nothing has to be listed first.
+
+| What | How it is found |
+| --- | --- |
+| Files that git ignores | All of them, except what a tool makes again: `node_modules`, `target`, `Pods`, `.venv`..., `warm`, the `outputs` of tasks, the worktrees. A new file goes along the day it appears |
+| Keys in the home folder | Named after the project, its packages or its apps, with the public key and the password beside them |
+| Secrets of the workflows | The files that `secrets` names |
+| Work that is on no server | Commits of every branch, what isn't committed in any worktree, stashes, and what `forklift rescue` holds |
+| What Claude Code remembers of the project | Its memory, not the conversations. It is put where the new folder needs it |
+
+What a service holds isn't a file: bring a database with its own dump. The export ends with what is to be done by hand, such as signing in to a host again.
+
+### Nothing is left out in silence
+
+What forklift can't tell is undecided, and `forklift export` refuses until it is settled:
+
+- something ignored that is large (over 50 MB), or a repository of its own;
+- a file in the home folder that the project's text or its `.env` names;
+- a key where the project's tools keep theirs, but not named after it: it may be another project's;
+- a folder of the home that is named after the project, and holds more than keys;
+- a secret of the workflows: its value can't be read back from the server, so say where the original is;
+- a key in a folder of builds, or an ignored file that is only in the worktree of a task.
+
+Decide what you can tell from the project, and ask the person about the rest. Write only that in `forklift.json`:
+
+```json
+"transfer": {
+  "files": ["~/certificates/release.p12"],
+  "keep": ["recordings"],
+  "skip": ["models", "~/.tauri/other-app.*"],
+  "secrets": { "UPDATE_KEY": "~/keys/update.key", "HOST_TOKEN": "made again in the host's settings" }
+}
+```
+
+| Of `transfer` | Meaning |
+| --- | --- |
+| `files` | Files and folders outside the project, as `~/<path>` |
+| `keep` | Ignored files that go along, though they are large or look like builds |
+| `skip` | What stays: paths of the project, or `~/<path>`. `*` stands for a part of a name |
+| `secrets` | Where each secret of the workflows comes from: a file, which goes along, or words. Never its value |
+| `own` | The project's own command, which forklift leaves alone. `false`: what looks like one isn't |
+
+Once `transfer` is there, `forklift check` and `forklift land` also name what is undecided, without stopping. `forklift doctor` always does. A key that has another name, and
+that nothing in the project mentions, can't be found: whoever makes one names it in `files` in the same change.
+
+### The file and its password
+
+The file is encrypted (AES-256-GCM, with a key made from the password by scrypt). In a terminal, the password is asked for. Otherwise, when an agent runs the
+export, forklift makes one and writes it beside, in `<file>.password`, without showing it. An agent never reads that file: it tells the person where both are, to
+take them along by different ways, and to delete them after.
+
+The export is read again and compared with what is on the disk. When something changed meanwhile, it is removed and nothing is left: stop the program that
+writes, then export again.
+
+The import changes nothing until the whole file is proven. A file that is there already and differs stops it; with `--replace`, the one that was there is saved in
+`.git/forklift/replaced`. Work that wasn't committed comes back through `forklift rescue`. It then names the files that hold paths of the other computer. Import only a
+file that you or someone you trust exported: it writes in your home folder.
+
+### A project that does it its own way
+
+`forklift init` and `forklift update` look for scripts that export or pack keys and `.env` files, and `forklift doctor` repeats what they found until it is answered. Read the script,
+then ask the person whether forklift should take over. Change nothing before.
+
+- **Yes**: decide in `transfer` about everything that the script takes, look at `forklift export --look`, and compare: nothing that the script took may be missing. Make one export and import it in a clone.
+  Then remove the script and what mentions it, in the same change.
+- **No**: `"own": "<their command>"`. Nobody asks again, and `forklift export` names that command.
+- **It is something else**: `"own": false`.
+
 <!-- guide: reporting -->
 ## Telling the person where the work is
 
@@ -992,6 +1082,8 @@ shared module.
   command): run it yourself, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
 - Take ports and a database name from `forklift env` when you start servers by hand.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
+- Whoever makes a key or a file outside git that the project needs, or a secret of its workflows, says so in `transfer` of `forklift.json` in the same change
+  (`forklift guide transfer`). Never print a key, nor the password of an export.
 - When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole
   disk. Remove only what they choose.
 - When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.

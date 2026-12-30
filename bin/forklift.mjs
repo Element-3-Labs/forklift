@@ -13,8 +13,10 @@ import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
 import { asHere, placeOf, project, Refused, settings, Stopped, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
+import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
+import { asked, gather } from "../src/transfer.mjs";
 import { estimate, line, overallLine, place, plain, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
@@ -72,6 +74,12 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   env                ports and a database name for this worktree: eval "$(forklift env)"
   stats [--days=n]   where the time went, what was saved, the slowest and the unstable tests
 
+  export [file]      what the project needs and git doesn't hold (ignored files, keys, work on no server), in one encrypted
+                     file for another computer; refuses until it is decided about each (--look: only says what would go;
+                     --password-file=<file>)
+  import <file>      puts it back, in a clone on the other computer (--password-file=<file>; --replace: also over files
+                     that differ, after saving them)
+
   dev [on|off]       development mode, where forklift itself is developed: at the end of a task that met trouble,
                      the agent proposes what forklift could do better
   trouble <what>     notes what got in the agent's way and that forklift can't see
@@ -91,9 +99,9 @@ const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.tri
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
+const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"] };
 // Options with a value.
-const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=" };
+const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=", export: "--password-file=", import: "--password-file=" };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -179,6 +187,10 @@ async function main() {
     console.log(r.said.join("\n"));
     if (r.failed) process.exitCode = 1;
     return;
+  }
+  if (command === "import") {
+    if (words.length !== 1) throw new Refused("Name the file: forklift import <file>");
+    return console.log(await importFrom(process.cwd(), words[0], { passwordFile: valueOf("--password-file"), replace: has("--replace") }));
   }
   const p = project();
   register(p);
@@ -292,6 +304,16 @@ async function main() {
       console.log(`Full checks of ${r.branch} at ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
       if (!r.reused) notify(p, r.ok ? "passed" : "failed", r.ok ? `Every test passed on ${r.branch}` : `The full run failed on ${r.branch}: ${r.failed}`);
       process.exitCode = r.ok ? 0 : 1;
+      return;
+    }
+    case "export": {
+      if (words.length > 1) throw new Refused("forklift export [file]");
+      if (!has("--look")) return console.log(await exportTo(asHere(p), words[0], { passwordFile: valueOf("--password-file") }));
+      const g = gather(asHere(p));
+      console.log([...g.files, ...g.home].map((f) => f.path).concat(g.memory.map((f) => `Claude Code's memory: ${f.path}`)).join("\n") || "No file.");
+      if (g.asks.length === 0) return console.log("\nNothing is undecided.");
+      console.log(`\nUndecided:\n${asked(g.asks)}`);
+      process.exitCode = 1;
       return;
     }
     case "env":
@@ -521,4 +543,10 @@ if (ASKING.includes(command) && !process.env.FORKLIFT_RUN)
   try {
     askForSpace(project());
     if (["take", "give", "land"].includes(command)) keepClean(project());
+    // A key added today is known today: when the computer changes, nobody remembers.
+    const p = asHere(project());
+    if (["check", "land"].includes(command) && !process.env.CI && p.settings.transfer.set && !p.settings.transfer.own) {
+      const { asks } = gather(p);
+      if (asks.length > 0) console.error(`\nforklift export would refuse: it isn't decided what to do with these ("transfer" in forklift.json, forklift guide transfer).\n${asked(asks)}`);
+    }
   } catch {} // said above already

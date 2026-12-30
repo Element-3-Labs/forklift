@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { kind, working } from "./branches.mjs";
 import { copies } from "./init.mjs";
 import { lastFull } from "./land.mjs";
+import { asked, gather, takeover } from "./transfer.mjs";
 import { git, readJson, tryGit, worktrees } from "./project.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
@@ -126,6 +127,9 @@ export function doctor(p) {
   if (files.includes("package.json")) say(locks.length === 1, "One lock file for the JavaScript packages, in git", "dependencies", locks.length === 0 ? "Commit the lock file." : `Keep the one of the package manager in use: ${locks.join(", ")}`);
   const secrets = files.filter((f) => /(^|\/)(\.env(\.(local|production|development))?|.*\.pem|id_rsa|credentials\.json)$/.test(f));
   say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
+  const theirs = takeover(root, settings);
+  const { asks } = settings.transfer.own || theirs ? { asks: [] } : gather(p);
+  say(!theirs && asks.length === 0, "The project can move to another computer", "transfer", theirs ? `${theirs[0].toUpperCase()}${theirs.slice(1)}.` : `It isn't decided what forklift export does with these. Write it in "transfer" of forklift.json:\n    ${asked(asks).replaceAll("\n", "\n    ")}`);
   const rules = ["AGENTS.md", "CLAUDE.md"].map(text).join("\n");
   say(/forklift (rules|land)/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it says in AGENTS.md or CLAUDE.md where the rules are.");
   const stale = copies(root, settings).files.map((f) => f.file);

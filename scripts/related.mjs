@@ -30,11 +30,15 @@ export const ABOUT = {
   progress: ["follow", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],
-  rescue: ["branches", "remove"],
+  rescue: ["branches", "remove", "transfer"],
   results: ["chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
   say: ["reporting", "follow", "hook"],
   shell: ["hook"],
   space: ["clean"],
+  move: ["transfer"],
+  parcel: ["transfer", "transfer-safe"],
+  technologies: ["transfer", "transfer-undecided"],
+  transfer: ["doctor", "init", "update"],
 };
 
 /** `{ tests: Map(test -> the file that asks for it), unknown }` for these changed files. `all`: the names of the tests. */

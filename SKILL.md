@@ -1,8 +1,8 @@
 ---
 name: forklift
-description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check, show and merge a task, prepare or publish a release, deploy, clean branches. Works with any language or framework."
+description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check, show and merge a task, prepare or publish a release, deploy, clean branches, or move the project to another computer with its keys and ignored files. Works with any language or framework."
 user-invocable: true
-argument-hint: "[setup · update · audit · speed · task · release · ideas · guide] [topic]"
+argument-hint: "[setup · update · audit · speed · task · release · ideas · move · guide] [topic]"
 ---
 
 Guidelines for a fast, safe workflow, and the `forklift` command that enforces them.
@@ -24,6 +24,7 @@ Read `forklift guide principles` first, once per session. Then only the guides t
 | `task` | Only for a request that changes files: to start a service or answer a question, take no worktree and no branch. `forklift rules` and `forklift guide branches`: take a worktree, work, check, show it, land once the person agreed, give back. `forklift guide reporting`: what to tell the person meanwhile |
 | `release` | `forklift guide branches`: create, update, publish or deploy, each once the person agreed |
 | `ideas` | `forklift guide learning`, then `forklift ideas`: show them, build in forklift's own repository those that the person chooses |
+| `move` | `forklift guide transfer`: export what git doesn't hold, or import it on the other computer. Never read or print a password |
 | `guide <topic>` | Read it and apply it to this project |
 
 Without a command, choose from the request. When nothing fits, run `audit` and propose the three changes that matter most.

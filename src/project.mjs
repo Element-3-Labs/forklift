@@ -72,6 +72,7 @@ const DEFAULTS = {
   hooks: true,
   ports: null,
   demo: null,
+  transfer: null,
 };
 
 /** Reads the settings of the checkout at `root`. */
@@ -101,9 +102,24 @@ export function settings(root) {
     if (pause !== undefined && !Array.isArray(pause)) throw new Refused(`${file}: "pause" of "demo" is a list of tasks.`);
     for (const name of pause ?? []) if (!all.tasks[name]) throw new Refused(`${file}: "pause" of "demo" names the task "${name}", which doesn't exist.`);
   }
+  all.transfer = transferOf(all.transfer, file);
   for (const b of all.builds)
     if (!BUILDS[b.kind]) throw new Refused(`${file}: "builds" has the kind "${b.kind}": there are ${Object.keys(BUILDS).join(", ")}.`);
   return all;
+}
+
+/** What the project says about `forklift export`, checked and whole. */
+function transferOf(own, file) {
+  const wrong = (what) => new Refused(`${file}: "transfer" ${what} (forklift guide transfer).`);
+  if (own !== null && (typeof own !== "object" || Array.isArray(own))) throw wrong("holds files, keep, skip, secrets, own");
+  const { files = [], keep = [], skip = [], secrets = {}, own: theirs, ...more } = own ?? {};
+  if (Object.keys(more).length > 0) throw wrong(`has ${Object.keys(more).join(", ")}: there are files, keep, skip, secrets, own`);
+  for (const [name, list] of Object.entries({ files, keep, skip })) if (!Array.isArray(list) || list.some((f) => typeof f !== "string" || !f || f.split("/").includes(".."))) throw wrong(`needs a list of paths in "${name}"`);
+  const outside = files.find((f) => !/^~\/./.test(f));
+  if (outside) throw wrong(`names "${outside}" in "files": those are outside the project, as ~/<path>. What git ignores in the project goes along by itself`);
+  if (typeof secrets !== "object" || secrets === null || Object.values(secrets).some((v) => typeof v !== "string" || !v)) throw wrong('says in "secrets" where each one comes from: { "NAME": "~/<file>, or words" }. Never its value');
+  if (theirs !== undefined && theirs !== false && (typeof theirs !== "string" || !theirs)) throw wrong('has in "own" the project\'s own command, or false');
+  return { files: files.map((f) => f.replace(/\/+$/, "")), keep, skip, secrets, own: theirs, set: own !== null };
 }
 
 /** What an edit of forklift.json in the main checkout, not committed, changes in what decides about branches; or nothing. */

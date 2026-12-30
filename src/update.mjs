@@ -3,6 +3,7 @@ import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { targets } from "./branches.mjs";
 import { copies, write } from "./init.mjs";
+import { takeover } from "./transfer.mjs";
 import { cacheBase, git, project, readJson, Refused, tryGit, writeJson } from "./project.mjs";
 
 // A file for each project. When it is deleted, the next command there writes it again.
@@ -40,7 +41,8 @@ function refresh(root, commit) {
   register(p);
   if (!existsSync(join(p.root, "forklift.json"))) return "not set up on its main branch yet";
   const { files, notes } = copies(p.root, p.settings);
-  const more = notes.map((n) => `; ${n}`).join("");
+  const question = takeover(p.root, p.settings);
+  const more = [...notes, ...(question ? [`forklift export: ${question}`] : [])].map((n) => `; ${n}`).join("");
   if (files.length === 0) return `up to date${more}`;
   const branch = git(p.root, "branch", "--show-current");
   if (!targets(p).includes(branch)) return `LEFT ALONE: its main checkout is on ${branch || "no branch"}, not on ${targets(p).join(" or ")}`;

@@ -3,8 +3,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pointer } from "./guide.mjs";
-import { git, project, readJson, Refused, tryGit } from "./project.mjs";
+import { git, project, readJson, Refused, settings, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
+import { takeover } from "./transfer.mjs";
 
 const BEGIN = "<!-- forklift: begin (forklift init writes this part again) -->";
 const END = "<!-- forklift: end -->";
@@ -213,6 +214,8 @@ export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
   const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false, flow: readJson(file)?.flow !== false });
   write(root, files);
   said.push(...files.map((f) => `${f.file}: ${f.what}`), ...notes);
+  const theirs = takeover(root, settings(root));
+  if (theirs) said.push("", `forklift export: ${theirs}`);
   if ((first || clean) && !keep) said.push("", ...(await tidy(project(cwd))));
   said.push("", "Read what it wrote, commit it, then: forklift doctor");
   return said.join("\n");

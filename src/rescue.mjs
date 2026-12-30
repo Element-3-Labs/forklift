@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { checkName } from "./branches.mjs";
 import { git, Refused, tryGit } from "./project.mjs";
 
-const REFS = "refs/forklift/rescued";
+export const REFS = "refs/forklift/rescued";
 
 /** The files of a checkout as they are now, not committed ones included, as a tree of git. Its index isn't touched. */
 export function treeOf(dir) {
@@ -24,8 +24,8 @@ export function treeOf(dir) {
   }
 }
 
-/** Keeps what is only in the checkout `dir`: files not committed, commits that no branch holds. Returns its id, or null. */
-export function save(p, dir, name) {
+/** What is only in the checkout `dir`, as a commit: files not committed, commits that no branch holds. `{ commit, name }`, or null. */
+export function workIn(dir, name, why = `Kept by forklift before removing ${name}.`) {
   const head = git(dir, "rev-parse", "HEAD");
   const files = git(dir, "status", "--porcelain");
   const held = git(dir, "for-each-ref", "--contains", head, "--count=1", "refs/heads", "refs/remotes");
@@ -35,15 +35,22 @@ export function save(p, dir, name) {
   if (files)
     commit = git(
       dir, "-c", "user.name=forklift", "-c", "user.email=forklift@localhost",
-      "commit-tree", treeOf(dir), "-p", head, "-m", `Work of ${branch || name} that was not committed\n\nKept by forklift before removing ${name}.`,
+      "commit-tree", treeOf(dir), "-p", head, "-m", `Work of ${branch || name} that was not committed\n\n${why}`,
     );
-  return keep(p, commit, branch || name);
+  return { commit, name: branch || name };
+}
+
+/** Keeps it. Returns its id, or null. */
+export function save(p, dir, name) {
+  const work = workIn(dir, name);
+  return work && keep(p, work.commit, work.name);
 }
 
 /** Keeps the commits of a branch that is about to be removed. Returns its id. */
 export const keepBranch = (p, branch) => keep(p, git(p.root, "rev-parse", `refs/heads/${branch}`), branch);
 
-function keep(p, commit, name) {
+/** Keeps a commit under a name that is free. Returns its id. */
+export function keep(p, commit, name) {
   const day = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   const base = `${day}-${name.replace(/[^\w.-]+/g, "-")}`;
   let id = base;

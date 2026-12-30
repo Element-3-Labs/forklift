@@ -10,6 +10,10 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **A stopped check, landing or publish names the programs it started that still run**, such as a test server that keeps its port. `forklift status` lists them, and `forklift clean --programs` stops them once you agree.
 - **The demo is paused for tests that can't run beside it**, and starts again after them on the same data: name these tasks in `"pause"` of `"demo"`. `forklift demo --pause` does it by hand.
 - `forklift doctor` warns when a workflow deploys a folder that git ignores and that no step of the same job builds.
+- **A project moves to another computer.** `forklift export` puts everything that git doesn't hold in one encrypted file: ignored files, signing keys of your home folder, work that was never pushed. `forklift import` puts it back in a clone.
+- forklift finds these by itself, from the technologies of the project. The export refuses while it isn't decided about a file that it can't tell, and is read again and compared once written.
+- `forklift check`, `forklift land` and `forklift doctor` name a new key or file that nobody decided about.
+- When a project has a similar script, `forklift init` and `forklift update` have the agent ask you whether forklift should take over.
 
 ### Fixed
 

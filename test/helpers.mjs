@@ -13,10 +13,13 @@ export function setup(t, more = {}) {
   t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
   const root = join(base, "project");
   mkdirSync(root);
+  // Keys are looked for in the home folder: never in that of who runs the tests.
+  const home = join(base, "home");
+  mkdirSync(home);
   const log = join(base, "runs");
   writeFileSync(log, "");
   const env = {
-    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", FORKLIFT_REFRESH: "off", LOG: log,
+    ...process.env, HOME: home, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", FORKLIFT_REFRESH: "off", LOG: log,
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
   };
   const plain = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
@@ -62,7 +65,7 @@ export function setup(t, more = {}) {
     check: ["check"], ...more,
   }));
   commit(root, "src.txt", "one");
-  return { base, root, env, plain, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
+  return { base, root, home, env, plain, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
 }
 /** A repository with these files, committed. */
 export function repo(t, files) {
