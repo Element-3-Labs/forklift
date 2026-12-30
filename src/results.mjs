@@ -9,7 +9,7 @@ import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, tryGit, writeJson } from "./project.mjs";
 import { turn } from "./queue.mjs";
 import { treeOf } from "./rescue.mjs";
-import { sign } from "./say.mjs";
+import { signFor } from "./say.mjs";
 
 const KEEP = 5;
 
@@ -246,7 +246,7 @@ const usually = (seconds, usual) => (usual && Math.max(seconds, usual) >= 10 && 
 export async function runTasks(project, names, at, { all = false, log, ...options } = {}) {
   const said = [];
   const wrong = [];
-  const say = log ?? ((text) => process.stdout.write(sign(text)));
+  const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
   for (const step of stepsOf(names, project.settings.tasks)) {
     say(`\n▸ ${step.join(", ")}\n`);
     const failed = await Promise.all(
@@ -257,7 +257,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const r = await runTask(project, name, at, { ...options, output, of });
         said.push(r.reused ? `${name} already passed` : `${name} ${lasted(r.seconds)}${r.ok ? usually(r.seconds, r.usual) : ""}${r.waited > 2 ? ` (waited ${lasted(r.waited)})` : ""}`);
         // Together, only what failed is shown: whole, not mixed with the others.
-        if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(sign(text))))(`\n── ${name}\n${Buffer.concat(parts)}`);
+        if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(signFor(process.stderr, text))))(`\n── ${name}\n${Buffer.concat(parts)}`);
         return r.ok ? null : name;
       }),
     ).then((all) => all.filter(Boolean).join(", "));
@@ -267,7 +267,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
   if (wrong.length > 0) {
     const text = `\n✗ ${wrong.join(", ")} failed. ${said.join(", ")}.\n`;
     if (log) log(text);
-    else process.stderr.write(sign(text));
+    else process.stderr.write(signFor(process.stderr, text));
     return wrong.join(", ");
   }
   say(`\n✓ ${said.join(", ") || "nothing to run"}.\n`);

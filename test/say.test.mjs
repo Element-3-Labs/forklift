@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { sign } from "../src/say.mjs";
+import { sign, signFor } from "../src/say.mjs";
 import { BIN, setup } from "./helpers.mjs";
 
 test("the first line of a message is signed, and those that are shown by themselves", () => {
   assert.equal(sign("\none\ntwo", "a"), "\n🦺 a · one\ntwo");
   assert.equal(sign("**PROGRESS 1%** - x\n**PROGRESS 2%** - y", "a"), "🦺 a · **PROGRESS 1%** - x\n🦺 a · **PROGRESS 2%** - y");
   assert.equal(sign("🦺 b · one", "a"), "🦺 b · one", "once, with the branch it is about");
+});
+
+test("nothing is signed in a terminal", () => {
+  assert.equal(signFor({ isTTY: true }, "**PROGRESS 1%** - x", "a"), "**PROGRESS 1%** - x");
+  assert.equal(signFor({}, "**PROGRESS 1%** - x", "a"), "🦺 a · **PROGRESS 1%** - x");
 });
 
 test("what forklift says names its branch, and what programs read stays as it is", (t) => {

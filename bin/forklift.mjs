@@ -19,7 +19,7 @@ import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } 
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
-import { sign, signConsole } from "../src/say.mjs";
+import { sign, signConsole, signFor } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { notInLane, queued, runTasks } from "../src/results.mjs";
@@ -314,7 +314,7 @@ async function main() {
       for (let at = 0; ; await sleep(500)) {
         const now = here();
         for (const [id, { name, branch }] of seen) if (!now.some((r) => r.id === id)) {
-          console.log(sign(`${name}: ended`, branch));
+          console.log(signFor(process.stdout, `${name}: ended`, branch));
           seen.delete(id);
         }
         for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch ?? undefined });
@@ -326,7 +326,7 @@ async function main() {
         }
         if (Date.now() - at < 25_000) continue;
         at = Date.now();
-        console.log(now.map((r) => sign(line(r), r.branch ?? undefined)).join("\n"));
+        console.log(now.map((r) => signFor(process.stdout, line(r), r.branch ?? undefined)).join("\n"));
       }
     }
     case "watch": {
@@ -338,7 +338,7 @@ async function main() {
           const full = Math.round((e.percent ?? 0) / 5);
           return `${"█".repeat(full)}${"░".repeat(20 - full)} ${String(e.percent ?? 0).padStart(3)}%  ${place(r)}  ${r.name}${e.said ? `  ${e.said}` : ""}${e.left ? `  ${e.left} left` : ""}`;
         });
-        process.stdout.write(`\x1b[H\x1b[2J${sign(basename(p.root))}\n\n${lanes}\n\n${now.join("\n") || "Nothing runs."}\n\nCtrl-C to leave\n`);
+        process.stdout.write(`\x1b[H\x1b[2J${basename(p.root)}\n\n${lanes}\n\n${now.join("\n") || "Nothing runs."}\n\nCtrl-C to leave\n`);
         await sleep(2000);
       }
     }
@@ -383,7 +383,7 @@ async function main() {
       const all = running(p);
       const mine = has("--all") || p.here === p.root ? all : all.filter((r) => r.from === p.here || r.at === p.here);
       const steps = stepsIn(p, basename(p.here));
-      for (const r of mine) console.log(sign(`${line(r)}${mine.some((o) => o.at !== r.at) ? ` [${place(r)}]` : ""}`, r.branch ?? undefined));
+      for (const r of mine) console.log(signFor(process.stdout, `${line(r)}${mine.some((o) => o.at !== r.at) ? ` [${place(r)}]` : ""}`, r.branch ?? undefined));
       if (mine.length === 0) console.log("Nothing runs here.");
       if (steps && p.here !== p.root) console.log(overallLine(steps));
       return;

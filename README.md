@@ -752,7 +752,8 @@ moving, who waits, and which session can be closed.
   being updated, a merge waits for another, these tests were chosen and those skipped, this one failed and why. Say it when it happens, also
   when it changes nothing for them: silence looks the same as a fault.
 - **What forklift says begins with 🦺 and the branch**, so that the person sees whose words these are, and about which task. Pass such lines on as they
-  are, and begin your own progress lines in the same way. Left out: what programs read (the folder that `take` prints, `env`), `help` and `guide`.
+  are, and begin your own progress lines in the same way. Left out: what programs read (the folder that `take` prints, `env`), `help`, `guide` and `rules`,
+  and everything in a terminal, where the person ran the command.
 - `forklift progress` gives the line for `check`, `run`, `land`, `full` and what went through `forklift queue`. Copy it as it is.
 
 ```

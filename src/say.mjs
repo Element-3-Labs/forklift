@@ -25,16 +25,19 @@ export function sign(text, branch = about) {
     .join("\n");
 }
 
+/** `text` for a stream: signed, except in a terminal, where the person ran the command and knows whose words these are. */
+export const signFor = (stream, text, branch) => (stream.isTTY ? text : sign(text, branch));
+
 /** Signs what `console` says from now on. `once`: a list in several calls, signed at its top. */
 export function signConsole(branch, { once = false } = {}) {
   setAbout(branch);
   let said = false;
-  for (const name of ["log", "error"]) {
+  for (const [name, stream] of [["log", process.stdout], ["error", process.stderr]]) {
     const plain = console[name].bind(console);
     console[name] = (...args) => {
       if (typeof args[0] !== "string" || (once && said)) return plain(...args);
       said = true;
-      plain(sign(args[0]), ...args.slice(1));
+      plain(signFor(stream, args[0]), ...args.slice(1));
     };
   }
 }
