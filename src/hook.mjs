@@ -9,7 +9,7 @@ import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
-import { line, running } from "./progress.mjs";
+import { isShown, line, running } from "./progress.mjs";
 import { SIGNED, sign } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
@@ -153,7 +153,7 @@ export function hook(input, now = Date.now()) {
     if (/\bgit\b[^;&|\n]*\bworktree\s+(remove|add|move)\b/.test(command) && !/forklift/.test(command))
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
-      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it gives a line to report every 25 seconds.", input);
+      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it shows the person how far it is every 25 seconds, so don't repeat its lines.", input);
     return guard(input) ?? gate(input);
   }
   if (event === "SessionStart") {
@@ -175,7 +175,11 @@ export function hook(input, now = Date.now()) {
     const { said, asked } = lastSaid(input.transcript_path);
     const since = now - Math.max(said?.at ?? 0, asked);
     if (since < SILENCE || !(said || asked)) return null;
-    const lines = running(project(input.cwd)).map((r) => sign(line(r), r.branch));
+    const p = project(input.cwd);
+    const active = running(p);
+    // The person sees the lines of `forklift follow`: the agent would only say them again.
+    if (active.length > 0 && isShown(p)) return null;
+    const lines = active.map((r) => sign(line(r), r.branch));
     return {
       hookSpecificOutput: {
         hookEventName: "PostToolUse",

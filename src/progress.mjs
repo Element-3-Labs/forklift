@@ -157,6 +157,35 @@ export function line(r, now) {
   return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${e.left} left__` : ""}`;
 }
 
+/** The same in plain words, for `forklift follow`: what shows it to the person doesn't draw bold letters. */
+export function plain(r, now) {
+  const e = estimate(r, now);
+  const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
+  const parts = [e.percent !== null && !r.waiting ? `${e.percent}%` : null, e.said, e.left && `${e.left} left`].filter(Boolean);
+  return `${what}: ${parts.join(", ")}`;
+}
+
+/** Notes that `forklift follow` shows the person what runs in the checkout `p.here`, for as long as this process lives. */
+export function showing(p) {
+  const file = join(folder(p), `follow-${process.pid}.json`);
+  writeJson(file, { pid: process.pid, here: p.here });
+  process.on("exit", () => rmSync(file, { force: true }));
+}
+
+/** Whether a `forklift follow` does so, from there or from the main checkout. */
+export function isShown(p) {
+  let files = [];
+  try {
+    files = readdirSync(folder(p)).filter((f) => /^follow-\d+\.json$/.test(f));
+  } catch {}
+  return files.some((f) => {
+    const s = readJson(join(folder(p), f));
+    if (s && alive(s.pid)) return s.here === p.here || s.here === p.root;
+    if (s) rmSync(join(folder(p), f), { force: true });
+    return false;
+  });
+}
+
 // The steps of a task, for each worktree.
 const plan = (p, name) => join(folder(p), `steps-${name}.json`);
 export const stepsIn = (p, name) => readJson(plan(p, name));

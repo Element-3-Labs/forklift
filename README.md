@@ -145,7 +145,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `status` | Who has which worktree, the queue, the last full run, the disk, and what needs attention |
 | `watch` | The state of every worktree, live, in a terminal |
 | `progress` | How far what runs here is (`--all`: in every worktree) |
-| `follow` | A progress line every 25 seconds, until what runs here ends |
+| `follow` | A progress line every 25 seconds, which the person sees, until what runs here ends |
 | `steps <step>...` | Names the steps of a task |
 | `step [n%]` | Goes to the next step, or says how far this one is |
 | `stats` | Where the time went, what was saved, the slowest and the unstable tests (`--days=n`) |
@@ -746,7 +746,7 @@ moving, who waits, and which session can be closed.
 
 ### While working
 
-- Every message holds a progress line until the task is done, from the first one: also while reading and writing code.
+- Your messages hold a progress line until the task is done, from the first one: also while reading and writing code. Not while `forklift follow` shows it.
 - Never stay silent for more than about 30 seconds. Start anything longer in the background, and report while it runs.
 - **Say what happens, not only how far it is.** After each command, one line for the person: what it did, and what comes next. A worktree is ready or
   being updated, a merge waits for another, these tests were chosen and those skipped, this one failed and why. Say it when it happens, also
@@ -770,7 +770,10 @@ moving, who waits, and which session can be closed.
 An agent that waits for a command says nothing, and one that works may forget to. So don't rely on memory:
 
 - **Follow long commands.** Start them in the background, then `forklift follow`: it prints a line every 25 seconds, and ends with
-  what it follows. Run it with what wakes the agent at each line (in Claude Code, the Monitor tool), and pass each line on.
+  what it follows. Run it with what shows its lines to the person (in Claude Code, the Monitor tool).
+- **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
+  failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, answer with `·` alone. Where the person
+  doesn't see these lines, in another tool, pass them on instead.
   It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
   command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
@@ -932,9 +935,10 @@ shared module.
 
 `forklift guide reporting` has the details.
 
-- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
+- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in your own messages until the task is done, and never stay silent for more than
   about 30 seconds: run `check`, `land`, `full` and other long commands in the background,
-  follow them with `forklift follow` (Monitor tool in Claude Code), and pass on each line it prints.
+  follow them with `forklift follow` (Monitor tool in Claude Code). The person sees its lines: never repeat them, and answer `·` alone when one
+  wakes you and you have nothing to add. Only where they aren't shown, pass them on.
 - Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
   comes next. Pass on the lines that begin with 🦺 as they are.
 - Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its

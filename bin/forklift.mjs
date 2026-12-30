@@ -15,7 +15,7 @@ import { asHere, placeOf, project, Refused, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
-import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
+import { estimate, line, overallLine, place, plain, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
@@ -59,7 +59,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   steps <step>...    the steps of the task in this worktree
   step [n%]          the next step, or how far this one is; prints the line to show
   progress [--all]   how far what runs here is (--all: in every worktree)
-  follow             a progress line every 25 seconds until what runs here ends, for an agent to report
+  follow             a progress line every 25 seconds until what runs here ends, which the person sees
   watch              the state of every worktree, live, in a terminal
   done               whether the task can end: nothing uncommitted, not merged, running or not given back
 
@@ -310,14 +310,19 @@ async function main() {
       const here = () => running(p).filter((r) => p.here === p.root || r.from === p.here || r.at === p.here);
       // What was started just before may not say so yet.
       for (let i = 0; here().length === 0 && i < 20; i++) await sleep(250);
+      showing(p);
       const seen = new Map();
+      // As it is: the person sees these lines themselves. The branch only when there are several.
+      const say = (lines) => {
+        const several = new Set(lines.map((l) => l.branch)).size > 1 || new Set([...seen.values()].map((r) => r.branch)).size > 1;
+        if (lines.length > 0) process.stdout.write(`${lines.map((l) => (several && l.branch ? `${l.text} (${l.branch})` : l.text)).join("\n")}\n`);
+      };
       for (let at = 0; ; await sleep(500)) {
         const now = here();
-        for (const [id, { name, branch }] of seen) if (!now.some((r) => r.id === id)) {
-          console.log(signFor(process.stdout, `${name}: ended`, branch));
-          seen.delete(id);
-        }
-        for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch ?? undefined });
+        const ended = [...seen].filter(([id]) => !now.some((r) => r.id === id));
+        say(ended.map(([, r]) => ({ text: `${r.name}: ended`, branch: r.branch })));
+        for (const [id] of ended) seen.delete(id);
+        for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch });
         if (now.length === 0) {
           // The next task of the same command starts at once.
           await sleep(1500);
@@ -326,7 +331,7 @@ async function main() {
         }
         if (Date.now() - at < 25_000) continue;
         at = Date.now();
-        console.log(now.map((r) => signFor(process.stdout, line(r), r.branch ?? undefined)).join("\n"));
+        say(now.map((r) => ({ text: plain(r), branch: r.branch })));
       }
     }
     case "watch": {
