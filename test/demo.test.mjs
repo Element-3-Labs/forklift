@@ -1,16 +1,26 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deploysOther } from "../src/doctor.mjs";
 import { hook } from "../src/hook.mjs";
 import { ok, refused, setup } from "./helpers.mjs";
 
-const SERVER = `require("node:http").createServer((q, r) => r.end("hello " + process.env.FORKLIFT_LANE)).listen(process.env.FORKLIFT_PORT, "127.0.0.1")`;
+// It ends by itself: tests that are killed can't stop it, and it would keep its port.
+const SERVER = `require("node:http").createServer((q, r) => r.end("hello " + process.env.FORKLIFT_LANE)).listen(process.env.FORKLIFT_PORT, "127.0.0.1"); setTimeout(() => process.exit(), 60_000)`;
+const free = (port) => new Promise((resolve) => { const s = createServer().once("error", () => resolve(false)).listen(port, "127.0.0.1", () => s.close(() => resolve(true))); });
+/** A first port whose places for the main checkout and lane-1 are both free: those that forklift gives come from the folder's name. */
+async function ports() {
+  for (;;) {
+    const first = 10_000 + Math.floor(Math.random() * 20_000);
+    if ((await free(first)) && (await free(first + 20))) return first;
+  }
+}
 const answers = (url) => fetch(url).then((r) => r.text(), () => null);
 
 test("the person tries the result, then it is merged and the demo stops", async (t) => {
-  const p = setup(t, { flow: true, demo: { run: "node server.cjs & wait", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
+  const p = setup(t, { flow: true, ports: await ports(), demo: { run: "node server.cjs & wait", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
   p.commit(p.root, "server.cjs", SERVER);
   ok(p.w(p.root, "release", "new", "1.0.0"));
   const dir = ok(p.w(p.root, "take", "feature/a"));
@@ -47,7 +57,7 @@ test("a demo that ends says why, and a project without one says what to do", (t)
 
 test("the demo keeps its data between two tries, and it goes once the person agreed", async (t) => {
   const run = `[ -f data ] || echo "$FORKLIFT_DB" > data; echo start >> starts; node server.cjs`;
-  const p = setup(t, { flow: true, demo: { run, url: "http://127.0.0.1:$FORKLIFT_PORT", clean: 'test ! -f locked && test "$(cat data)" = "$FORKLIFT_DB" && rm data starts' } });
+  const p = setup(t, { flow: true, ports: await ports(), demo: { run, url: "http://127.0.0.1:$FORKLIFT_PORT", clean: 'test ! -f locked && test "$(cat data)" = "$FORKLIFT_DB" && rm data starts' } });
   p.commit(p.root, "server.cjs", SERVER);
   p.commit(p.root, ".gitignore", "data\nstarts\nlocked\n.worktrees\n");
   ok(p.w(p.root, "release", "new", "1.0.0"));
@@ -90,7 +100,7 @@ test("a change that the demo doesn't show is validated without it, for a reason"
 });
 
 test("a change in the main checkout is shown too, and its demo stops once nothing is left to try", async (t) => {
-  const p = setup(t, { flow: true, demo: { run: "node server.cjs", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
+  const p = setup(t, { flow: true, ports: await ports(), demo: { run: "node server.cjs", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
   t.after(() => p.w(p.root, "demo", "--stop"));
   p.commit(p.root, "server.cjs", SERVER);
   const done = (...more) => p.w(p.root, "done", ...more);
