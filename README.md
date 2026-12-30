@@ -1420,3 +1420,6 @@ This page is the only documentation. The line `<!-- guide: topic -->` above a se
 copies the first block in [the rules for agents](#the-rules-for-agents) into projects: after changing that one, run `forklift update`. The others are
 read from here each time.
 `SKILL.md` only tells an agent which guide to read.
+
+`CHANGELOG.md` says what each version changes, for those who use forklift, and the site makes [its page](https://forklift.element3labs.com/changelog/)
+from it. The task that sets the version in `package.json` writes its part, above the others: the site's tests fail without it.

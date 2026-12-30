@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { build, docs } from "./build.mjs";
+import { build, changelog, docs } from "./build.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Its own folder: a demo that runs rebuilds the other one at any time.
@@ -53,6 +53,14 @@ test("the documentation holds the whole README, a page for each section", () => 
   assert.equal(new Set(all.map((p) => p.path)).size, all.length);
   assert.deepEqual(groups.flatMap((g) => g.pages), all);
   for (const p of all) assert.doesNotMatch(p.text, /<!-- |<img/, p.title);
+});
+
+test("the changelog has the version of package.json first, and shows every version once", () => {
+  const root = (f) => readFileSync(join(here, "..", f), "utf8");
+  const { versions } = changelog(root("CHANGELOG.md"));
+  assert.equal(versions[0], JSON.parse(root("package.json")).version, "write in CHANGELOG.md what this version changes");
+  assert.deepEqual(attributes(read("changelog/index.html"), "id").filter((id) => id.startsWith("v")), versions.map((v) => `v${v}`));
+  assert.throws(() => changelog("## Next\n"), /is not "## 1\.2\.0/);
 });
 
 test("on each page the menu shows that page alone as the current one, with its parts", () => {

@@ -1,5 +1,5 @@
 // Makes site/dist: the files of site/src as they are, and /docs from the README, the only documentation: a page for
-// each of its sections, in the groups of its own table of contents.
+// each of its sections, in the groups of its own table of contents. /changelog comes from CHANGELOG.md.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,6 +95,26 @@ export function docs(readme) {
   return { groups, pages: all };
 }
 
+/** CHANGELOG.md as a page: `{ versions, text }`, each version with an anchor (`#v1.2.0`). */
+export function changelog(source) {
+  const versions = [];
+  const marked = new Marked({
+    renderer: {
+      heading({ tokens, depth, text }) {
+        const inside = this.parser.parseInline(tokens);
+        if (depth !== 2) return `<h${depth}>${inside}</h${depth}>\n`;
+        const [, version, date] = /^(\d+\.\d+\.\d+) \((\d{4}-\d\d-\d\d)\)$/.exec(text) ?? [];
+        if (!version) throw new Error(`CHANGELOG.md: "## ${text}" is not "## 1.2.0 (2026-12-30)"`);
+        versions.push(version);
+        return `<h2 id="v${version}"><a href="#v${version}">${version}</a> <time datetime="${date}">${date}</time></h2>\n`;
+      },
+      codespan: ({ text }) => `<code${text.length <= 24 ? ' class="short"' : ""}>${escape(text)}</code>`,
+    },
+  });
+  const text = marked.parse(source.replace(/^# .+\n/, ""));
+  return { versions, text };
+}
+
 const parts = (p) => (p.parts.length > 0 ? `<ul>${p.parts.map((s) => `<li${s.small ? ' class="small"' : ""}><a href="${p.path}#${s.id}">${escape(s.title)}</a></li>`).join("")}</ul>` : "");
 
 /** The menu as it is on the page `now`. The parts of the other pages are there for the search only. */
@@ -139,8 +159,13 @@ export function build(to = DIST) {
     mkdirSync(join(to, p.path), { recursive: true });
     writeFileSync(join(to, p.path, "index.html"), template.replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]));
   });
+  const log = join(to, "changelog.html");
+  const { text } = changelog(readFileSync(join(here, "../CHANGELOG.md"), "utf8"));
+  mkdirSync(join(to, "changelog"));
+  writeFileSync(join(to, "changelog/index.html"), readFileSync(log, "utf8").replace("{{text}}", () => text));
+  rmSync(log);
   const site = "https://forklift.element3labs.com";
-  writeFileSync(join(to, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...pages.map((p) => p.path)].map((p) => `<url><loc>${site}${p}</loc></url>`).join("\n")}\n</urlset>\n`);
+  writeFileSync(join(to, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", "/changelog/", ...pages.map((p) => p.path)].map((p) => `<url><loc>${site}${p}</loc></url>`).join("\n")}\n</urlset>\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) build();

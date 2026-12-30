@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Static HTML, CSS and a little JavaScript, without a framework. `build.mjs` makes `/docs` from the README.
+Static HTML, CSS and a little JavaScript, without a framework. `build.mjs` makes `/docs` from the README and `/changelog` from `CHANGELOG.md`.
 
 ## Users
 
