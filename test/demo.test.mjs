@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deploysOther } from "../src/doctor.mjs";
@@ -40,7 +40,42 @@ test("a demo that ends says why, and a project without one says what to do", (t)
   const p = setup(t, { flow: true, demo: { run: "echo no database; exit 1" } });
   refused(p.w(p.root, "demo"), /The demo ended[\s\S]*no database/);
   const none = setup(t, { flow: true });
-  refused(none.w(none.root, "demo"), /commands to type/);
+  refused(none.w(none.root, "demo"), /set it up now[\s\S]*Never give them commands/);
+  const odd = setup(t, { flow: true, demo: { run: "x", cleanup: "y" } });
+  refused(odd.w(odd.root, "status"), /"demo" has cleanup/);
+});
+
+test("the demo keeps its data between two tries, and it goes once the person agreed", async (t) => {
+  const run = `[ -f data ] || echo "$FORKLIFT_DB" > data; echo start >> starts; node server.cjs`;
+  const p = setup(t, { flow: true, demo: { run, url: "http://127.0.0.1:$FORKLIFT_PORT", clean: 'test ! -f locked && test "$(cat data)" = "$FORKLIFT_DB" && rm data starts' } });
+  p.commit(p.root, "server.cjs", SERVER);
+  p.commit(p.root, ".gitignore", "data\nstarts\nlocked\n.worktrees\n");
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  const dir = ok(p.w(p.root, "take", "feature/a"));
+  t.after(() => p.w(dir, "demo", "--stop"));
+  p.commit(dir, "a.txt", "a");
+  const early = p.w(dir, "done");
+  assert.match(early.stdout, /Not finished:\n- the demo doesn't run/);
+  assert.equal(early.status, 1);
+  const url = ok(p.w(dir, "demo")).split(" ")[1];
+  assert.match(ok(p.w(dir, "demo", "--restart")), new RegExp(`^Ready: ${url}`));
+  const has = (f) => existsSync(join(dir, f));
+  assert.equal(readFileSync(join(dir, "starts"), "utf8"), "start\nstart\n", "started twice on the same data");
+  ok(p.w(dir, "done"));
+  assert.equal(await answers(url), "hello lane-1", "it waits for the answer");
+
+  writeFileSync(join(dir, "locked"), "");
+  assert.match(ok(p.w(dir, "land", "--to=release/1.0.0")), /its cleaning failed/, "merged all the same");
+  assert.equal(await answers(url), null);
+  assert.ok(has("data"));
+  rmSync(join(dir, "locked"));
+  assert.match(p.w(dir, "give").stderr, /what it made is removed/, "tried again");
+  assert.ok(!has("data") && !has("starts"));
+
+  // The main checkout holds the person's own data.
+  assert.match(ok(p.w(p.root, "demo")), /^Ready/);
+  assert.equal(ok(p.w(p.root, "demo", "--stop")), "The demo is stopped.");
+  assert.ok(existsSync(join(p.root, "data")));
 });
 
 test("the hook asks the person before a merge, and refuses work by hand on shared branches", (t) => {

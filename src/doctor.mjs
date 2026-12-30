@@ -99,6 +99,7 @@ export function doctor(p) {
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
 
   if (settings.flow) {
+    say(settings.demo, "The person can try a result without typing a command", "demo", 'Name in "demo" what shows it. A library or a command line needs none: the agent runs it and shows what came out.');
     const flows = files.filter((f) => /^\.github\/workflows\/.*\.ya?ml$/.test(f)).map((f) => [f, text(f)]);
     const loose = flows.map(([f, t]) => [f, deploysOther(t, settings.main)]).filter(([, why]) => why);
     say(loose.length === 0, "Only main is deployed", "ci", `Add the condition of the guide to what deploys, or its first step, which checks the commit: ${loose.map(([f, why]) => `${f} ${why}`).join("; ")}. Read them first: this only looks at the text.`);

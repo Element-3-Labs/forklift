@@ -26,7 +26,7 @@ The command holds the whole documentation too: `forklift guide` lists its sectio
 | --- | --- |
 | Starting | [Install](#install) · [Start](#start) · [Commands](#commands) |
 | Setting up | [Starting a project](#starting-a-project) · [Bringing an existing project to these guidelines](#bringing-an-existing-project-to-these-guidelines) · [Settings](#the-settings-forkliftjson) · [Notes for each technology](#notes-for-each-technology) |
-| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Writing tests that can run alone](#writing-tests-that-can-run-alone) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
+| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Writing tests that can run alone](#writing-tests-that-can-run-alone) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Showing the result](#showing-the-result) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
 | Working with agents | [Telling the person where the work is](#telling-the-person-where-the-work-is) (and [notifications](#notifications)) · [A project that agents work well in](#a-project-that-agents-work-well-in) · [The rules for agents](#the-rules-for-agents) |
 | Improving a project | [Auditing a project](#auditing-a-project) · [Finding why a workflow is slow](#finding-why-a-workflow-is-slow) · [Code that several people can change at once](#code-that-several-people-can-change-at-once) · [Running only the tests that a change can break](#running-only-the-tests-that-a-change-can-break) |
 | A clean project | [The principles](#the-principles) · [What must never happen](#what-must-never-happen) · [Dependencies](#dependencies) · [The checks on a server](#the-checks-on-a-server) |
@@ -111,7 +111,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder |
 | `check` | Runs the project's checks. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
-| `demo` | Starts the program that shows the result to the person, and prints its address (`--stop`: stops it) |
+| `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--stop`: stops it and removes what it made) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
 | `done` | Says whether the task can end or waits for the person, and what is left |
@@ -323,7 +323,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | --- | --- |
 | `main` | The main branch |
 | `flow` | `false`: without [releases, names of branches and validation](#branches-releases-and-deploys). Any name is accepted, and `forklift land` merges into main |
-| `demo` | The program that shows a result to the person: `run`, and the `url` where it answers, `http://localhost:$FORKLIFT_PORT` unless you say otherwise |
+| `demo` | The program that shows a result to the person ([demo](#showing-the-result)): `run`, the `url` where it answers (`http://localhost:$FORKLIFT_PORT` unless you say otherwise), `clean`, which removes the data it made once the task is merged, and `wait`, the seconds it may take to answer (120) |
 | `folder` | Where the worktrees are, ignored by git |
 | `worktrees` | How many tasks at once. Landing and the full run have one more each |
 | `places` | How many heavy tasks run at once |
@@ -549,12 +549,12 @@ forklift refuses other names, and other merges. A project that doesn't want this
    a fix it looks whether main has the fault too, which decides where it starts and where it goes.
    `forklift take feature/search`. When no release is open, the agent asks the person whether to create one, and which version.
 2. Work, commit, `forklift check`.
-3. `forklift demo` starts what `demo` names, in the worktree, and prints its address. Without such a program (a library, a command), give
-   the person the commands to type.
+3. `forklift demo` starts what `demo` names, in the worktree, and prints its address, which the agent gives to the person ([demo](#showing-the-result)).
 4. `forklift done`, then ask where to merge it, and end with `🙋 **WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
    the next day, in another session.
-5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself.
-   A fix of main: `forklift land --to=main`, then `forklift release sync <version>` for each open release, as `land` reminds. If they want changes, go back to 2.
+5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself, and what it made is removed.
+   A fix of main: `forklift land --to=main`, then `forklift release sync <version>` for each open release, as `land` reminds. If they want changes, go back to 2:
+   the demo keeps running, and they try again at the same address.
 
 In Claude Code, the hooks make `land`, `release publish` and `deploy` ask the person with a permission prompt, which names the branch, the target and the commit.
 Other agents only have the rule.
@@ -585,6 +585,48 @@ it has commits that were not merged, such as those that someone else pushed, and
 Once a day, forklift also removes the merged `feature/*` and `fix/*` that nobody used since the day before, and has the agent
 ask the person about the others: not merged and still for two weeks, with another name, or merged but still on the server. `forklift branches drop <name>...` removes those they
 choose, after saving their commits.
+
+<!-- guide: demo -->
+## Showing the result
+
+The person tries a task before it is merged. They open an address, and nothing else: **the agent starts what is needed, and never gives
+commands to type.**
+
+1. **Start it**: `forklift demo`, in the task's worktree. It waits until the program answers, prints the address, and returns; the program goes on.
+2. **Look at it first**: open the address, sign in, go to what changed. What the person finds broken in ten seconds, the agent finds too.
+3. **Give it**: the address (of the page that changed, when there is one), how to sign in, and what to look at, in a few lines. `forklift done` refuses while the
+   demo doesn't run.
+4. **They want changes**: the demo stays. Make them, and tell the person to try again at the same address, on the same data. Most development
+   servers follow the files; otherwise `forklift demo --restart`.
+5. **They agree**: `forklift land` stops the demo and removes what it made. So does `forklift give`, for work that is set aside.
+
+The answer can come the next day: `forklift status` shows the address of each demo that runs. After the computer was restarted, `forklift demo` starts it again,
+at the same address.
+
+### Setting it up
+
+```json
+"demo": {
+  "run": "node scripts/demo.mjs",
+  "url": "http://localhost:$FORKLIFT_PORT",
+  "clean": "node scripts/demo.mjs --clean",
+  "wait": 300
+}
+```
+
+- **Everything in one command**: the servers, the database, the data to look at, an account to sign in with. A front end without its API shows nothing.
+  When several programs are needed, a small script starts them, and ends them all when it is stopped.
+- **Its own ports and data**, from `FORKLIFT_PORT` (20 ports), `FORKLIFT_DB` and `FORKLIFT_LANE`. Several demos run at once, and none may touch the person's
+  own development data.
+- **Answer only when ready**: open the port of `url` last, once the data is there. Raise `wait` when the first start is slow.
+- **Start again on the data that is there**, so that the person finds what they did between two tries.
+- **`clean` removes only what `run` made**: this worktree's database and folder, by their own names. It must refuse anything else, and pass when there is nothing to
+  remove. forklift never runs it in the main checkout.
+- **Only on this computer**: listen on `localhost`. Another device or the internet is for the person to ask.
+
+A static site needs one line: `"run": "npx vite --port $FORKLIFT_PORT --strictPort"`. A mobile or desktop application often has a web version that shows most changes.
+
+**Nothing to open** (a library, a command line, a job): the agent runs it on a real example and shows what came out, before and after when it helps.
 
 <!-- guide: merging -->
 ## Merging in turn
@@ -828,7 +870,7 @@ still runs or steps are left, and says which. Then it prints the lines that end 
 
 | Line | Means |
 | --- | --- |
-| `🙋 **WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: say how to try it, and ask where to merge it |
+| `🙋 **WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: give the address where to try it, and ask where to merge it |
 | `**MERGED SUCCESSFULLY**` | The branch landed, after its checks |
 | `🙋 **WAITING FOR MERGE**` | The work is ready but something blocks it: say what, and what is needed |
 | `**TASK COMPLETED**` | Always the last line. Nothing is lost if the session is closed now |
@@ -926,6 +968,9 @@ shared module.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
 - To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
   `git worktree remove --force`. `forklift rescue` brings saved work back.
+- The person never types a command to see a result. Start it yourself with `forklift demo`, open it to see that it works, and give them the
+  address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open (a library, a
+  command): run it yourself, and show what came out.
 - Take ports and a database name from `forklift env` when you start servers by hand.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
 - When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole
@@ -965,8 +1010,10 @@ shared module.
 - Main only receives releases and fixes. Never commit, merge or push there by hand.
 - When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
-- When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
-  merge it, end with `🙋 **WAITING FOR VALIDATION**`, and leave the worktree as it is.
+- When the work is committed and checked, show it: `forklift demo`. Then run `forklift done`, give the address, ask where to
+  merge it, end with `🙋 **WAITING FOR VALIDATION**`, and leave the worktree and the demo as they are.
+- They want changes: keep the demo running, make them, see them there yourself (`forklift demo --restart` when it doesn't follow), commit, check,
+  and ask them to try again at the same address. They agree: `land` stops the demo and removes what it made.
 - Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
   other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
 - When they ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.

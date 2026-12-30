@@ -5,13 +5,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { full, fullLog, land, lastFull } from "../src/land.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
-import { demoOf, startDemo, stopDemo } from "../src/demo.mjs";
+import { demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
-import { asHere, placeOf, project, Refused, Stopped, tryGit } from "../src/project.mjs";
+import { asHere, placeOf, project, Refused, settings, Stopped, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
@@ -42,7 +42,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
   run <task>...      these tasks of forklift.json, here; in a task's worktree, not those that only "full" names
-  demo [--stop]      starts the program that shows the result to the person ("demo" in forklift.json)
+  demo [--restart]   starts the program that shows the result to the person ("demo" in forklift.json), and prints its
+                     address; it runs until the task is merged (--restart: on the same data, when it doesn't follow
+                     your changes by itself; --stop: stops it and removes what it made)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
                      checks it, then moves that one (--fix: a repair, while the full run fails)
   full [--due]       every check on the open release or main, after everyone else's work (--due: unless it passed today;
@@ -87,7 +89,7 @@ const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.tri
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
+const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
 // Options with a value.
 const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=" };
 // After these, whoever ran them hears that the disk runs low.
@@ -242,14 +244,19 @@ async function main() {
       if (to === p.settings.main)
         for (const b of releases(p).filter((b) => !contains(p, b, to))) console.log(`${b} does not have it yet. A fix of ${to} goes there too: forklift release sync ${b.slice(8)}`);
       if (!r.same) console.log(`Work went on in this worktree meanwhile: rebase it on ${to} before going on.`);
-      else if (await stopDemo(p, basename(p.here))) console.log("The demo is stopped.");
+      else {
+        const demo = await endDemo(p, basename(p.here));
+        if (demo) console.log(demo);
+      }
       return refresh();
     }
     case "demo": {
-      if (has("--stop")) return console.log((await stopDemo(p, p.here === p.root ? "main" : basename(p.here))) ? "The demo is stopped." : "No demo runs here.");
+      const at = p.here === p.root ? "main" : basename(p.here);
+      if (has("--stop")) return console.log((await endDemo(p, at)) || "No demo runs here.");
+      if (has("--restart")) await stopDemo(p, at);
       const d = await startDemo(p, p.here);
       console.log(`${d.again ? "Runs already" : "Ready"}: ${d.url}`);
-      return console.error(`Its log: ${d.log}. It stops when the task is merged or given back, or with forklift demo --stop.`);
+      return console.error(`Its log: ${d.log}. Give the person this address yourself, with what to look at and how to sign in: never a command to type. It stays while they try and answer, and goes when the task is merged or given back. After changes that it doesn't show by itself: forklift demo --restart.`);
     }
     case "release": {
       const [what, name] = words;
@@ -413,6 +420,12 @@ async function main() {
       if (u.validate) {
         const lane = laneState(p, basename(p.here));
         const demo = demoOf(p, basename(p.here));
+        // A task shown without its address is how the person ends up starting it themselves.
+        if (settings(p.here).demo && !demo) {
+          console.log("Not finished:\n- the demo doesn't run: start it with forklift demo, and give the person its address");
+          process.exitCode = 1;
+          return;
+        }
         const head = tryGit(p.here, "rev-parse", "HEAD");
         const open = releases(p);
         const { main } = p.settings;
@@ -423,9 +436,9 @@ async function main() {
         times();
         console.log("🙋 **WAITING FOR VALIDATION**");
         return console.error(`
-Before that line: say what changed, how to try it${demo ? ` (${demo.url})` : " (forklift demo, or the commands to type)"} and what ran with its result.
+Before that line: say what changed, ${demo ? `where to try it (${demo.url}, how to sign in, what to look at)` : "what you saw when you ran it"} and what ran with its result.${demo ? "" : `\n${NONE}`}
 Then ask where to merge it: ${where || "no release is open, so ask whether to create one"}.
-Only once they agreed: forklift land --to=<branch>. Leave the worktree and the demo as they are until then.`);
+Only once they agreed: forklift land --to=<branch>. Until then the worktree and the demo stay as they are. If they want changes: make them, then show the same address again.`);
       }
       if (u.left.length > 0) {
         console.log(`Not finished:\n${u.left.map((l) => `- ${l}`).join("\n")}`);

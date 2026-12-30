@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, working } from "./branches.mjs";
-import { demoOf, stopDemo } from "./demo.mjs";
+import { demoOf, endDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
@@ -235,7 +235,8 @@ export async function give(p, name, { keep = false } = {}) {
     merged = Boolean(into);
     if (!merged && !(keep && branch))
       throw new Refused(`${branch || name} has commits that are not in ${targets(p).join(" or ")}: land it, or give it back with --keep, which leaves the branch.`);
-    await stopDemo(p, name);
+    const demo = await endDemo(p, name);
+    if (demo) console.error(demo);
     const programs = programsIn(dir);
     if (programs.length > 0) throw new Refused(`Still running in ${name}: ${programs.join(", ")}. Stop what you started there first.`);
     if (branch) {
