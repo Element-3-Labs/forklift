@@ -58,6 +58,19 @@ export function setup(t, more = {}) {
   commit(root, "src.txt", "one");
   return { base, root, env, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
 }
+/** A repository with these files, committed. */
+export function repo(t, files) {
+  const p = setup(t);
+  rmSync(join(p.root, "forklift.json"));
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(p.root, f)), { recursive: true });
+    writeFileSync(join(p.root, f), typeof text === "string" ? text : JSON.stringify(text));
+  }
+  p.git(p.root, "add", "-A");
+  p.git(p.root, "commit", "-qm", "files");
+  p.settings = () => JSON.parse(readFileSync(join(p.root, "forklift.json"), "utf8"));
+  return p;
+}
 export const ok = (r) => {
   assert.equal(r.status, 0, r.stderr + r.stdout);
   return r.stdout.trim();

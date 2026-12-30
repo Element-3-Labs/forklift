@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setup, until } from "./helpers.mjs";
+
+test("follow gives a line for what runs, and ends with it", async (t) => {
+  const p = setup(t);
+  p.env.SLOW = "2";
+  const going = p.start(p.root, "check");
+  const r = await p.start(p.root, "follow");
+  assert.equal(r.status, 0);
+  assert.match(r.out, /^\*\*PROGRESS \d+%\*\* - check[\s\S]*check: ended\n$/);
+  assert.equal((await going).status, 0);
+});
+
+test("follow also sees what installs a worktree, before the first task", async (t) => {
+  const p = setup(t, { install: [{ when: ["src.txt"], run: "sleep 2" }] });
+  const going = p.start(p.root, "full");
+  const r = await p.start(p.root, "follow");
+  assert.match(r.out, /^\*\*PROGRESS \d+%\*\* - install[\s\S]*install: ended\n/);
+  assert.equal((await going).status, 0);
+});
+
+const slow = 'echo "running 4 tests"; for i in 1 2 3; do echo "test t$i ... ok"; done; n=0; until test -e ../../go || test $n = 200; do n=$((n+1)); sleep 0.05; done; echo "test t4 ... ok"';
+
+test("a command in the background can be followed from its worktree and from the main checkout", async (t) => {
+  const p = setup(t, { tasks: { slow: { run: slow, heavy: true } }, check: ["slow"] });
+  const dir = p.w(p.root, "take", "a").stdout.trim();
+  const other = p.w(p.root, "take", "b").stdout.trim();
+  const going = p.start(dir, "check");
+  await until(() => /75%/.test(p.w(dir, "progress").stdout));
+  assert.match(p.w(dir, "progress").stdout, /^\*\*PROGRESS 75%\*\* - slow: 3 of 4 tests/);
+  assert.match(p.w(p.root, "status").stdout, /lane-1: PROGRESS 75% - slow/);
+  assert.equal(p.w(other, "progress").stdout, "Nothing runs here.\n");
+  assert.match(p.w(dir, "done").stdout, /still running: slow/);
+  writeFileSync(join(p.root, "go"), "");
+  assert.equal((await going).status, 0);
+  assert.equal(p.w(dir, "progress").stdout, "Nothing runs here.\n");
+});

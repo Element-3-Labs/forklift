@@ -2,7 +2,8 @@
 ## Working with others in this repository
 
 This project uses `forklift`: permanent worktrees, one build queue, merges in turn. `forklift guide` lists its guidelines;
-read `forklift guide tests` before writing tests, and `forklift guide structure` before adding a shared module.
+read `forklift guide tests` and `forklift guide writing-tests` before writing tests, and `forklift guide structure` before adding a
+shared module.
 
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.

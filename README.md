@@ -440,13 +440,61 @@ Programs outlive the folder they were started in. `forklift status` lists those 
 - The full run is what makes choosing tests safe. When it fails, repairing it comes before the next feature. When it
   finds what `check` missed, correct the choice in the same commit.
 
-See [choosing-tests](#running-only-the-tests-that-a-change-can-break) for suites that take more than a few minutes.
+See [writing-tests](#writing-tests-that-can-run-alone) for how to split and write them, and
+[choosing-tests](#running-only-the-tests-that-a-change-can-break) for suites that take more than a few minutes.
 
 ### Unstable tests
 
 A test that fails and passes on the same code costs everyone's trust. `forklift stats` names them: forklift notes which code each run
 was about. Repair or delete them before anything else. Two usual causes: the test waits for a time instead of an event, or it
 expects one order where the program allows several.
+
+<!-- guide: writing-tests -->
+## Writing tests that can run alone
+
+Only what is separate can be run separately. How tests are split decides how much each change runs, and how long the shortest
+run takes.
+
+### Splitting them
+
+- **One file for each feature or behaviour**, named after the code it is about: it is then found, and run, by name.
+- **No catch-all files** (`app.test`, `misc.test`): every change asks for them.
+- **One reason to fail for each test.** A name that needs an "and" is often two tests. The exception is the one test that goes
+  through a feature as a user does.
+- **Slow and quick tests in separate files**: browser, server or database on one side, logic on the other.
+- **The slowest one sets the time of the whole run**, however many run at once. Split what takes much longer than the others, into files
+  when the tool only runs files side by side (`node --test`, Vitest, Jest and Playwright do so unless told otherwise).
+- Before splitting, measure: when most of a slow test is preparation that each part must repeat, make that cheaper first.
+- When the processors are busy during the whole run, splitting makes it little shorter: only less work does. It still pays while
+  coding, since the part about a change runs alone.
+
+### Testing each thing at the cheapest level
+
+- Put rules and calculations in functions without side effects, and test their many cases there, in milliseconds.
+- Through the browser or the server, test the main path, who may *not* use it, and what only exists there. Not every variant.
+- Test each rule at one level. The same case at three levels fails three times, and is changed three times.
+
+### Independent, and quick
+
+- Each test makes its own data, and passes alone, in any order, next to any other.
+- Helpers stay small. One that belongs to a feature stays with its tests: when a shared helper changes, every test that uses it runs.
+- Make a slow preparation once, then copy it: a database from a template, a repository, a signed-in session.
+- Wait for an event or a condition, never for a fixed time. Make retry delays and polling configurable, and short in tests.
+- Fix the clock and what is random. Don't call services outside the computer: replace them where the project calls them.
+
+### Worth having
+
+- Test what a user or a caller sees, not how it is made. A change of the inside alone then breaks no test.
+- See a new test fail once: remove what it checks, or write it first.
+- The message of a failure says what was expected and what came, so that nobody runs it again to learn that.
+- Remove a test that can't fail, or that repeats another.
+
+### Splitting the tests of an existing project
+
+1. List the slowest (`forklift stats`), and the files that most changes ask for.
+2. Take the slowest one. Look at where its time goes: preparation, waiting, or many cases.
+3. Repair that cause, then measure the whole run. Every check is still there: compare the lists before and after.
+4. Stop when no test stands out, or when the whole run takes seconds.
 
 <!-- guide: branches -->
 ## Branches, releases and deploys
@@ -763,7 +811,8 @@ project's own rules around it. The second part is left out with `"flow": false`.
 ## Working with others in this repository
 
 This project uses `forklift`: permanent worktrees, one build queue, merges in turn. `forklift guide` lists its guidelines;
-read `forklift guide tests` before writing tests, and `forklift guide structure` before adding a shared module.
+read `forklift guide tests` and `forklift guide writing-tests` before writing tests, and `forklift guide structure` before adding a
+shared module.
 
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
@@ -855,7 +904,8 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 | The same code is compiled several times | [caches](#the-disk-what-to-share-and-what-not), compile once |
 | One package is compiled for every change | [structure](#code-that-several-people-can-change-at-once) |
 | A small change runs most tests | [choosing-tests](#running-only-the-tests-that-a-change-can-break) |
-| Tests wait for fixed times, or share data | [choosing-tests](#running-only-the-tests-that-a-change-can-break), the last part |
+| Tests wait for fixed times, or share data | [writing-tests](#writing-tests-that-can-run-alone) |
+| One test takes most of the time | [writing-tests](#writing-tests-that-can-run-alone) |
 | Branches are tested again and again before a merge | [merging](#merging-in-turn) |
 
 Compare before and after with the same change, twice each, with nothing else running. Processor time (`time`) varies less than
@@ -868,7 +918,7 @@ usual time and the time spent waiting; how branches landed; the slowest tests; a
 
 - **Much waiting:** too much is heavy, or too much is asked for. Look at the choice of tests before adding places.
 - **Little skipped:** the `inputs` of a task are too wide, or something changes a file at each run.
-- **One slow test** often costs more than a hundred others: repair or split it first.
+- **One slow test** often costs more than a hundred others: repair or split it first ([writing-tests](#writing-tests-that-can-run-alone)).
 
 <!-- guide: structure -->
 ## Code that several people can change at once
@@ -1083,14 +1133,9 @@ for each stored version where the test passed:
 **Test it:** a relevant change runs the test again, an unrelated one doesn't, a generated file
 that changed alone doesn't, and two small changes in a row are compared with the version that really ran.
 
-### Keeping tests fast and reliable
+### Keeping tests fast
 
-- Each test creates its own data, so that tests can run in parallel in any order.
-- Wait for a condition, never for a fixed time.
-- Make retry delays, polling and similar timings configurable, and short in tests.
-- When each test gets a database, create it from a prepared template instead of replaying every
-  migration.
-- Treat an unstable test as a bug: fix it, don't rerun it until it passes.
+- Choosing only works with tests that are split well and don't depend on each other: see [writing-tests](#writing-tests-that-can-run-alone).
 - When a check is slow, measure where the time goes before changing anything. Every run ends with one
   line that splits its time: `waited 9 min, compiled 7 min, tested 1 min`. Each part has its own cure:
   the queue, the builds, the choice of tests.

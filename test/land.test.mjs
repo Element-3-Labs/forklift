@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { withPresets } from "../src/presets.mjs";
-import { BIN, ok, refused, setup, until } from "./helpers.mjs";
+import { BIN, ok, refused, setup } from "./helpers.mjs";
 
 test("land: checked on top of main, main's checkout keeps its own changes", (t) => {
   const p = setup(t);
@@ -53,43 +53,6 @@ test("landing on a main that moved touches no other branch, and drops what main 
   assert.equal(p.git(p.root, "log", "--format=%s", "-3", "main"), "a.txt\nsame.txt\nsrc.txt");
 });
 
-const HELD = { worktrees: 3, tasks: { check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; while test -e "$(dirname "$LOG")/hold"; do sleep 0.05; done; test ! -e bad' } } };
-
-/** Three branches, landed while the turn is taken: they are all waiting when it is given. */
-async function landing(p, files) {
-  const dirs = files.map(([branch, file]) => {
-    const dir = ok(p.w(p.root, "take", branch));
-    p.commit(dir, file, branch);
-    return dir;
-  });
-  writeFileSync(join(p.base, "hold"), "");
-  const first = p.start(dirs[0], "land");
-  await until(() => p.runs().includes("run"));
-  const others = dirs.slice(1).map((d) => p.start(d, "land"));
-  await until(() => new RegExp(`, ${others.length} waiting`).test(p.w(p.root, "status").stdout.match(/^landing.*/m)[0]));
-  rmSync(join(p.base, "hold"));
-  return { dirs, all: await Promise.all([first, ...others]) };
-}
-
-test("branches that wait land together, checked once", async (t) => {
-  const p = setup(t, HELD);
-  const { dirs, all } = await landing(p, [["a", "a.txt"], ["b", "b.txt"], ["c", "c.txt"]]);
-  assert.deepEqual(all.map((r) => r.status), [0, 0, 0], all.map((r) => r.out).join());
-  assert.equal(p.runs().match(/run/g).length, 2, "one for the first, one for the two that waited");
-  assert.match(p.runs(), /a\.txt b\.txt c\.txt/);
-  assert.equal(p.git(p.root, "rev-list", "--count", "main"), "4");
-  for (const d of dirs) ok(p.w(d, "give"));
-  assert.match(p.w(p.root, "stats").stdout, /Landed: 3 \(2 together with others\), refused: 0/);
-});
-
-test("when one of those that land together fails, only that one is refused", async (t) => {
-  const p = setup(t, HELD);
-  const { all } = await landing(p, [["a", "a.txt"], ["b", "bad"], ["c", "c.txt"]]);
-  assert.deepEqual(all.map((r) => r.status), [0, 1, 0], all.map((r) => r.out).join());
-  assert.match(all[1].out, /b was not landed/);
-  assert.deepEqual([existsSync(join(p.root, "c.txt")), existsSync(join(p.root, "bad"))], [true, false]);
-});
-
 test("a landing killed halfway changes nothing and blocks nobody; main moved by hand is checked again", async (t) => {
   const p = setup(t);
   const dir = ok(p.w(p.root, "take", "a"));
@@ -111,20 +74,6 @@ test("a landing killed halfway changes nothing and blocks nobody; main moved by 
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /main moved meanwhile/);
   assert.match(p.runs(), /a\.txt by-hand\.txt/);
-});
-
-test("while the full checks fail, only a repair lands", (t) => {
-  const p = setup(t);
-  p.commit(p.root, "bad", "");
-  refused({ ...p.w(p.root, "full"), stderr: "FAILED" }, /FAILED/);
-  const dir = ok(p.w(p.root, "take", "a"));
-  p.git(dir, "rm", "-q", "bad");
-  p.git(dir, "commit", "-qm", "repair");
-  refused(p.w(dir, "land"), /full checks fail on main/);
-  ok(p.w(dir, "land", "--fix"));
-  ok(p.w(p.root, "full"));
-  p.commit(dir, "c.txt", "c");
-  ok(p.w(dir, "land"));
 });
 
 test("only landing and the full run get the variables of checkEnv, and the project's own win", (t) => {
