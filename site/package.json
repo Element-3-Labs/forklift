@@ -1,0 +1,11 @@
+{
+  "name": "forklift-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node serve.mjs",
+    "test": "node --test site.test.mjs"
+  },
+  "devDependencies": { "marked": "18.4.5" }
+}

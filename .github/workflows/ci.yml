@@ -32,3 +32,13 @@ jobs:
       - run: node --version && git --version && (command -v lsof || sudo apt-get install -y lsof)
       # The tests are about a developer's computer: some of what they check is turned off on a server.
       - run: env -u CI npm test
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --prefix site
+      - run: npm test --prefix site

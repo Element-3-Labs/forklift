@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>forklift: many agents, one repository</title>
+<meta name="description" content="Permanent git worktrees, one build queue and merges in turn, for several people or AI agents on one computer.">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://forklift.element3labs.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="forklift: many agents, one repository">
+<meta property="og:description" content="Permanent git worktrees, one build queue and merges in turn, for several people or AI agents on one computer.">
+<meta property="og:url" content="https://forklift.element3labs.com/">
+<meta property="og:image" content="https://forklift.element3labs.com/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/icon-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/visuals.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <defs>
+    <linearGradient id="lift" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="30">
+      <stop offset="0" stop-color="#f04a00"/><stop offset=".55" stop-color="#ff8a00"/><stop offset="1" stop-color="#ffb800"/>
+    </linearGradient>
+    <symbol id="yes" viewBox="0 0 16 16"><path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="no" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <a href="/" aria-label="forklift, home"><picture><source srcset="/logo-dark.webp" media="(prefers-color-scheme: dark)"><img src="/logo.webp" width="130" height="30" alt="forklift"></picture></a>
+  <nav aria-label="Main"><a href="#start">Install</a><a href="/docs/">Docs</a><a href="https://github.com/olivierbossel/forklift">GitHub</a></nav>
+</header>
+
+<main id="content">
+<section class="hero">
+  <h1>Many agents, one&nbsp;repository.</h1>
+  <p>Several people or AI agents work on one computer, without waiting for each other's builds or breaking the main branch.</p>
+  <p class="actions"><a class="button" href="#start">Install forklift</a><a href="#worktrees">See how it works</a></p>
+  <figure>
+    <svg class="wide" viewBox="0 0 1120 270" role="img" aria-label="Three worktrees, each with a branch. The branches join main one after the other, and each worktree goes on with its next branch.">
+      <g class="lane"><path d="M0 110H1120M0 180H1120M0 250H1120"/></g>
+      <path class="main" d="M0 30H1120"/>
+      <g class="work">
+        <path class="draw" pathLength="1" d="M90 110H290C370 110 330 30 410 30"/>
+        <path class="draw d2" pathLength="1" d="M230 180H450C560 180 500 30 610 30"/>
+        <path class="draw d3" pathLength="1" d="M400 250H660C790 250 720 30 850 30"/>
+        <path class="draw d3" pathLength="1" d="M620 110H1120"/>
+        <path class="draw d4" pathLength="1" d="M880 180H1120"/>
+      </g>
+      <g class="ring"><circle cx="90" cy="110" r="6"/><circle cx="230" cy="180" r="6"/><circle cx="400" cy="250" r="6"/><circle cx="620" cy="110" r="6"/><circle cx="880" cy="180" r="6"/></g>
+      <g class="ring landed"><circle class="pop d2" cx="410" cy="30" r="8"/><circle class="pop d3" cx="610" cy="30" r="8"/><circle class="pop d4" cx="850" cy="30" r="8"/></g>
+      <g class="label"><text x="0" y="14">main</text><text x="90" y="94">feature/search</text><text x="230" y="164">fix/login</text><text x="400" y="234">feature/export</text><text x="620" y="94">feature/filters</text><text x="880" y="164">feature/import</text></g>
+      <g class="label quiet"><text x="0" y="94">lane-1</text><text x="0" y="164">lane-2</text><text x="0" y="234">lane-3</text></g>
+    </svg>
+    <svg class="narrow" viewBox="0 0 350 270" role="img" aria-label="Three worktrees, each with a branch. The branches join main one after the other.">
+      <g class="lane"><path d="M0 110H350M0 180H350M0 250H350"/></g>
+      <path class="main" d="M0 30H350"/>
+      <g class="work">
+        <path class="draw" pathLength="1" d="M8 110H60C110 110 90 30 140 30"/>
+        <path class="draw d2" pathLength="1" d="M64 180H140C200 180 170 30 230 30"/>
+        <path class="draw d3" pathLength="1" d="M130 250H215C290 250 245 30 320 30"/>
+      </g>
+      <g class="ring"><circle cx="8" cy="110" r="5"/><circle cx="64" cy="180" r="5"/><circle cx="130" cy="250" r="5"/></g>
+      <g class="ring landed"><circle class="pop d2" cx="140" cy="30" r="6"/><circle class="pop d3" cx="230" cy="30" r="6"/><circle class="pop d4" cx="320" cy="30" r="6"/></g>
+      <g class="label"><text x="0" y="14">main</text><text x="0" y="134">feature/search</text><text x="56" y="204">fix/login</text><text x="122" y="234">feature/export</text></g>
+    </svg>
+  </figure>
+</section>
+
+<section class="feature" id="worktrees">
+  <div class="say">
+    <h2>Worktrees that stay</h2>
+    <p>Only the branch changes. The folder and its build stay, so the next task starts warm.</p>
+    <pre class="cmd"><code>forklift take feature/search</code></pre>
+  </div>
+  <figure class="lanes">
+    <div><b>lane-1</b><ol><li class="run" style="--w:5">feature/search</li><li class="run d2" style="--w:4">fix/login</li></ol><span class="build">build, still warm</span></div>
+    <div><b>lane-2</b><ol><li class="run d1" style="--w:4">feature/export</li><li class="run d3" style="--w:5">feature/filters</li></ol><span class="build">build, still warm</span></div>
+    <div><b>lane-3</b><ol><li class="run d2" style="--w:6">feature/import</li><li class="run d4" style="--w:3">fix/date</li></ol><span class="build">build, still warm</span></div>
+  </figure>
+</section>
+
+<section class="feature full" id="merges">
+  <div class="say">
+    <h2>Merges in turn</h2>
+    <p>Each branch is put on top of the latest version and checked there. When it fails, nothing moves.</p>
+    <pre class="cmd"><code>forklift land --to=release/1.2.0</code></pre>
+  </div>
+  <figure class="land">
+    <p class="target">release/1.2.0</p>
+    <ol>
+      <li><b>feature/search</b><span>checked on top: passed</span><i class="line run"></i><i class="dot pop d2"></i></li>
+      <li><b>fix/login</b><span>checked on top: passed</span><i class="line run d2"></i><i class="dot pop d3"></i></li>
+      <li class="failed"><b>feature/export</b><span>checked on top: failed</span><i class="line run d3"></i><svg class="pop d4" aria-hidden="true"><use href="#no"/></svg></li>
+    </ol>
+    <figcaption>feature/export was not landed: "test" fails once it is on top of release/1.2.0. release/1.2.0 did not change.</figcaption>
+  </figure>
+</section>
+
+<section class="feature" id="you-decide">
+  <div class="say">
+    <h2>You decide</h2>
+    <p>You try each task before it is merged. The agent stops, and waits for your answer.</p>
+    <pre class="cmd"><code>forklift demo</code></pre>
+  </div>
+  <figure class="talk">
+    <ol>
+      <li><span class="who">agent</span><p>Ready: http://localhost:12040</p><p><b>WAITING FOR VALIDATION</b></p></li>
+      <li class="you pop d1"><span class="who">you</span><p>Looks good. Into release/1.2.0.</p></li>
+      <li class="after pop d2"><span class="who">agent</span><p>Landed 4 commits: release/1.2.0 is at 3f9c2e1a.</p><p><b>MERGED SUCCESSFULLY</b></p><p><b>TASK COMPLETED</b></p></li>
+    </ol>
+  </figure>
+</section>
+
+<section class="feature" id="queue">
+  <div class="say">
+    <h2>One queue</h2>
+    <p>Heavy work takes turns, the shortest first, so the computer stays fast for everyone.</p>
+    <pre class="cmd"><code>forklift queue -- pnpm build</code></pre>
+  </div>
+  <figure class="queue">
+    <p>Asked for, in this order</p>
+    <ol class="asked"><li>server build</li><li>browser tests</li><li>app build</li><li>unit tests</li></ol>
+    <p>Run, in two places</p>
+    <ol class="place"><li class="run" style="--w:8;--t:1.6s">server build</li></ol>
+    <ol class="place"><li class="run" style="--w:2">unit tests</li><li class="run d2" style="--w:2.4">app build</li><li class="run d3" style="--w:3.6">browser tests</li></ol>
+    <p class="axis" aria-hidden="true">time</p>
+  </figure>
+</section>
+
+<section class="feature" id="once">
+  <div class="say">
+    <h2>Results made once</h2>
+    <p>What passed isn't run again on the same files, in any worktree.</p>
+    <pre class="cmd"><code>forklift check</code></pre>
+  </div>
+  <figure class="once">
+    <div><b>lane-2</b><i class="bar run" style="--t:1.4s"></i><p><svg aria-hidden="true"><use href="#yes"/></svg> lint 12 s, test 3 min 12 s.</p></div>
+    <div><b>lane-1</b><i class="bar none"></i><p class="pop d3"><svg aria-hidden="true"><use href="#yes"/></svg> lint already passed, test already passed.</p></div>
+  </figure>
+</section>
+
+<section class="feature" id="progress">
+  <div class="say">
+    <h2>Progress you can follow</h2>
+    <p>How far each agent is, live in a terminal, and a notification when one needs you.</p>
+    <pre class="cmd"><code>forklift watch</code></pre>
+  </div>
+  <figure class="watch">
+    <ol>
+      <li><b>lane-1</b><i class="bar" style="--p:74%"><i class="run"></i></i><span>74%</span><p>test, 62 of 84 tests, less than a minute left</p></li>
+      <li><b>lane-2</b><i class="bar" style="--p:31%"><i class="run d1"></i></i><span>31%</span><p>build, about 2 min left</p></li>
+      <li><b>lane-3</b><i class="bar" style="--p:0%"></i><span>0%</span><p>test, waiting for its turn</p></li>
+    </ol>
+    <div class="note pop d3"><b>[shop] 👀 To validate</b><p>feature/search: try it, and say where to merge it</p></div>
+  </figure>
+</section>
+
+<section class="feature" id="nothing-lost">
+  <div class="say">
+    <h2>Nothing lost</h2>
+    <p>Work that isn't committed is saved before a worktree is removed. It comes back on a branch.</p>
+    <pre class="cmd"><code>forklift rescue</code></pre>
+  </div>
+  <figure class="rescue">
+    <div class="gone"><b>old worktree</b><span>removed</span><ul><li>src/search.ts</li><li>src/filters.ts</li><li>notes.md</li></ul></div>
+    <i class="line run" aria-hidden="true"></i>
+    <div class="back"><b>feature/filters</b><span>brought back</span><ul class="pop d2"><li>src/search.ts</li><li>src/filters.ts</li><li>notes.md</li></ul></div>
+  </figure>
+</section>
+
+<section class="feature full" id="releases">
+  <div class="say">
+    <h2>From a task to production</h2>
+    <p>Tasks collect in a release. The release becomes main once every check passes, and only main is deployed.</p>
+    <pre class="cmd"><code>forklift release publish 1.2.0</code></pre>
+  </div>
+  <figure>
+    <svg class="wide" viewBox="0 0 1120 270" role="img" aria-label="Two features are merged into release 1.2.0. The release is merged into main as v1.2.0, which is deployed to env/production.">
+      <path class="main" d="M0 60H1120"/>
+      <g class="lane"><path d="M60 60C130 60 100 150 170 150H740"/><path d="M190 150C250 150 220 240 280 240M470 150C530 150 500 240 560 240"/></g>
+      <g class="work"><path class="draw" pathLength="1" d="M280 240H360C440 240 400 150 480 150"/><path class="draw d2" pathLength="1" d="M560 240H640C720 240 660 150 740 150"/><path class="draw d3" pathLength="1" d="M740 150C850 150 770 60 880 60H1060"/></g>
+      <g class="ring"><circle cx="280" cy="240" r="6"/><circle cx="560" cy="240" r="6"/></g>
+      <g class="ring landed"><circle class="pop d2" cx="480" cy="150" r="8"/><circle class="pop d3" cx="740" cy="150" r="8"/><circle class="pop d4" cx="880" cy="60" r="8"/><circle class="pop d4" cx="1060" cy="60" r="8"/></g>
+      <g class="label"><text x="0" y="44">main</text><text x="190" y="134">release/1.2.0</text><text x="290" y="264">feature/search</text><text x="570" y="264">feature/export</text><text x="862" y="36">v1.2.0</text><text x="1120" y="36" text-anchor="end">env/production</text></g>
+    </svg>
+    <svg class="narrow" viewBox="0 0 350 270" role="img" aria-label="A feature is merged into release 1.2.0. The release is merged into main as v1.2.0, which is deployed to env/production.">
+      <path class="main" d="M0 60H350"/>
+      <g class="lane"><path d="M8 60C45 60 20 150 60 150H190"/><path d="M50 150C80 150 60 240 90 240"/></g>
+      <g class="work"><path class="draw" pathLength="1" d="M90 240H110C160 240 140 150 190 150"/><path class="draw d2" pathLength="1" d="M190 150C240 150 200 60 250 60H320"/></g>
+      <g class="ring"><circle cx="90" cy="240" r="5"/></g>
+      <g class="ring landed"><circle class="pop d2" cx="190" cy="150" r="6"/><circle class="pop d3" cx="250" cy="60" r="6"/><circle class="pop d3" cx="320" cy="60" r="6"/></g>
+      <g class="label"><text x="0" y="44">main</text><text x="70" y="136">release/1.2.0</text><text x="90" y="264">feature/search</text><text x="256" y="88">v1.2.0</text><text x="350" y="36" text-anchor="end">env/production</text></g>
+    </svg>
+  </figure>
+</section>
+
+<section class="feature" id="numbers">
+  <div class="say">
+    <h2>Numbers, not guesses</h2>
+    <p>Where the time went, what was saved, and which tests are slow or unstable.</p>
+    <pre class="cmd"><code>forklift stats</code></pre>
+  </div>
+  <figure class="stats">
+    <dl>
+      <div><dt>Checks run</dt><dd><i class="dots run" style="--n:25"></i><b>25</b></dd></div>
+      <div><dt>Not run again: they had passed</dt><dd><i class="dots saved run d1" style="--n:14"></i><b>14</b></dd></div>
+      <div><dt>Branches landed</dt><dd><i class="dots run d2" style="--n:18"></i><b>18</b></dd></div>
+      <div><dt>Refused, before they broke anything</dt><dd><i class="dots saved run d3" style="--n:2"></i><b>2</b></dd></div>
+    </dl>
+    <figcaption>One week of work on forklift itself, December 2026.</figcaption>
+  </figure>
+</section>
+
+<section class="start" id="start">
+  <h2>Start</h2>
+  <div class="step">
+    <p>Install it once. It needs Node 22, git 2.39 and <code>lsof</code>, on macOS or Linux.</p>
+    <div class="copy"><pre tabindex="0"><code>git clone https://github.com/olivierbossel/forklift.git
+mkdir -p ~/.local/bin
+ln -s "$PWD/forklift/bin/forklift.mjs" ~/.local/bin/forklift</code></pre></div>
+  </div>
+  <div class="step">
+    <p>Set a project up, whatever its technology.</p>
+    <div class="copy"><pre tabindex="0"><code>cd my-project
+forklift init
+forklift doctor
+forklift check</code></pre></div>
+    <p class="careful">The first <code>init</code> removes the project's old worktrees, after saving their work, and empties its builds. To leave them: <code>forklift init --keep</code>.</p>
+  </div>
+  <p class="actions"><a class="button" href="/docs/">Read the documentation</a><a href="https://github.com/olivierbossel/forklift">See it on GitHub</a></p>
+</section>
+</main>
+
+<footer><p>forklift works with any language or framework, and with any agent that can run a command.</p></footer>
+</body>
+</html>

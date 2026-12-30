@@ -26,7 +26,9 @@ test("the README is the only documentation: whole, and about no project", () => 
   const files = spawnSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   // Names of projects, companies or people that used it first, hidden here so that this file passes too.
   const names = new RegExp(["ho" + "my", "lith" + "ium", "bos" + "sel", "oliv" + "ier", "/Us" + "ers/"].join("|"), "i");
-  for (const f of files) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), names, f);
+  // The site says where the repository is: that address, and nothing else.
+  const address = /github\.com\/[\w-]+\/forklift\b/g;
+  for (const f of files) assert.doesNotMatch(readFileSync(join(root, f), "utf8").replace(address, ""), names, f);
 });
 
 test("what names a guide names one that exists", () => {

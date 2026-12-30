@@ -2,10 +2,13 @@
   "main": "main",
   "worktrees": 3,
   "places": 2,
+  "install": [{ "when": ["site/package-lock.json"], "run": "npm ci --prefix site --prefer-offline --no-audit --no-fund" }],
   "tasks": {
+    "site": { "run": "npm test --prefix site", "inputs": ["site", "README.md", "bin", "src"], "tools": ["node -v"] },
     "related": { "run": "npm run test:related", "heavy": true },
     "test": { "run": "npm test", "inputs": ["."], "tools": ["node -v"], "heavy": true }
   },
-  "check": ["related"],
-  "full": ["test"]
+  "check": ["site", "related"],
+  "full": ["site", "test"],
+  "demo": { "run": "node site/serve.mjs --port=$FORKLIFT_PORT" }
 }
