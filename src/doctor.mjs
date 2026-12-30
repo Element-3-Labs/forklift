@@ -16,6 +16,28 @@ const smallDebug = (toml) => {
   return /^\s*debug\s*=\s*(false|0|"none"|"line-(tables|directives)-only")\s*(#.*)?$/m.test(dev);
 };
 
+const DEPLOYS = /^\s*(environment:|deploy[\w-]*:\s*$)|^\s*-?\s*(run|uses|name):.*\bdeploy\b(?!\/)|\b(wrangler|vercel|netlify|fly|kubectl|firebase)\b.*\b(deploy|apply)\b/im;
+
+/** Whether each job that deploys first runs a step that fails unless the commit is on main, or waits for a job that does. */
+function provesMain(body, main) {
+  const all = /^jobs:[^\S\n]*\n([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(body)?.[1] ?? "";
+  const indent = /^\s+/.exec(all)?.[0].replace(/\n/g, "");
+  if (!indent) return false;
+  const jobs = all.split(new RegExp(`^${indent}(?=[\\w-]+:\\s*$)`, "m")).filter((j) => j.trim());
+  const proof = new RegExp(`git merge-base --is-ancestor\\s+["']?(\\$\\{?GITHUB_SHA\\}?|HEAD|\\$\\{\\{\\s*github\\.sha\\s*\\}\\})["']?\\s+["']?(refs/remotes/)?origin/${main}["']?(?![\\w/.-])[^\\S\\n]*(\\|\\|[\\s\\S]*\\bexit [1-9]|\\n|$)`);
+  const proves = (job) => {
+    const steps = (/^\s*steps:\s*\n([\s\S]*)/m.exec(job)?.[1] ?? "").split(/^\s*- (?=(?:name|uses|run|id|env|with|if|shell|working-directory):)/m).slice(1);
+    const first = steps.findIndex((s) => /^\s*(?:- )?run:/m.test(s));
+    const step = steps[first] ?? "";
+    return proof.test(step) && !/^\s*(if|continue-on-error):/m.test(step) && !steps.slice(0, first).some((s) => DEPLOYS.test(s));
+  };
+  const nameOf = (job) => /^[\w-]+/.exec(job)?.[0];
+  const proven = jobs.filter(proves).map(nameOf);
+  const waits = (job) => !/always\(\)/.test(job) && proven.some((n) => new RegExp(`^\\s*needs:(?:[^\\n]*|(?:\\s*\\n\\s*- [\\w-]+)*\\s*\\n\\s*- )\\b${n}(?![\\w-])`, "m").test(job));
+  const deploying = jobs.filter((j) => DEPLOYS.test(j));
+  return deploying.length > 0 && deploying.every((j) => proven.includes(nameOf(j)) || waits(j));
+}
+
 /**
  * Why a workflow of GitHub may deploy something else than main, or null. It is read as text: only what is usual is known.
  * Deployed is what `env/*`, main or a tag `v*` hold; a workflow that others call is up to those.
@@ -23,7 +45,7 @@ const smallDebug = (toml) => {
 export function deploysOther(text, main = "main") {
   const lines = text.split("\n").filter((l) => !/^\s*#/.test(l));
   const body = lines.join("\n");
-  if (!/^\s*(environment:|deploy[\w-]*:\s*$)|^\s*-?\s*(run|uses|name):.*\bdeploy\b(?!\/)|\b(wrangler|vercel|netlify|fly|kubectl|firebase)\b.*\b(deploy|apply)\b/im.test(body)) return null;
+  if (!DEPLOYS.test(body) || provesMain(body, main)) return null;
   if (new RegExp(`github\\.ref(_name)?\\s*==\\s*['"](refs/heads/)?(${main}|env/[^'"]+)['"]|startsWith\\(\\s*github\\.ref(_name)?\\s*,\\s*['"](refs/heads/)?env/`).test(body)) return null;
   const on = /^["']?on["']?:([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(body)?.[1] ?? "";
   if (/\bworkflow_dispatch\b/.test(on)) return "can be started by hand on any branch";
@@ -79,7 +101,7 @@ export function doctor(p) {
   if (settings.flow) {
     const flows = files.filter((f) => /^\.github\/workflows\/.*\.ya?ml$/.test(f)).map((f) => [f, text(f)]);
     const loose = flows.map(([f, t]) => [f, deploysOther(t, settings.main)]).filter(([, why]) => why);
-    say(loose.length === 0, "Only main is deployed", "ci", `Add the condition of the guide to what deploys: ${loose.map(([f, why]) => `${f} ${why}`).join("; ")}. Read them first: this only looks at the text.`);
+    say(loose.length === 0, "Only main is deployed", "ci", `Add the condition of the guide to what deploys, or its first step, which checks the commit: ${loose.map(([f, why]) => `${f} ${why}`).join("; ")}. Read them first: this only looks at the text.`);
     if (flows.length > 0) say(flows.some(([, t]) => /github\.(head_ref|base_ref)|GITHUB_(HEAD|BASE)_REF/.test(t)), "The server refuses pull requests between the wrong branches", "ci", "Add the job of the guide that checks their names.");
     const names = git(p.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split("\n").filter((b) => !kind(p, b));
     say(names.length === 0, "Branches have the names that are used here", "branches", `Ask the person what to do with ${names.join(", ")}: git branch -m <old> feature/<name>, or forklift branches drop <name>.`);

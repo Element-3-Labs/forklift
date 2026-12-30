@@ -78,5 +78,20 @@ test("doctor finds what may deploy something else than main", () => {
   assert.match(deploysOther(flow("  push:")), /every branch/);
   assert.match(deploysOther(flow("  workflow_dispatch:")), /by hand/);
   assert.equal(deploysOther(flow("  workflow_dispatch:", "    if: github.ref == 'refs/heads/main'\n")), null);
+  // A step that proves that the commit is on main, before anything else runs.
+  const by = (steps, more = "") => deploysOther(`on:\n  workflow_dispatch:\njobs:\n${more}  deploy:\n    steps:\n      - uses: actions/checkout@v7\n        with: { fetch-depth: 0 }\n${steps}`);
+  const proof = 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main';
+  const send = "      - run: npx wrangler pages deploy dist\n";
+  assert.equal(by(`      - run: ${proof}\n${send}`), null);
+  assert.equal(by(`      - name: Only what is on main\n        run: |\n          ${proof} || { echo "not on main"; exit 1; }\n${send}`), null);
+  for (const [why, steps] of Object.entries({
+    "after the deploy": `${send}      - run: ${proof}\n`,
+    "its answer is dropped": `      - run: ${proof} || true\n${send}`,
+    "it may fail": `      - run: ${proof}\n        continue-on-error: true\n${send}`,
+    "it doesn't always run": `      - run: ${proof}\n        if: github.actor == 'x'\n${send}`,
+    "another branch": `      - run: ${proof}-old\n${send}`,
+    "only in a comment": `      # - run: ${proof}\n${send}`,
+  })) assert.match(by(steps) ?? "accepted", /by hand/, why);
+  assert.match(by(send, `  test:\n    steps:\n      - run: ${proof}\n`), /by hand/, "in a job that the deploy doesn't wait for");
   assert.equal(deploysOther("on: push\njobs:\n  test:\n    steps:\n      - run: npm test\n"), null);
 });
