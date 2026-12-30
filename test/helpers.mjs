@@ -79,10 +79,14 @@ export const refused = (r, about) => {
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stderr ?? r.out, about);
 };
-export const until = async (what) => {
-  for (let i = 0; i < 200; i++) {
+/** Waits for `what`. With `running`, a command from `start`, for as long as that lives: a busy computer is no failure, its end is. */
+export const until = async (what, running) => {
+  let ended;
+  running?.then((r) => { ended = r; });
+  for (let i = 0; running || i < 200; i++) {
     const r = what();
     if (r) return r;
+    if (ended) assert.fail(`ended before what was waited for: ${ended.out}`);
     await new Promise((r) => setTimeout(r, 50));
   }
   assert.fail("waited for nothing");

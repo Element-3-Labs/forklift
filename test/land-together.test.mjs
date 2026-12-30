@@ -15,9 +15,9 @@ async function landing(p, files) {
   });
   writeFileSync(join(p.base, "hold"), "");
   const first = p.start(dirs[0], "land");
-  await until(() => p.runs().includes("run"));
+  await until(() => p.runs().includes("run"), first);
   const others = dirs.slice(1).map((d) => p.start(d, "land"));
-  await until(() => new RegExp(`, ${others.length} waiting`).test(p.w(p.root, "status").stdout.match(/^landing.*/m)[0]));
+  await until(() => new RegExp(`, ${others.length} waiting`).test(p.w(p.root, "status").stdout.match(/^landing.*/m)[0]), Promise.race([first, ...others]));
   rmSync(join(p.base, "hold"));
   return { dirs, all: await Promise.all([first, ...others]) };
 }
