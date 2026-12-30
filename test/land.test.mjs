@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { withPresets } from "../src/presets.mjs";
@@ -90,4 +90,23 @@ test("only landing and the full run get the variables of checkEnv, and the proje
   const named = (more) => withPresets({ presets: [], install: [], warm: [], cores: [], builds: [{ kind: "cargo", at: "server" }], ...more }).checkEnv;
   assert.deepEqual(named({}), { CARGO_INCREMENTAL: "0" });
   assert.deepEqual(named({ checkEnv: { CARGO_INCREMENTAL: "1" } }), { CARGO_INCREMENTAL: "1" });
+});
+
+test("changes in the way in main's checkout are named before the checks, not after them", (t) => {
+  const p = setup(t);
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.commit(dir, "src.txt", "mine");
+  p.commit(dir, "new.txt", "mine");
+  const before = p.git(p.root, "rev-parse", "main");
+  writeFileSync(join(p.root, "src.txt"), "being edited");
+  refused(p.w(dir, "land"), /Not checked yet: [\s\S]*src\.txt/);
+  p.git(p.root, "checkout", "-q", "src.txt");
+  writeFileSync(join(p.root, "new.txt"), "never added");
+  refused(p.w(dir, "land"), /Not checked yet: [\s\S]*new\.txt/);
+  assert.equal(p.runs(), "", "no check ran");
+  assert.equal(readFileSync(join(p.root, "new.txt"), "utf8"), "never added");
+  assert.equal(p.git(p.root, "rev-parse", "main"), before);
+  rmSync(join(p.root, "new.txt"));
+  utimesSync(join(p.root, "src.txt"), new Date(), new Date()); // touched, not changed
+  ok(p.w(dir, "land"));
 });

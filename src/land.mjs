@@ -24,6 +24,25 @@ export function forward(p, to, commit, from) {
   }
 }
 
+/** What keeps the checkout of `to` from going on from `from` to `commit`: changes of its own in the same files. Git says it, and changes nothing. */
+function inTheWay(p, to, commit, from) {
+  const dir = openAt(p.root, to);
+  if (!dir || git(dir, "rev-parse", "HEAD") !== from) return null;
+  tryGit(dir, "update-index", "-q", "--refresh"); // a file that was only touched is no change
+  try {
+    git(dir, "read-tree", "--dry-run", "-m", "-u", from, commit);
+    return null;
+  } catch (e) {
+    return `${dir} has changes of its own in the same files, so ${to} can't move:\n${String(e.stderr).trim()}`;
+  }
+}
+
+/** Refuses before the checks what `forward` would refuse after them. */
+function clear(p, to, commit, from) {
+  const why = inTheWay(p, to, commit, from);
+  if (why) throw new Refused(`Not checked yet: ${why}\nThose changes may be someone's work: commit or move them there, or ask whose they are. Then try again.`);
+}
+
 /**
  * Puts the commits `from..tip` on top of `onto`, without those that change nothing there any more. A rebase and not
  * a cherry-pick: that one only drops empty commits since Git 2.45. The settings are those that would touch other branches
@@ -185,9 +204,16 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const own = place(p, dir, tip, to);
       const { from, commits } = own;
       if (commits === 0 || own.commit === from) throw new Refused(`${branch} has nothing that is not in ${contains(p, to, tip) ? to : targets(p).find((t) => contains(p, t, tip)) ?? to} already.`);
+      clear(p, to, own.commit, from);
       const others = !together ? [] : line(turns).filter((t) => t.tip && t.to === to && !!t.fix === fix && !existsSync(alone(t.pid)) && add(p, dir, t.tip));
-      if (others.length > 0) console.log(`Checked together with ${others.map((t) => t.branch).join(", ")}.`);
       const commit = git(dir, "rev-parse", "HEAD");
+      if (others.length > 0 && inTheWay(p, to, commit, from)) {
+        // Because of one of the others: each then hears it for itself.
+        for (const t of others) writeJson(alone(t.pid), {});
+        together = false;
+        continue;
+      }
+      if (others.length > 0) console.log(`Checked together with ${others.map((t) => t.branch).join(", ")}.`);
       const counts = new Map(others.map((t) => [t.pid, ownCommits(p, t.tip)]));
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
@@ -263,6 +289,7 @@ export async function sync(p, to, { wait = () => {} } = {}) {
       clean(dir, from);
       const commit = bringMain(p, dir, to);
       if (commit === from) return null;
+      clear(p, to, commit, from);
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
       const failed = await runTasks(mine, mine.settings.check, dir);
@@ -286,6 +313,8 @@ export async function promote(p, to, { wait = () => {} } = {}) {
       clean(dir, from);
       const commit = bringMain(p, dir, to);
       if (commit === before) throw new Refused(`${to} has nothing that is not in ${main} already.`);
+      clear(p, to, commit, from);
+      clear(p, main, commit, before);
       const r = await full(p, { branch: to, commit });
       if (!r.ok) throw new Refused(`${to} was not published: the full checks fail (${r.failed}), see ${fullLog(p)}. Repair it in a fix/* and land that with --to=${to} --fix.`);
       if (git(p.root, "rev-parse", `refs/heads/${main}`) !== before) continue;

@@ -40,3 +40,11 @@ test("when one of those that land together fails, only that one is refused", asy
   assert.match(all[1].out, /b was not landed/);
   assert.deepEqual([existsSync(join(p.root, "c.txt")), existsSync(join(p.root, "bad"))], [true, false]);
 });
+
+test("a branch that main's checkout stands in the way of doesn't stop those it waits with", async (t) => {
+  const p = setup(t, HELD);
+  writeFileSync(join(p.root, "b.txt"), "never added");
+  const { all } = await landing(p, [["a", "a.txt"], ["b", "b.txt"], ["c", "c.txt"]]);
+  assert.deepEqual(all.map((r) => r.status), [0, 1, 0], all.map((r) => r.out).join());
+  assert.match(all[1].out, /Not checked yet: [\s\S]*b\.txt/);
+});
