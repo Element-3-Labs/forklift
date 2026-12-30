@@ -702,6 +702,7 @@ An agent that waits for a command says nothing, and one that works may forget to
 
 - **Follow long commands.** Start them in the background, then `forklift follow`: it prints a line every 25 seconds, and ends with
   what it follows. Run it with what wakes the agent at each line (in Claude Code, the Monitor tool), and pass each line on.
+  It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
   command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
   while something is left.
