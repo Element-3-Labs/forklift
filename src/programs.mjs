@@ -51,10 +51,10 @@ export function programs(dir) {
 
 const SHELL = /^-?(ba|z|da|k|fi)?sh$/;
 
-/** Every process and the one that started it: `[pid, parent]`. */
+/** Every process and the one that started it: `[pid, parent]`. Not those that ended and that nobody asked about yet. */
 function family() {
   try {
-    return execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+    return execFileSync("ps", ["-axo", "pid=,ppid=,stat="], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").map((l) => l.trim().split(/\s+/)).filter(([, , stat]) => !stat?.startsWith("Z")).map(([pid, parent]) => [Number(pid), Number(parent)]);
   } catch {
     return [];
   }
@@ -88,17 +88,25 @@ export function programsIn(dir) {
  * called this, often ends a moment later: shells get `patience` for that. One that then runs nothing only stands there (`idle`).
  */
 export async function inTheWay(dir, { patience = 2000 } = {}) {
+  const pidOf = (name) => Number(/\((\d+)\)$/.exec(name)[1]);
+  const isShell = (name) => SHELL.test(name.replace(/ \(\d+\)$/, ""));
+  const first = programsIn(dir);
+  if (!first.every(isShell) || first.length === 0) return { running: first, idle: [] };
+  // Looked at many times, however slow the computer is: a script between two of its commands has no child for a moment.
+  const watched = new Set(first.map(pidOf));
   const busy = new Set();
-  for (const from = Date.now(); ; ) {
-    const names = programsIn(dir);
-    const pids = names.map((n) => Number(/\((\d+)\)$/.exec(n)[1]));
-    const shells = names.map((n) => SHELL.test(n.replace(/ \(\d+\)$/, "")));
-    // A script between two of its commands has no child for a moment: seen with one once is enough.
-    for (const [, parent] of family()) busy.add(parent);
-    if (shells.includes(false) || names.length === 0) return { running: names, idle: [] };
-    if (Date.now() - from >= patience) return { running: names.filter((_, i) => busy.has(pids[i])), idle: names.filter((_, i) => !busy.has(pids[i])) };
+  let there = watched;
+  for (let from = Date.now(), looks = 0; there.size > 0 && (looks < 10 || Date.now() - from < patience); looks++) {
     await sleep(100);
+    const all = family();
+    for (const [, parent] of all) busy.add(parent);
+    there = new Set(all.map(([pid]) => pid).filter((pid) => watched.has(pid)));
   }
+  const now = programsIn(dir);
+  const living = new Set(family().map(([pid]) => pid)); // one may have ended during that look
+  const left = now.filter((n) => living.has(pidOf(n)));
+  const idle = left.filter((n) => watched.has(pidOf(n)) && !busy.has(pidOf(n)));
+  return { running: left.filter((n) => !idle.includes(n)), idle };
 }
 
 /** The processes that have `mark` in their environment. macOS hides that of its own tools. */

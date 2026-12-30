@@ -45,6 +45,7 @@ export function related(changed, all) {
   for (const file of changed) {
     const name = basename(file).replace(/(\.test)?\.mjs$/, "");
     if (/^test\/.*\.test\.mjs$/.test(file)) add([name], file);
+    else if (file === "test/demos.mjs") add(["demo", "demo-pause"], file);
     else if (/^src\/.*\.mjs$/.test(file)) {
       const own = [...all.filter((t) => t === name || t.startsWith(`${name}-`)), ...(ABOUT[name] ?? [])];
       if (own.length === 0) unknown.push(file);
