@@ -342,6 +342,9 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `check` | The tasks before a merge, in order, the quickest first |
 | `full` | The tasks that run everything. Without it, those of `check`. One that is only here is refused in the worktree of a task |
 
+The tasks and the checks are read in the worktree where you are, so a branch that adds one runs it at once, in `forklift check` as in
+`forklift land`. What the worktrees share (`folder`, `worktrees`, `ports`, `places`) is read in the main checkout.
+
 | Of a task | Meaning |
 | --- | --- |
 | `run` | The command, from the root of the lane |

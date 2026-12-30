@@ -119,6 +119,18 @@ export function project(cwd = process.cwd()) {
   };
 }
 
+/**
+ * The project with the tasks and checks that the checkout `dir` brings: a new check applies to the change that adds it. What the
+ * worktrees share stays that of the project: where they are, how many, their ports and the places of the one queue.
+ */
+export function withSettings(p, dir) {
+  const { folder, worktrees, ports, places } = p.settings;
+  return { ...p, settings: { ...settings(dir), folder, worktrees, ports, places } };
+}
+
+/** The project as this checkout describes it, as landing will. A branch from before the project had settings brings none. */
+export const asHere = (p) => (existsSync(join(p.here, "forklift.json")) ? withSettings(p, p.here) : p);
+
 /** What a program needs to run beside the others: the name of its worktree, ports of its own, a database name. */
 export function placeOf(p, dir) {
   const { folder, worktrees, ports } = p.settings;

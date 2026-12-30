@@ -11,7 +11,7 @@ import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
-import { placeOf, project, Refused, tryGit } from "../src/project.mjs";
+import { asHere, placeOf, project, Refused, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
@@ -124,7 +124,7 @@ async function main() {
     const odd = flags.find((a) => !/^--(name=.+|expected=\d+(\.\d+)?|last)$/.test(a));
     if (odd || words.length === 0) throw new Refused("forklift queue [--name=x] [--expected=seconds] [--last] -- <command>");
     const p = project();
-    notInLane(p, { command: words.join(" ") });
+    notInLane(asHere(p), { command: words.join(" ") });
     process.exitCode = await queued(p, words, { name: value("name"), expected: value("expected") && Number(value("expected")), last: flags.includes("--last") });
     return;
   }
@@ -208,12 +208,14 @@ async function main() {
     }
     case "check":
     case "run": {
-      const names = command === "check" ? p.settings.check : words;
-      const wrong = names.find((n) => !p.settings.tasks[n]);
+      const mine = asHere(p);
+      const { tasks, check } = mine.settings;
+      const names = command === "check" ? check : words;
+      const wrong = names.find((n) => !tasks[n]);
       if (wrong || names.length === 0)
-        throw new Refused(`${wrong ? `No task "${wrong}"` : "Nothing to run"}: there are ${Object.keys(p.settings.tasks).join(", ")}.`);
-      if (command === "run") notInLane(p, { names });
-      if (await runTasks(p, names, p.here)) process.exitCode = 1;
+        throw new Refused(`${wrong ? `No task "${wrong}"` : "Nothing to run"}: there are ${Object.keys(tasks).join(", ")}.`);
+      if (command === "run") notInLane(mine, { names });
+      if (await runTasks(mine, names, p.here)) process.exitCode = 1;
       return;
     }
     case "land": {

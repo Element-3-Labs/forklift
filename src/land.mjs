@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { checkMerge, contains, ownCommits, targets, working } from "./branches.mjs";
 import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.mjs";
 import { programsIn } from "./programs.mjs";
-import { git, openAt, readJson, Refused, settings, tryGit, writeJson } from "./project.mjs";
+import { git, openAt, readJson, Refused, tryGit, withSettings, writeJson } from "./project.mjs";
 import { events } from "./events.mjs";
 import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
@@ -163,9 +163,6 @@ async function ready(p) {
   }
   return dir;
 }
-
-/** The project with the settings that the checkout `dir` brings: a new check applies to the change that adds it. */
-const withSettings = (p, dir) => ({ ...p, settings: { ...settings(dir), folder: p.settings.folder } });
 
 /** The last full run on `branch`. */
 export function lastFull(p, branch) {

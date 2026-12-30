@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { stepsOf } from "../src/results.mjs";
@@ -40,6 +40,26 @@ test("settings that are wrong are named", (t) => {
   refused(p.w(p.root, "status"), /the task "nothing"/);
   chmodSync(p.root, 0o755);
   refused(p.w(p.base, "status"), /not in a git repository/);
+});
+
+test("a worktree checks with the tasks of its own forklift.json, in the queue of the project", (t) => {
+  const p = setup(t, { full: ["check"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  const file = join(dir, "forklift.json");
+  const before = JSON.parse(readFileSync(file, "utf8"));
+  const tasks = { ...before.tasks, own: { run: 'echo "own $FORKLIFT_PORT" >> "$LOG"' }, whole: { run: "echo whole" } };
+  const port = ok(p.w(dir, "env")).match(/FORKLIFT_PORT=\W?(\d+)/)[1];
+  writeFileSync(file, JSON.stringify({ ...before, ports: 4000, places: 7, tasks, check: ["check", "own"], full: ["whole"] }));
+  ok(p.w(dir, "check"));
+  assert.match(p.runs(), new RegExp(`own ${port}\n`), "its own task, with the port that the project gives");
+  ok(p.w(dir, "run", "own"));
+  refused(p.w(dir, "run", "whole"), /only for the full run/);
+  refused(p.w(dir, "queue", "--", "echo whole"), /only for the full run/);
+  refused(p.w(p.root, "run", "own"), /No task "own"/);
+  assert.match(ok(p.w(dir, "status")), /of 2 places/);
+  // A branch from before the project had its settings.
+  rmSync(file);
+  ok(p.w(dir, "check"));
 });
 
 test("light tasks run together, and only what failed is shown", (t) => {
