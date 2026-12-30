@@ -45,14 +45,15 @@ test("settings that are wrong are named", (t) => {
 test("light tasks run together, and only what failed is shown", (t) => {
   const tasks = { lint: {}, types: {}, unit: { after: ["types"] }, build: { heavy: true }, e2e: { queued: true }, last: {} };
   assert.deepEqual(stepsOf(Object.keys(tasks), tasks), [["lint", "types"], ["unit"], ["build"], ["e2e"], ["last"]]);
+  // Each waits for the others to have started: one after the other, the first would give up.
+  const met = (name) => `touch ../${name}.on; n=0; until test -e ../a.on -a -e ../b.on -a -e ../c.on; do n=$((n+1)); test $n -lt 600 || exit 9; sleep 0.05; done; echo met >> "$LOG"`;
   const p = setup(t, {
-    tasks: { a: { run: "sleep 1; echo fine-a" }, b: { run: "sleep 1; echo wrong-b; exit 3" }, c: { run: "sleep 1" }, d: { run: "echo never", after: ["b"] } },
+    tasks: { a: { run: `${met("a")}; echo fine-a` }, b: { run: `${met("b")}; echo wrong-b; exit 3` }, c: { run: met("c") }, d: { run: "echo never", after: ["b"] } },
     check: ["a", "b", "c", "d"],
   });
-  const start = Date.now();
   const r = p.w(p.root, "check");
   assert.equal(r.status, 1);
-  assert.ok(Date.now() - start < 2800, "at the same time");
+  assert.equal(p.runs(), "met\nmet\nmet\n", "at the same time");
   assert.match(r.stderr, /── b\nwrong-b[\s\S]*✗ b failed/);
   assert.doesNotMatch(r.stdout + r.stderr, /fine-a|never/);
 });

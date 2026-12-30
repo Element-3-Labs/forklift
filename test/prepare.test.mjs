@@ -14,10 +14,8 @@ test("a worktree given back is prepared on the main branch, and handed over at o
   ok(p.w(p.root, "take", "b"));
   ok(p.w(dir, "give"));
   await until(() => p.runs().match(/later/g).length === 2);
-  const start = Date.now();
   ok(p.w(p.root, "take", "c"));
-  assert.ok(Date.now() - start < 10_000, "doesn't wait for the preparation");
-  assert.equal(p.runs().match(/ready/g).length, 1, "which was stopped");
+  assert.equal(p.runs().match(/ready/g).length, 1, "doesn't wait for the preparation, which was stopped");
   assert.equal(p.git(dir, "branch", "--show-current"), "c");
 });
 
