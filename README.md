@@ -831,6 +831,11 @@ asked is missing, a check fails, or a question to the person is open. Say what i
 The last report says, in a few lines: what changed for the person, what ran and its result, what was skipped and why, and what
 they have to decide. A failure is said first, with its cause.
 
+**How long it took** is part of it. `forklift done` prints the task's duration since `take`, the time in its commands, what failed or waited, and a
+table of the slowest: show it as it is, and add a word when something stands out, such as a command that failed several times or takes
+much longer than it did. The duration also holds the time when nobody worked, such as waiting for an answer. Each command says its own time when it
+ends, next to that of the last run when they are far apart, and `forklift step` says what the step before took. `forklift stats` has the whole project.
+
 <!-- guide: agents -->
 ## A project that agents work well in
 
@@ -928,6 +933,8 @@ shared module.
   follow them with `forklift follow` (Monitor tool in Claude Code), and pass on each line it prints.
 - Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
   comes next. Pass on the lines that begin with 🦺 as they are.
+- Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its
+  commands: show both in the last message.
 - For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
   line it prints.
 - To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then

@@ -7,7 +7,7 @@ import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save
 import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoOf, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
-import { note, stats } from "../src/events.mjs";
+import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
@@ -224,7 +224,7 @@ async function main() {
       try {
         r = await land(p, p.here, { to: valueOf("--to"), fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
       } catch (e) {
-        note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000 });
+        note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000, why: e.message.split("\n")[0].slice(0, 200) });
         notify(p, "refused", `${name} was not merged: ${e.message.split("\n")[0].replace(`${name} was not landed: `, "")}`);
         throw e;
       }
@@ -374,6 +374,7 @@ async function main() {
       const lane = laneAt(p, p.here);
       const s = step(p, lane, words[0]);
       if (words.length === 0) notify(p, "step", `${laneState(p, lane).branch ?? lane}: step ${s.at} of ${s.steps.length} is done, ${s.steps[s.at - 1]}. Next: ${s.steps[s.at]}`);
+      if (words.length === 0 && s.took != null) console.error(`"${s.steps[s.at - 1]}" took ${lasted(s.took)}.`);
       return console.log(overallLine(s));
     }
     case "progress": {
@@ -388,6 +389,13 @@ async function main() {
     case "done": {
       const active = running(p).filter((r) => r.from === p.here || r.at === p.here).map((r) => r.name);
       const u = unfinished(p, p.here, p.here === p.root ? [] : active);
+      /** What the task took. After `give` its branch is only in what the worktree remembers. */
+      const times = () => {
+        const s = p.here === p.root ? {} : laneState(p, basename(p.here));
+        const branch = s.branch ?? s.last?.branch;
+        // Until it was given back: the time after that is nobody's.
+        if (branch && s.takenAt) console.error(`Show the person, above the last lines:\n\n${taskTimes(p, branch, s.takenAt, s.branch ? Date.now() : s.givenAt)}\n`);
+      };
       for (const n of u.notes) console.log(`${n}\n`);
       if (u.validate) {
         const lane = laneState(p, basename(p.here));
@@ -399,6 +407,7 @@ async function main() {
           ? open.join(" or ")
           : open.length === 0 ? main : `${main} and then ${open.join(", ")} when the fault is in ${main} too (land it into ${main}, then forklift release sync), or only ${open.join(" or ")} when it is only there. Propose the one that fits`;
         if (lane.branch) save(p, basename(p.here), { asked: head });
+        times();
         console.log("**WAITING FOR VALIDATION**");
         return console.error(`
 Before that line: say what changed, how to try it${demo ? ` (${demo.url})` : " (forklift demo, or the commands to type)"} and what ran with its result.
@@ -413,6 +422,7 @@ Only once they agreed: forklift land --to=<branch>. Leave the worktree and the d
       }
       const learned = lesson(p);
       if (learned) console.error(`${learned}\n`);
+      times();
       if (u.merged) console.log("**MERGED SUCCESSFULLY**");
       console.log("**TASK COMPLETED**");
       return console.error("\nOnly if everything asked for is done and no question to the user is open. Otherwise say what is left.");

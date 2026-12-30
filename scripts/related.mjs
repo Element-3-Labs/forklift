@@ -17,7 +17,7 @@ export const GUARDS = ["help", "lanes", "land", "tasks"];
 /** The tests about a module, besides those with its name (`release`: also `release-publish`). */
 export const ABOUT = {
   branches: ["merged-branches", "merged-branches-server", "release", "release-publish", "release-sync"],
-  events: ["stats", "learn"],
+  events: ["learn", "reporting", "stats", "times"],
   guide: ["hook", "init", "rules", "update"],
   doctor: ["doctor", "chosen-tests"],
   hook: ["release", "rules"],

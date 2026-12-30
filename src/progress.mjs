@@ -164,7 +164,7 @@ export const forget = (p, name) => rmSync(plan(p, name), { force: true });
 
 export function setSteps(p, name, steps) {
   if (steps.length === 0) throw new Refused('Name the steps: forklift steps "Read the code" "Server" "App" "Land"');
-  const s = { steps, at: 0, part: 0 };
+  const s = { steps, at: 0, part: 0, since: Date.now() };
   writeJson(plan(p, name), s);
   return s;
 }
@@ -175,7 +175,7 @@ export function step(p, name, part) {
   if (!s) throw new Refused('No steps here yet: forklift steps "Read the code" "Server" "App" "Land"');
   if (part === undefined) {
     if (s.at === s.steps.length - 1) throw new Refused(`"${s.steps[s.at]}" is the last step. When it is done: forklift done`);
-    Object.assign(s, { at: s.at + 1, part: 0 });
+    Object.assign(s, { took: s.since ? (Date.now() - s.since) / 1000 : null, since: Date.now(), at: s.at + 1, part: 0 });
   } else {
     const n = /^\d{1,3}%?$/.test(part) ? Number.parseInt(part, 10) : Number.NaN;
     if (!(n >= 0 && n <= 100)) throw new Refused(`"${part}" is not a percentage: forklift step 40%, or forklift step for the next one.`);

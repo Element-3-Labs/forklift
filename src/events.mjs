@@ -1,6 +1,7 @@
 // What was done and how long it took, to see where the time goes: a line for each run, in .git/forklift.
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { aboutNow } from "./say.mjs";
 
 const MAX = 4 << 20;
 const file = (p) => join(p.state, "events.jsonl");
@@ -9,7 +10,7 @@ const file = (p) => join(p.state, "events.jsonl");
 export function note(p, event) {
   try {
     mkdirSync(p.state, { recursive: true });
-    appendFileSync(file(p), `${JSON.stringify({ at: Date.now(), ...event })}\n`);
+    appendFileSync(file(p), `${JSON.stringify({ at: Date.now(), branch: aboutNow() ?? undefined, ...event })}\n`);
     if (statSync(file(p)).size < MAX) return;
     const lines = readFileSync(file(p), "utf8").split("\n");
     writeFileSync(`${file(p)}.${process.pid}`, lines.slice(Math.floor(lines.length / 2)).join("\n"));
@@ -39,6 +40,39 @@ export const median = (list) => {
   return l.length === 0 ? 0 : Number.isInteger(at) ? (l[at - 1] + l[at]) / 2 : l[Math.floor(at)];
 };
 const time = (s) => (s < 1 ? "0 s" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+
+/** A duration as a person says it: `45 s`, `3 min 20 s`, `1 h 05 min`. */
+export function lasted(seconds) {
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  if (s < 600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
+/** How long the work on `branch` took since it was taken, and in what, to show the person when it ends. */
+export function taskTimes(p, branch, since, now = Date.now()) {
+  const mine = events(p, since).filter((e) => e.branch === branch);
+  const out = [`⏱ Duration: ${lasted((now - since) / 1000)} since the task started.`];
+  const tasks = mine.filter((e) => e.kind === "task");
+  const ran = tasks.filter((e) => !e.reused);
+  const refused = mine.filter((e) => e.kind === "land" && !e.ok);
+  if (ran.length > 0) {
+    const failed = ran.filter((e) => !e.ok);
+    const waited = sum(tasks.map((e) => e.waited));
+    out[0] += ` Commands: ${lasted(sum(ran.map((e) => e.seconds)))} for ${ran.length} runs${failed.length > 0 ? `, of which ${lasted(sum(failed.map((e) => e.seconds)))} in ${failed.length} that failed` : ""}${waited >= 1 ? `; ${lasted(waited)} waiting for a turn` : ""}.`;
+    const rows = [...new Set(tasks.map((e) => e.name))].map((name) => {
+      const of = ran.filter((e) => e.name === name);
+      return { name, of, total: sum(of.map((e) => e.seconds)), skipped: tasks.filter((e) => e.name === name && e.reused).length };
+    }).sort((a, b) => b.total - a.total);
+    out.push("", "| Command | Runs | Failed | Skipped, passed already | Longest | Total |", "| --- | --- | --- | --- | --- | --- |");
+    for (const { name, of, total, skipped } of rows.slice(0, 6))
+      out.push(`| ${name.replaceAll("|", "/")} | ${of.length} | ${of.filter((e) => !e.ok).length} | ${skipped} | ${lasted(Math.max(0, ...of.map((e) => e.seconds)))} | ${lasted(total)} |`);
+    if (rows.length > 6) out.push("", `And ${rows.length - 6} others, ${lasted(sum(rows.slice(6).map((r) => r.total)))}.`);
+  }
+  if (refused.length > 0) out.push("", "Merges refused:", ...refused.map((e) => `- ${e.why ?? "no reason noted"}`));
+  return out.join("\n");
+}
 
 /** Tests that failed and passed on the same code: `Map(name -> times)`. */
 export function unstable(all) {

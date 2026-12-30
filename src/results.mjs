@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { note } from "./events.mjs";
+import { lasted, note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, tryGit, writeJson } from "./project.mjs";
 import { turn } from "./queue.mjs";
@@ -156,7 +156,7 @@ export async function runTask(project, name, at, { last = false, output, of } = 
     note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named });
     // Edited while it ran: the result belongs to neither version.
     if (ok && key && version() === key) keep(task, at, kept(key));
-    return { ok, reused: false, seconds, waited: (began - start) / 1000 };
+    return { ok, reused: false, seconds, waited: (began - start) / 1000, usual: before?.seconds };
   } finally {
     news.end();
     free();
@@ -199,6 +199,7 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
     const took = (Date.now() - began) / 1000;
     if (code === 0) writeJson(times, { seconds: took, tests });
     if (!inside) note(project, { kind: "task", name, where: basename(here), ok: code === 0, seconds: took, waited: (began - asked) / 1000, tests, ...named });
+    if (!inside && took >= 10) console.error(`${name} ${code === 0 ? "took" : "failed after"} ${lasted(took)}${code === 0 ? usually(took, before?.seconds) : ""}.`);
     return code;
   } finally {
     news.end();
@@ -235,7 +236,8 @@ export function stepsOf(names, tasks) {
   return steps;
 }
 
-const time = (n) => (n < 60 ? `${Math.round(n)} s` : `${Math.floor(n / 60)} min ${Math.round(n % 60)} s`);
+/** The usual time, when this one is far from it: both long enough to matter. */
+const usually = (seconds, usual) => (usual && Math.max(seconds, usual) >= 10 && (seconds > usual * 1.5 || seconds < usual / 1.5) ? `, last time ${lasted(usual)}` : "");
 
 /**
  * Runs tasks and stops after the step in which one fails (`all`: goes on to the end). Returns the names of
@@ -253,7 +255,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const output = step.length > 1 ? (d) => parts.push(d) : log;
         const of = names.length > 1 ? `${names.indexOf(name) + 1} of ${names.length}` : undefined;
         const r = await runTask(project, name, at, { ...options, output, of });
-        said.push(r.reused ? `${name} already passed` : `${name} ${time(r.seconds)}${r.waited > 2 ? ` (waited ${time(r.waited)})` : ""}`);
+        said.push(r.reused ? `${name} already passed` : `${name} ${lasted(r.seconds)}${r.ok ? usually(r.seconds, r.usual) : ""}${r.waited > 2 ? ` (waited ${lasted(r.waited)})` : ""}`);
         // Together, only what failed is shown: whole, not mixed with the others.
         if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(sign(text))))(`\n── ${name}\n${Buffer.concat(parts)}`);
         return r.ok ? null : name;
