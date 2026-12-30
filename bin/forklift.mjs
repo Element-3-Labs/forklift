@@ -32,6 +32,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      these, also the projects inside a folder (--commit: and commits them)
   doctor             compares this project with the guidelines, and says what to do
   guide [topic]      the guidelines (forklift guide: the list)
+  help [command]     this list, or its part about one command; <command> --help says the same, and runs nothing
 
   take <branch>      a free worktree for feature/<name>, from the open release, or fix/<name>, from main
                      (--from=<branch>: from that one); prints its folder
@@ -79,6 +80,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      --all: removes every worktree that nobody uses;
                      --programs: stops what still runs from removed worktrees)`;
 
+/** The part of the help about one command, or nothing. */
+const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.trimEnd()).filter((l) => l.trim().split(" ")[0] === command).join("\n");
+
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
 const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
@@ -88,6 +92,10 @@ const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--see
 const ASKING = ["take", "give", "check", "run", "land"];
 
 async function main() {
+  const mine = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
+  const about = command === "help" && rest[0] && !rest[0].startsWith("-") ? rest[0] : command !== "help" && mine.some((a) => ["--help", "-h"].includes(a)) ? command : undefined;
+  if (about && helpOf(about)) return console.log(helpOf(about));
+  if (about) throw new Refused(`No help about "${about}": forklift help lists the commands.`);
   if (command === "queue") {
     const cut = rest.indexOf("--");
     const words = cut < 0 ? [] : rest.slice(cut + 1);
