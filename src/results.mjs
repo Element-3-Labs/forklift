@@ -3,10 +3,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
+import { constants as os } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { lasted, note } from "./events.mjs";
+import { events, lasted, note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
-import { placeOf, readJson, Refused, share, tryGit, writeJson } from "./project.mjs";
+import { placeOf, readJson, Refused, share, Stopped, tryGit, writeJson } from "./project.mjs";
 import { turn } from "./queue.mjs";
 import { treeOf } from "./rescue.mjs";
 import { signFor } from "./say.mjs";
@@ -28,12 +29,19 @@ export function hashOf(root, inputs, extra = []) {
   return hash.digest("hex").slice(0, 20);
 }
 
-/** Runs a command, in a shell or as a list of words; resolves with its exit code. */
+/** The signal that stopped a command from outside, from its exit code, or undefined. A crash (SIGSEGV, SIGABRT) is its own fault. */
+export const stoppedBy = (code) => ["SIGHUP", "SIGINT", "SIGKILL", "SIGTERM"].find((s) => code === 128 + os.signals[s]);
+
+/** Runs a command, in a shell or as a list of words; resolves with its exit code, 128 and its number for a signal, as shells do. */
 export function shell(command, { cwd, env = {}, stdio = "inherit", output = () => {} }) {
   return new Promise((resolve) => {
     const options = { cwd, stdio, env: { ...process.env, ...env } };
     const child = Array.isArray(command) ? spawn(command[0], command.slice(1), options) : spawn(command, { ...options, shell: true });
-    const pass = (sig) => child.kill(sig);
+    let told;
+    const pass = (sig) => {
+      told = sig; // also when the command then ends well: nothing is to follow it
+      child.kill(sig);
+    };
     for (const s of ["SIGINT", "SIGTERM"]) process.on(s, pass);
     const end = (code) => {
       for (const s of ["SIGINT", "SIGTERM"]) process.off(s, pass);
@@ -44,7 +52,7 @@ export function shell(command, { cwd, env = {}, stdio = "inherit", output = () =
       end(127);
     });
     for (const s of [child.stdout, child.stderr]) s?.on("data", output);
-    child.on("close", (code) => end(code ?? 1));
+    child.on("close", (code, sig) => end(told || sig ? 128 + os.signals[told ?? sig] : code));
   });
 }
 
@@ -95,6 +103,22 @@ export function failedTests(p) {
   const { results } = readJson(join(p.state, "lanes", "full.json")) ?? {};
   const failed = Object.entries(results ?? {}).filter(([b, r]) => r && !r.ok && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${b}`) !== null);
   return [...new Set(failed.flatMap(([, r]) => r.tests ?? []))];
+}
+
+/** What failed here since `began` and had failed in the last full run already: said, so that nobody looks for the cause in this branch. */
+export function failedBefore(p, began) {
+  const { results } = readJson(join(p.state, "lanes", "full.json")) ?? {};
+  // A task that names no test is known by its own name.
+  const mine = events(p, began).filter((e) => e.kind === "task" && !e.ok && e.where === basename(p.here)).flatMap((e) => (e.failed?.length > 0 ? e.failed : [e.name]));
+  const rows = (names) => names.map((n) => `  ${n}`).join("\n");
+  return Object.entries(results ?? {}).flatMap(([b, r]) => {
+    if (!r || r.ok || tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${b}`) === null) return [];
+    const there = [...(r.tests ?? []), ...(r.failed ?? "").split(", ")];
+    const known = [...new Set(mine)].filter((n) => there.includes(n));
+    const own = [...new Set(mine)].filter((n) => !there.includes(n));
+    if (known.length === 0) return [];
+    return [`These failed in the last full run of ${b} too (${r.commit.slice(0, 8)}), so this branch is most likely not the cause. Until they are repaired, ${b} only takes repairs: forklift land --fix.\n${rows(known)}${own.length > 0 ? `\nOnly here:\n${rows(own)}` : ""}`];
+  }).join("\n");
 }
 
 /** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
@@ -150,6 +174,11 @@ export async function runTask(project, name, at, { last = false, output, of } = 
     const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news });
     const ok = code === 0;
     const seconds = (Date.now() - began) / 1000;
+    const stopped = stoppedBy(code);
+    if (stopped) {
+      note(project, { kind: "stopped", name, where: basename(at), by: stopped, seconds });
+      return { ok, stopped, reused: false, seconds, waited: (began - start) / 1000 };
+    }
     if (ok && telling(before, tests)) writeJson(times, { seconds, tests });
     // The same code may pass once and fail once: that is known by its tree.
     const tree = tests || !ok ? treeOf(at) : undefined;
@@ -198,6 +227,12 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
     const { code, tests, named } = inside ? { code: await shell(words, { cwd: process.cwd(), env }) } : await followed(words, { cwd: process.cwd(), env, news });
     const took = (Date.now() - began) / 1000;
     if (code === 0 && telling(before, tests)) writeJson(times, { seconds: took, tests });
+    const stopped = stoppedBy(code);
+    if (stopped) {
+      if (!inside) note(project, { kind: "stopped", name, where: basename(here), by: stopped, seconds: took });
+      console.error(`${name} was stopped from outside (${stopped}) after ${lasted(took)}: it did not fail.`);
+      return code;
+    }
     if (!inside) note(project, { kind: "task", name, where: basename(here), ok: code === 0, seconds: took, waited: (began - asked) / 1000, tests, ...named });
     if (!inside && took >= 10) console.error(`${name} ${code === 0 ? "took" : "failed after"} ${lasted(took)}${code === 0 ? usually(took, before?.seconds) : ""}.`);
     return code;
@@ -244,11 +279,12 @@ const usually = (seconds, usual) => (usual && Math.max(seconds, usual) >= 10 && 
 
 /**
  * Runs tasks and stops after the step in which one fails (`all`: goes on to the end). Returns the names of
- * those that failed, or null. `log(text)` gets everything, instead of the terminal.
+ * those that failed, or null; throws `Stopped` when one was stopped. `log(text)` gets everything, instead of the terminal.
  */
 export async function runTasks(project, names, at, { all = false, log, ...options } = {}) {
   const said = [];
   const wrong = [];
+  const halted = [];
   const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
   for (const step of stepsOf(names, project.settings.tasks)) {
     say(`\n▸ ${step.join(", ")}\n`);
@@ -258,6 +294,10 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const output = step.length > 1 ? (d) => parts.push(d) : log;
         const of = names.length > 1 ? `${names.indexOf(name) + 1} of ${names.length}` : undefined;
         const r = await runTask(project, name, at, { ...options, output, of });
+        if (r.stopped) {
+          halted.push(`"${name}" was stopped from outside (${r.stopped})`);
+          return null;
+        }
         said.push(r.reused ? `${name} already passed` : `${name} ${lasted(r.seconds)}${r.ok ? usually(r.seconds, r.usual) : ""}${r.waited > 2 ? ` (waited ${lasted(r.waited)})` : ""}`);
         // Together, only what failed is shown: whole, not mixed with the others.
         if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(signFor(process.stderr, text))))(`\n── ${name}\n${Buffer.concat(parts)}`);
@@ -265,12 +305,15 @@ export async function runTasks(project, names, at, { all = false, log, ...option
       }),
     ).then((all) => all.filter(Boolean).join(", "));
     if (failed) wrong.push(failed);
-    if (failed && !all) break;
+    if (halted.length > 0 || (failed && !all)) break;
   }
   if (wrong.length > 0) {
     const text = `\n✗ ${wrong.join(", ")} failed. ${said.join(", ")}.\n`;
     if (log) log(text);
     else process.stderr.write(signFor(process.stderr, text));
+  }
+  if (halted.length > 0) throw new Stopped(`${halted.join(", ")} before it ended: that says nothing about the code.`);
+  if (wrong.length > 0) {
     return wrong.join(", ");
   }
   say(`\n✓ ${said.join(", ") || "nothing to run"}.\n`);

@@ -11,7 +11,7 @@ import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
-import { asHere, placeOf, project, Refused, tryGit } from "../src/project.mjs";
+import { asHere, placeOf, project, Refused, Stopped, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
@@ -22,7 +22,7 @@ import { busy } from "../src/queue.mjs";
 import { sign, signConsole, signFor } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
-import { notInLane, queued, runTasks } from "../src/results.mjs";
+import { failedBefore, notInLane, queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
@@ -215,7 +215,12 @@ async function main() {
       if (wrong || names.length === 0)
         throw new Refused(`${wrong ? `No task "${wrong}"` : "Nothing to run"}: there are ${Object.keys(tasks).join(", ")}.`);
       if (command === "run") notInLane(mine, { names });
-      if (await runTasks(mine, names, p.here)) process.exitCode = 1;
+      const began = Date.now();
+      if (await runTasks(mine, names, p.here)) {
+        process.exitCode = 1;
+        const known = failedBefore(p, began);
+        if (known) console.error(known);
+      }
       return;
     }
     case "land": {
@@ -226,7 +231,8 @@ async function main() {
       try {
         r = await land(p, p.here, { to: valueOf("--to"), fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
       } catch (e) {
-        note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000, why: e.message.split("\n")[0].slice(0, 200) });
+        if (e instanceof Stopped) note(p, { kind: "stopped", name: "land", seconds: (Date.now() - start) / 1000 });
+        else note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000, why: e.message.split("\n")[0].slice(0, 200) });
         notify(p, "refused", `${name} was not merged: ${e.message.split("\n")[0].replace(`${name} was not landed: `, "")}`);
         throw e;
       }
@@ -467,7 +473,7 @@ try {
   await main();
 } catch (e) {
   console.error(e instanceof Refused ? e.message : e);
-  trouble(process.cwd(), e instanceof Refused ? "refused" : "crash", e instanceof Refused ? e.message : (e?.stack ?? e), command);
+  if (!(e instanceof Stopped)) trouble(process.cwd(), e instanceof Refused ? "refused" : "crash", e instanceof Refused ? e.message : (e?.stack ?? e), command);
   process.exitCode = 1;
 }
 if (ASKING.includes(command) && !process.env.FORKLIFT_RUN)

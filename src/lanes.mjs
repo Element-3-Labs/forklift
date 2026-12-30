@@ -9,13 +9,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, working } from "./branches.mjs";
 import { demoOf, stopDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
-import { git, openAt, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
+import { git, openAt, readJson, Refused, Stopped, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
 import { notify } from "./notify.mjs";
 import { programsIn } from "./programs.mjs";
 import { announce, forget, overall, running, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
-import { hashOf, runTasks, shell } from "./results.mjs";
+import { hashOf, runTasks, shell, stoppedBy } from "./results.mjs";
 import { save as keepWork } from "./rescue.mjs";
 import { reuseBuilds } from "./reuse.mjs";
 
@@ -39,7 +39,9 @@ export async function install(p, name, dir) {
     for (const { when, run } of p.settings.install) {
       const key = hashOf(dir, when);
       if (done[run] === key) continue;
-      if ((await shell(run, { cwd: dir, stdio: ["ignore", process.stderr, process.stderr] })) !== 0)
+      const code = await shell(run, { cwd: dir, stdio: ["ignore", process.stderr, process.stderr] });
+      if (stoppedBy(code)) throw new Stopped(`"${run}" was stopped from outside (${stoppedBy(code)}) in ${dir}, before it ended.`);
+      if (code !== 0)
         throw new Refused(`"${run}" failed in ${dir}.`);
       done[run] = key;
       save(p, name, { installed: done });

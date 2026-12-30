@@ -37,6 +37,32 @@ test("the tests that failed in the full run are given to each task, until they p
   assert.equal(p.runs(), "some []\nsome [it adds up]\nsome [it adds up]\nsome []\n");
 });
 
+test("a check says which of its failures the last full run had already", (t) => {
+  const all = { run: 'for f in bad worse; do test -e $f && echo "✖ $f (1.5ms)"; done; test ! -e bad && test ! -e worse' };
+  const p = setup(t, { tasks: { some: all, all, types: { run: "test ! -e untyped" } }, check: ["some", "types"], full: ["all", "types"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  const known = /failed in the last full run of main too/;
+  p.commit(dir, "worse", "");
+  assert.doesNotMatch(p.w(dir, "check").stderr, known, "nothing failed there yet");
+  p.commit(p.root, "bad", "");
+  assert.equal(p.w(p.root, "full").status, 1);
+  assert.doesNotMatch(p.w(dir, "check").stderr, known, "it fails for what this branch did");
+  p.git(dir, "rebase", "-q", "main");
+  const both = p.w(dir, "check").stderr;
+  assert.match(both, /failed in the last full run of main too \([0-9a-f]{8}\)[^\n]*\n {2}bad\n/);
+  assert.match(both, /Only here:\n {2}worse/);
+  assert.match(both, /land --fix|--fix/);
+  p.git(dir, "rm", "-q", "worse");
+  p.git(dir, "commit", "-qm", "less");
+  assert.doesNotMatch(p.w(dir, "check").stderr, /Only here/);
+  // A task that names no test is known by its own name.
+  p.git(p.root, "rm", "-q", "bad");
+  p.commit(p.root, "untyped", "");
+  assert.equal(p.w(p.root, "full").status, 1);
+  p.git(dir, "rebase", "-q", "main");
+  assert.match(p.w(dir, "check").stderr, /too \([0-9a-f]{8}\)[^\n]*\n {2}types\n/);
+});
+
 test("doctor names a check that runs a long suite whole", (t) => {
   const p = setup(t);
   const about = () => p.w(p.root, "doctor").stdout.match(/. The worktrees only run.*(\n {4}.*)?/)[0];

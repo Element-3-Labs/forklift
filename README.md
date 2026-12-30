@@ -461,7 +461,8 @@ Programs outlive the folder they were started in. `forklift status` lists those 
   takes seconds may run whole. The whole suite has a worktree of its own, `full`. forklift refuses there what only `full` names, and `forklift doctor` names a check that takes more than a
   minute to run everything.
 - **What failed in the full run is run again by every check** until a full run passes. Its names are in `FORKLIFT_FAILED`, one on
-  each line: the command that chooses the tests adds them to its choice.
+  each line: the command that chooses the tests adds them to its choice. When a check fails on one of them, forklift says that the
+  branch is most likely not the cause, and lists apart what fails only here.
 - **Finish a batch of edits, then run `check` once**, rather than one command after each edit.
 - **A shared element** (core module, component used everywhere, style, lock file) needs more than its own tests: a few
   *guard* tests that visit every page or call every route, and check that each opens and works.
@@ -1107,7 +1108,8 @@ What keeps this correct:
 - Compare with the version where the test really ran. Never carry a skip forward as if it were a
   pass, or small changes add up unnoticed.
 - Record passes per test file, even when another file failed. After a fix, only the failed ones run.
-- Record nothing if the code was edited during the run, or if the run was interrupted.
+- Record nothing if the code was edited during the run, or if the run was interrupted. A command that was stopped from outside neither
+  passed nor failed: forklift says so, and a stopped full run leaves the last result.
 - A file that the picker can't place cancels every skip, which is right for a truly unknown file and
   very costly for one that changes all the time. Place generated files and module lists first.
 - A test that passed on a retry, or that was never reached, is not a pass.
@@ -1300,6 +1302,8 @@ jobs:
         with: { fetch-depth: 0 }
       - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 ```
+
+With that as the first command of the job that deploys, or of one that it `needs`, `forklift doctor` accepts any way of starting it.
 
 A workflow started by hand (`workflow_dispatch`) can be started on any branch: give its job a condition too, such as `if: github.ref == 'refs/heads/main'`.
 

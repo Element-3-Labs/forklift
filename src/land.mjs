@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { checkMerge, contains, ownCommits, targets, working } from "./branches.mjs";
 import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.mjs";
 import { programsIn } from "./programs.mjs";
-import { git, openAt, readJson, Refused, tryGit, withSettings, writeJson } from "./project.mjs";
+import { git, openAt, readJson, Refused, Stopped, tryGit, withSettings, writeJson } from "./project.mjs";
 import { events } from "./events.mjs";
 import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
@@ -146,6 +146,12 @@ function add(p, dir, tip) {
   return false;
 }
 
+/** Says of what was stopped that `to` is as it was. */
+const unchanged = (to) => (e) => {
+  if (e instanceof Stopped) e.message += ` ${to} did not change.`;
+  throw e;
+};
+
 /** The task's branch follows its target, unless work went on there. */
 function follow(here, tip, commit) {
   const same = git(here, "rev-parse", "HEAD") === tip && !dirty(here);
@@ -215,7 +221,7 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const counts = new Map(others.map((t) => [t.pid, ownCommits(p, t.tip)]));
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir);
+      const failed = await runTasks(mine, mine.settings.check, dir).catch(unchanged(to));
       if (others.length > 0 && (failed || dirty(dir))) {
         // One of them is wrong, or they don't fit together: each is then checked by itself.
         for (const t of others) writeJson(alone(t.pid), {});
@@ -293,7 +299,7 @@ export async function sync(p, to, { wait = () => {} } = {}) {
       clear(p, to, commit, from);
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir);
+      const failed = await runTasks(mine, mine.settings.check, dir).catch(unchanged(to));
       if (failed) throw new Refused(`"${failed}" fails once ${p.settings.main} is in ${to}. ${to} did not change. Repair it in a fix/* that starts from ${to}, after git merge ${p.settings.main} there.`);
       if (forward(p, to, commit, from)) return commit;
     }
