@@ -25,7 +25,7 @@ export const ABOUT = {
   land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
   lanes: ["clean", "follow-in-the-way", "land", "learn", "prepare", "remove", "reporting", "shells-in-the-way"],
   presets: ["init", "land", "reuse"],
-  programs: ["follow-in-the-way", "lanes", "remove", "shells-in-the-way"],
+  programs: ["demo", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "stopped"],
   progress: ["follow", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],

@@ -8,6 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { events, lasted, note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, Stopped, tryGit, writeJson } from "./project.mjs";
+import { descendants, keepStrays, survivors } from "./programs.mjs";
 import { turn } from "./queue.mjs";
 import { treeOf } from "./rescue.mjs";
 import { signFor } from "./say.mjs";
@@ -32,13 +33,19 @@ export function hashOf(root, inputs, extra = []) {
 /** The signal that stopped a command from outside, from its exit code, or undefined. A crash (SIGSEGV, SIGABRT) is its own fault. */
 export const stoppedBy = (code) => ["SIGHUP", "SIGINT", "SIGKILL", "SIGTERM"].find((s) => code === 128 + os.signals[s]);
 
-/** Runs a command, in a shell or as a list of words; resolves with its exit code, 128 and its number for a signal, as shells do. */
-export function shell(command, { cwd, env = {}, stdio = "inherit", output = () => {} }) {
+/**
+ * Runs a command, in a shell or as a list of words; resolves with its exit code, 128 and its number for a signal, as shells do.
+ * `left(programs)`: hears what it started and still runs, when it was stopped.
+ */
+export function shell(command, { cwd, env = {}, stdio = "inherit", output = () => {}, left = () => {} }) {
   return new Promise((resolve) => {
-    const options = { cwd, stdio, env: { ...process.env, ...env } };
+    const mark = randomUUID();
+    const options = { cwd, stdio, env: { ...process.env, ...env, FORKLIFT_STARTED: mark } };
     const child = Array.isArray(command) ? spawn(command[0], command.slice(1), options) : spawn(command, { ...options, shell: true });
     let told;
+    let known = [];
     const pass = (sig) => {
+      if (!told && child.pid) known = descendants(child.pid);
       told = sig; // also when the command then ends well: nothing is to follow it
       child.kill(sig);
     };
@@ -52,7 +59,21 @@ export function shell(command, { cwd, env = {}, stdio = "inherit", output = () =
       end(127);
     });
     for (const s of [child.stdout, child.stderr]) s?.on("data", output);
-    child.on("close", (code, sig) => end(told || sig ? 128 + os.signals[told ?? sig] : code));
+    child.on("close", (code, sig) => ended ?? finish(code, sig));
+    let ended;
+    const finish = async (code, sig) => {
+      ended = told || sig ? 128 + os.signals[told ?? sig] : code;
+      if (stoppedBy(ended)) left(await survivors(known, `FORKLIFT_STARTED=${mark}`));
+      end(ended);
+    };
+    // What it started may keep its output open, which then never closes.
+    child.on("exit", (code, sig) => {
+      if (!told && !sig) return;
+      setTimeout(() => {
+        for (const s of [child.stdout, child.stderr]) s?.destroy();
+        if (ended === undefined) finish(code, sig);
+      }, 300);
+    });
   });
 }
 
@@ -169,15 +190,17 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   }
   const began = Date.now();
   news.update({ waiting: false, startedAt: began }, true);
+  let strays = "";
+  const left = (programs) => { strays = keepStrays(project, name, programs); };
   try {
     if (task.heavy && reuse(key)) return skipped((began - start) / 1000); // made meanwhile
-    const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news });
+    const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news, left });
     const ok = code === 0;
     const seconds = (Date.now() - began) / 1000;
     const stopped = stoppedBy(code);
     if (stopped) {
       note(project, { kind: "stopped", name, where: basename(at), by: stopped, seconds });
-      return { ok, stopped, reused: false, seconds, waited: (began - start) / 1000 };
+      return { ok, stopped, strays, reused: false, seconds, waited: (began - start) / 1000 };
     }
     if (ok && telling(before, tests)) writeJson(times, { seconds, tests });
     // The same code may pass once and fail once: that is known by its tree.
@@ -193,8 +216,8 @@ export async function runTask(project, name, at, { last = false, output, of } = 
 }
 
 /** Runs a command and tells how far it is. In a terminal the output goes there as it is, and isn't counted. */
-async function followed(command, { cwd, env, output, pattern, news }) {
-  if (!output && process.stdout.isTTY) return { code: await shell(command, { cwd, env }) };
+async function followed(command, { cwd, env, output, pattern, news, left }) {
+  if (!output && process.stdout.isTTY) return { code: await shell(command, { cwd, env, left }) };
   const count = counter(pattern);
   let firstAt;
   const read = (d) => {
@@ -203,7 +226,7 @@ async function followed(command, { cwd, env, output, pattern, news }) {
     if (!firstAt && count.seen.done > 0) firstAt = Date.now();
     news.update({ ...count.seen, firstAt });
   };
-  const code = await shell(command, { cwd, env, stdio: ["ignore", "pipe", "pipe"], output: read });
+  const code = await shell(command, { cwd, env, stdio: ["ignore", "pipe", "pipe"], output: read, left });
   return { code, tests: count.seen.done || undefined, named: count.named() };
 }
 
@@ -224,13 +247,16 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   try {
     // Within a task, the task counts.
     const inside = process.env.FORKLIFT_RUN;
-    const { code, tests, named } = inside ? { code: await shell(words, { cwd: process.cwd(), env }) } : await followed(words, { cwd: process.cwd(), env, news });
+    let strays = "";
+    const left = (programs) => { strays = keepStrays(project, name, programs); };
+    const { code, tests, named } = inside ? { code: await shell(words, { cwd: process.cwd(), env, left }) } : await followed(words, { cwd: process.cwd(), env, news, left });
     const took = (Date.now() - began) / 1000;
     if (code === 0 && telling(before, tests)) writeJson(times, { seconds: took, tests });
     const stopped = stoppedBy(code);
     if (stopped) {
       if (!inside) note(project, { kind: "stopped", name, where: basename(here), by: stopped, seconds: took });
       console.error(`${name} was stopped from outside (${stopped}) after ${lasted(took)}: it did not fail.`);
+      if (strays) console.error(strays);
       return code;
     }
     if (!inside) note(project, { kind: "task", name, where: basename(here), ok: code === 0, seconds: took, waited: (began - asked) / 1000, tests, ...named });
@@ -285,6 +311,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
   const said = [];
   const wrong = [];
   const halted = [];
+  const strays = [];
   const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
   for (const step of stepsOf(names, project.settings.tasks)) {
     say(`\n▸ ${step.join(", ")}\n`);
@@ -296,6 +323,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const r = await runTask(project, name, at, { ...options, output, of });
         if (r.stopped) {
           halted.push(`"${name}" was stopped from outside (${r.stopped})`);
+          if (r.strays) strays.push(r.strays);
           return null;
         }
         said.push(r.reused ? `${name} already passed` : `${name} ${lasted(r.seconds)}${r.ok ? usually(r.seconds, r.usual) : ""}${r.waited > 2 ? ` (waited ${lasted(r.waited)})` : ""}`);
@@ -312,7 +340,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
     if (log) log(text);
     else process.stderr.write(signFor(process.stderr, text));
   }
-  if (halted.length > 0) throw new Stopped(`${halted.join(", ")} before it ended: that says nothing about the code.`);
+  if (halted.length > 0) throw new Stopped(`${halted.join(", ")} before it ended: that says nothing about the code.${strays.map((s) => `\n${s}`).join("")}`);
   if (wrong.length > 0) {
     return wrong.join(", ");
   }

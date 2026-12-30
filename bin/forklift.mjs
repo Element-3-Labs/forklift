@@ -83,7 +83,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   clean <name>...    removes what they chose from that list
   clean [--now]      empties the builds of free worktrees when the disk is short (--now: in any case;
                      --all: removes every worktree that nobody uses;
-                     --programs: stops what still runs from removed worktrees)`;
+                     --programs: stops what still runs from removed worktrees and stopped commands)`;
 
 /** The part of the help about one command, or nothing. */
 const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.trimEnd()).filter((l) => l.trim().split(" ")[0] === command).join("\n");
@@ -385,7 +385,7 @@ async function main() {
       const ideas = waitingIdeas();
       if (developing() && p.root === ownRoot() && ideas.proposed + ideas.kept > 0) console.log(`ideas    ${ideas.proposed} to decide, ${ideas.kept} to build: forklift ideas`);
       const left = leftovers(p);
-      for (const l of left) console.log(`left     ${l.command} (${l.pid}) for ${l.since}, from ${l.from}, which is gone`);
+      for (const l of left) console.log(`left     ${l.command} (${l.pid}) for ${l.since}, from ${l.from}`);
       if (left.length > 0) console.log("         forklift clean --programs stops them");
       return console.log(`disk     ${Math.round(freeGb())} GB free${freeGb() < p.settings.keepFree ? `, under ${p.settings.keepFree}: forklift space shows what can be removed` : ""}`);
     }
@@ -491,7 +491,7 @@ Only once they agreed: forklift land --to=<branch>. Until then the worktree and 
           process.kill(l.pid, "SIGTERM");
           console.log(`Stopped ${l.what} (${l.pid}), from ${l.from}.`);
         }
-        if (left.length === 0) console.log("No program is left from a removed worktree.");
+        if (left.length === 0) console.log("No program is left from a removed worktree or a stopped command.");
         return;
       }
       if (has("--all")) {

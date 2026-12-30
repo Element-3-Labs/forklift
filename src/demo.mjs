@@ -6,16 +6,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:f
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { laneState, save } from "./lanes.mjs";
+import { born } from "./programs.mjs";
 import { placeOf, Refused, settings } from "./project.mjs";
-
-/** When a process started: its number alone may belong to another one later. */
-function born(pid) {
-  try {
-    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C" } }).trim();
-  } catch {
-    return "";
-  }
-}
 
 /** The name under which the demo of this checkout is kept. */
 export const demoName = (p) => (p.here === p.root ? "main" : basename(p.here));

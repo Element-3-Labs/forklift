@@ -148,7 +148,7 @@ function add(p, dir, tip) {
 
 /** Says of what was stopped that `to` is as it was. */
 const unchanged = (to) => (e) => {
-  if (e instanceof Stopped) e.message += ` ${to} did not change.`;
+  if (e instanceof Stopped) e.message = e.message.replace(/$/m, ` ${to} did not change.`); // before what still runs
   throw e;
 };
 
