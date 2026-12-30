@@ -38,11 +38,27 @@ export function programs(dir) {
   return found;
 }
 
-/** The same as a list of names. What only lived for a moment, such as the start of another command, doesn't count. */
+/** Those of `found` that only look: `forklift follow`, which ends by itself, and the shells it was started from. */
+function looking(found) {
+  const by = new Map(found.map((f) => [f.pid, f]));
+  const pids = new Set();
+  for (const { pid } of found.filter((f) => /^node/.test(f.command) && /\bforklift(\.mjs)? follow$/.test(ps("command", f.pid)))) {
+    pids.add(pid);
+    for (let up = Number(ps("ppid", pid)); /^-?(ba|z|da|k|fi)?sh$/.test(by.get(up)?.command); up = Number(ps("ppid", up))) pids.add(up);
+  }
+  return pids;
+}
+
+/**
+ * The same as a list of names. What only lived for a moment, such as the start of another command, doesn't count,
+ * nor does `forklift follow`: it is what agents are told to run.
+ */
 export function programsIn(dir) {
   const found = programs(dir);
-  if (found.length > 0) execFileSync("sleep", ["0.3"]);
-  return found.filter((f) => alive(f.pid)).map((f) => `${f.command} (${f.pid})`);
+  if (found.length === 0) return [];
+  const idle = looking(found);
+  execFileSync("sleep", ["0.3"]);
+  return found.filter((f) => !idle.has(f.pid) && alive(f.pid)).map((f) => `${f.command} (${f.pid})`);
 }
 
 /** Programs that still run from a worktree that was removed: `{ pid, command, cwd, from, since }`. */
