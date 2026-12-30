@@ -11,7 +11,7 @@ test("the first line of a message is signed, and those that are shown by themsel
 });
 
 test("nothing is signed in a terminal", () => {
-  assert.equal(sign("x\n⁉️ **WAITING FOR VALIDATION**", "a"), "🦺 a · x\n🦺 a · ⁉️ **WAITING FOR VALIDATION**");
+  assert.equal(sign("x\n🙋 **WAITING FOR VALIDATION**", "a"), "🦺 a · x\n🦺 a · 🙋 **WAITING FOR VALIDATION**");
   assert.equal(signFor({ isTTY: true }, "**PROGRESS 1%** - x", "a"), "**PROGRESS 1%** - x");
   assert.equal(signFor({}, "**PROGRESS 1%** - x", "a"), "🦺 a · **PROGRESS 1%** - x");
 });

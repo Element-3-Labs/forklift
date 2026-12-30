@@ -415,7 +415,7 @@ async function main() {
           : open.length === 0 ? main : `${main} and then ${open.join(", ")} when the fault is in ${main} too (land it into ${main}, then forklift release sync), or only ${open.join(" or ")} when it is only there. Propose the one that fits`;
         if (lane.branch) save(p, basename(p.here), { asked: head });
         times();
-        console.log("⁉️ **WAITING FOR VALIDATION**");
+        console.log("🙋 **WAITING FOR VALIDATION**");
         return console.error(`
 Before that line: say what changed, how to try it${demo ? ` (${demo.url})` : " (forklift demo, or the commands to type)"} and what ran with its result.
 Then ask where to merge it: ${where || "no release is open, so ask whether to create one"}.

@@ -18,7 +18,7 @@ export function sign(text, branch = about) {
   return text
     .split("\n")
     .map((l) => {
-      const now = l.trim() !== "" && (first || /^(?:⁉️?\s*)?\*\*[A-Z]/u.test(l));
+      const now = l.trim() !== "" && (first || /^(?:🙋\s*)?\*\*[A-Z]/u.test(l));
       if (l.trim() !== "") first = false;
       return now && !SIGNED.test(l) ? `${SIGN} ${branch} · ${l}` : l;
     })

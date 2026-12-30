@@ -391,7 +391,7 @@ export function unfinished(p, here, active) {
   if (files) left.push(`files not committed:\n${files}`);
   const validate = flow && !files && commits > 0 && active.length === 0;
   if (commits > 0)
-    left.push(`${commits} commits of ${branch || "no branch"} are not in ${into.join(" or ")}: ${flow ? "the person tries them and says where to merge them (end with ⁉️ **WAITING FOR VALIDATION**)" : "forklift land"}`);
+    left.push(`${commits} commits of ${branch || "no branch"} are not in ${into.join(" or ")}: ${flow ? "the person tries them and says where to merge them (end with 🙋 **WAITING FOR VALIDATION**)" : "forklift land"}`);
   if (active.length > 0) left.push(`still running: ${active.join(", ")}`);
   const name = basename(here);
   const lane = names(p).includes(name) ? laneState(p, name) : null;

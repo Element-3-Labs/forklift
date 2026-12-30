@@ -197,7 +197,7 @@ export function hook(input, now = Date.now()) {
   if (event === "Stop") {
     const text = (input.last_assistant_message ?? lastSaid(input.transcript_path).said?.text ?? "").split("\n").map((l) => l.replace(SIGNED, "")).join("\n");
     // The line itself, not a sentence about it. The mark before it may be missing.
-    const ends = (words) => new RegExp(`^\\s*(?:⁉️?\\s*)?\\*\\*${words}\\*\\*\\s*$`, "m").test(text);
+    const ends = (words) => new RegExp(`^\\s*(?:🙋\\s*)?\\*\\*${words}\\*\\*\\s*$`, "m").test(text);
     const p = project(input.cwd);
     if (!ends("TASK COMPLETED")) {
       const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
@@ -218,4 +218,4 @@ export function hook(input, now = Date.now()) {
 
 /** The first sentence of a report, without its marks. */
 export const title = (text) =>
-  (text.split("\n").map((l) => l.replace(/[*_`#>|[\]]|⁉️?/gu, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|WAITING|TASK)/.test(l)) ?? "").slice(0, 120);
+  (text.split("\n").map((l) => l.replace(/[*_`#>|[\]]|🙋/gu, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|WAITING|TASK)/.test(l)) ?? "").slice(0, 120);
