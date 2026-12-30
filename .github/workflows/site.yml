@@ -20,6 +20,7 @@ jobs:
           node-version: 24
       - run: npm ci --prefix site
       - run: npm test --prefix site
+      - run: npm run build --prefix site # the tests build in a folder of their own
       - run: npx --yes wrangler@4 pages deploy site/dist --project-name=forklift-site --branch=env/site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
