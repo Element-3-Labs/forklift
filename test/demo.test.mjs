@@ -21,7 +21,7 @@ test("the person tries the result, then it is merged and the demo stops", async 
   assert.match(ok(p.w(dir, "demo")), /^Runs already/);
   const end = p.w(dir, "done");
   ok(end);
-  assert.equal(end.stdout, "**WAITING FOR VALIDATION**\n");
+  assert.equal(end.stdout, "⁉️ **WAITING FOR VALIDATION**\n");
   assert.match(end.stderr, new RegExp(`${url}[\\s\\S]*release/1\\.0\\.0`));
   assert.match(p.w(p.root, "status").stdout, /feature\/a, .*WAITS FOR YOUR VALIDATION; demo: http/);
   writeFileSync(join(dir, "more.txt"), "x");

@@ -550,7 +550,7 @@ forklift refuses other names, and other merges. A project that doesn't want this
 2. Work, commit, `forklift check`.
 3. `forklift demo` starts what `demo` names, in the worktree, and prints its address. Without such a program (a library, a command), give
    the person the commands to type.
-4. `forklift done`, then ask where to merge it, and end with `**WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
+4. `forklift done`, then ask where to merge it, and end with `⁉️ **WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
    the next day, in another session.
 5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself.
    A fix of main: `forklift land --to=main`, then `forklift release sync <version>` for each open release, as `land` reminds. If they want changes, go back to 2.
@@ -827,7 +827,7 @@ still runs or steps are left, and says which. Then it prints the lines that end 
 
 | Line | Means |
 | --- | --- |
-| `**WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: say how to try it, and ask where to merge it |
+| `⁉️ **WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: say how to try it, and ask where to merge it |
 | `**MERGED SUCCESSFULLY**` | The branch landed, after its checks |
 | `**WAITING FOR MERGE**` | The work is ready but something blocks it: say what, and what is needed |
 | `**TASK COMPLETED**` | Always the last line. Nothing is lost if the session is closed now |
@@ -965,7 +965,7 @@ shared module.
 - When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
 - When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
-  merge it, end with `**WAITING FOR VALIDATION**`, and leave the worktree as it is.
+  merge it, end with `⁉️ **WAITING FOR VALIDATION**`, and leave the worktree as it is.
 - Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
   other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
 - When they ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
