@@ -6,7 +6,7 @@ import { full, fullLog, land, lastFull } from "../src/land.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
-import { doctor } from "../src/doctor.mjs";
+import { doctor, fails } from "../src/doctor.mjs";
 import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
@@ -178,8 +178,8 @@ async function main() {
   if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--no-hooks") ? false : has("--hooks") || undefined, clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
     const found = doctor(project());
-    for (const f of found) console.log(`${f.ok ? "✓" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    forklift guide ${f.guide}`}`);
-    if (found.some((f) => !f.ok)) process.exitCode = 1;
+    for (const f of found) console.log(`${f.ok ? "✓" : f.advice ? "!" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.advice ? "Advice about speed. " : ""}${f.todo}\n    forklift guide ${f.guide}`}`);
+    if (fails(found)) process.exitCode = 1;
     return;
   }
   if (command === "update") {

@@ -100,7 +100,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `init --keep` | Sets up without cleaning |
 | `init --no-hooks` | Sets up without the hooks for Claude Code |
 | `update [folder]...` | Refreshes what is copied into every project (where the rules are, the hooks), or into these (`--commit`: and commits them) |
-| `doctor` | Compares the project with the guidelines, and says what to do |
+| `doctor` | Compares the project with the guidelines, and says what to do. `✗` is to be repaired; `!` is advice about speed, and doesn't make the command fail |
 | `rules` | Prints the rules for agents in this project, always those of the installed version |
 | `guide [topic]` | The list of guides, or one of them |
 

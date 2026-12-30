@@ -39,6 +39,7 @@ export const ABOUT = {
   parcel: ["transfer", "transfer-safe"],
   technologies: ["transfer", "transfer-undecided"],
   transfer: ["doctor", "init", "update"],
+  speed: ["doctor", "doctor-speed"],
 };
 
 /** `{ tests: Map(test -> the file that asks for it), unknown }` for these changed files. `all`: the names of the tests. */

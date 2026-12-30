@@ -8,6 +8,7 @@ import { copies } from "./init.mjs";
 import { lastFull } from "./land.mjs";
 import { asked, gather, takeover } from "./transfer.mjs";
 import { git, readJson, tryGit, worktrees } from "./project.mjs";
+import { speedAdvice } from "./speed.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
 
@@ -93,6 +94,9 @@ export function deploysOther(text, main = "main") {
   return other.length > 0 ? `runs for ${other.join(", ")}` : null;
 }
 
+/** Whether something is to be repaired. Advice never counts, so that it can't block a check or a merge. */
+export const fails = (found) => found.some((f) => !f.ok && !f.advice);
+
 export function doctor(p) {
   const { here: root, settings } = p;
   const files = git(root, "ls-files").split("\n");
@@ -154,6 +158,7 @@ export function doctor(p) {
   // The whole debug info of a Rust build is on the disk once for each worktree.
   const heavy = files.filter((f) => /(^|\/)Cargo\.lock$/.test(f)).map((f) => f.replace(/lock$/, "toml")).filter((f) => !smallDebug(text(f)));
   if (files.some((f) => /(^|\/)Cargo\.lock$/.test(f))) say(heavy.length === 0, "Rust debug builds hold little debug info", "caches", `Set debug = false (or "line-tables-only") under [profile.dev] in ${heavy.join(", ")}: every worktree has its own copy.`);
+  out.push(...speedAdvice(root, files).map((a) => ({ ...a, advice: true })));
 
   // Big packages that most changes touch are compiled again each time.
   const lines = new Map();

@@ -15,6 +15,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - `forklift check`, `forklift land` and `forklift doctor` name a new key or file that nobody decided about.
 - When a project has a similar script, `forklift init` and `forklift update` have the agent ask you whether forklift should take over.
 - The guides say more about builds: judge a setting with real commits, time every kind of build, optimize the libraries that slow tests down, check types incrementally, build no empty test programs, and report what was tried without success.
+- `forklift doctor` gives advice about speed, marked `!`, which never makes it fail: SQLite that Rust debug builds don't optimize, and type checks that start from nothing each time.
 
 ### Fixed
 
