@@ -50,7 +50,7 @@ export function setup(t, more = {}) {
   /** A server of its own, as `origin`. Returns its folder. */
   const server = () => {
     const dir = join(base, "server.git");
-    git(base, "init", "-q", "--bare", dir);
+    git(base, "init", "-q", "--bare", "-b", "main", dir);
     git(root, "remote", "add", "origin", dir);
     return dir;
   };

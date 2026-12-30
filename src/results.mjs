@@ -42,7 +42,6 @@ export function shell(command, { cwd, env = {}, stdio = "inherit", output = () =
   return new Promise((resolve) => {
     const mark = randomUUID();
     const options = { cwd, stdio, env: { ...process.env, ...env, FORKLIFT_STARTED: mark } };
-    const child = Array.isArray(command) ? spawn(command[0], command.slice(1), options) : spawn(command, { ...options, shell: true });
     let told;
     let known = [];
     const pass = (sig) => {
@@ -50,7 +49,9 @@ export function shell(command, { cwd, env = {}, stdio = "inherit", output = () =
       told = sig; // also when the command then ends well: nothing is to follow it
       child.kill(sig);
     };
+    // Before it starts: it may be stopped at once.
     for (const s of ["SIGINT", "SIGTERM"]) process.on(s, pass);
+    const child = Array.isArray(command) ? spawn(command[0], command.slice(1), options) : spawn(command, { ...options, shell: true });
     const end = (code) => {
       for (const s of ["SIGINT", "SIGTERM"]) process.off(s, pass);
       resolve(code);

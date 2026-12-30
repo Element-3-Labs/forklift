@@ -1,7 +1,7 @@
 // The programs that run in a folder, and those left behind in worktrees that are gone.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readJson, writeJson } from "./project.mjs";
 import { alive } from "./queue.mjs";
@@ -13,6 +13,16 @@ const ps = (what, pid) => {
     return "";
   }
 };
+
+/** The name of a program. On Linux, Node names its main thread "MainThread", and `ps` and `lsof` then say that. */
+function named(pid, name) {
+  if (name !== "MainThread") return name;
+  try {
+    return basename(readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, ""));
+  } catch {
+    return name; // gone, or of someone else
+  }
+}
 
 /** When a process started: its number alone may belong to another one later. */
 export function born(pid) {
@@ -44,7 +54,7 @@ export function programs(dir) {
     if (l[0] === "c") command = l.slice(1);
     if (l[0] !== "n") continue;
     const cwd = l.slice(1).replace(/ \(deleted\)$/, ""); // as Linux says
-    if ((cwd === dir || cwd.startsWith(`${dir}/`)) && !parents.has(pid) && !ours) found.push({ pid, command, cwd });
+    if ((cwd === dir || cwd.startsWith(`${dir}/`)) && !parents.has(pid) && !ours) found.push({ pid, command: named(pid, command), cwd });
   }
   return found;
 }
@@ -146,7 +156,7 @@ export async function survivors(known, mark, { patience = 2000 } = {}) {
     const there = new Map(known.filter((k) => k.born && born(k.pid) === k.born).map((k) => [k.pid, k.born]));
     for (const pid of carrying(mark)) if (!there.has(pid)) there.set(pid, born(pid));
     const left = [...there].filter(([pid, at]) => at && pid !== process.pid && !/^Z/.test(ps("stat", pid)));
-    if (left.length === 0 || Date.now() - from >= patience) return left.map(([pid, at]) => ({ pid, born: at, command: ps("comm", pid).split("/").at(-1), what: ps("command", pid).slice(0, 80) }));
+    if (left.length === 0 || Date.now() - from >= patience) return left.map(([pid, at]) => ({ pid, born: at, command: named(pid, ps("comm", pid).split("/").at(-1)), what: ps("command", pid).slice(0, 80) }));
   }
 }
 
