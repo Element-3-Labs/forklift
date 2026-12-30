@@ -102,7 +102,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | --- | --- |
 | `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder |
 | `check` | Runs the project's checks. What passed on the same code isn't run again |
-| `run <task>...` | Runs these tasks of `forklift.json` |
+| `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
 | `demo` | Starts the program that shows the result to the person, and prints its address (`--stop`: stops it) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
@@ -328,7 +328,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
 | `tasks` | See below |
 | `check` | The tasks before a merge, in order, the quickest first |
-| `full` | The tasks that run everything. Without it, those of `check` |
+| `full` | The tasks that run everything. Without it, those of `check`. One that is only here is refused in the worktree of a task |
 
 | Of a task | Meaning |
 | --- | --- |
@@ -430,6 +430,11 @@ Programs outlive the folder they were started in. `forklift status` lists those 
 | Once a day | `forklift full --due`, after landing: everything, on the open release or main, after everyone else's work | No |
 | Before a release | Everything, on the exact commit of the release: `forklift release publish` does it | Yes |
 
+- **A worktree never runs the whole suite**, nor does a merge: only the tests about the change, and those that failed. Only a suite that
+  takes seconds may run whole. The whole suite has a worktree of its own, `full`. forklift refuses there what only `full` names, and `forklift doctor` names a check that takes more than a
+  minute to run everything.
+- **What failed in the full run is run again by every check** until a full run passes. Its names are in `FORKLIFT_FAILED`, one on
+  each line: the command that chooses the tests adds them to its choice.
 - **Finish a batch of edits, then run `check` once**, rather than one command after each edit.
 - **A shared element** (core module, component used everywhere, style, lock file) needs more than its own tests: a few
   *guard* tests that visit every page or call every route, and check that each opens and works.
@@ -849,6 +854,8 @@ shared module.
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
+- Never run the whole suite in a worktree: only the tests about your change, and those that failed. The full run has a worktree of its
+  own (`forklift full`).
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
@@ -1005,13 +1012,14 @@ files. Then map each changed file to tests:
 | Code of one feature | The tests of that feature |
 | A component used by a few pages | The tests of those pages |
 | A component, style or hook used everywhere | A few "guard" tests that visit every page |
-| A shared module | The tests of the features that use it; everything when most of them do |
-| Lockfile, build settings, code that everything stands on | Everything, or the guards for slow browser tests |
+| A shared module | The tests of the features that use it; the guards when most of them do |
+| Lockfile, build settings, code that everything stands on | The guards |
 | Documents, translations | Nothing |
 | A generated file (API client, schema, types) | Nothing: what it is generated from chooses the tests |
 | Only lines that declare a module (`mod x;`, a line of an index file) | Nothing: the module's own file chooses |
 | Only the value of corners or colors | Only the tests that measure them |
-| A file with no known mapping | Everything, and say so |
+| A file with no known mapping | The guards, and say so: the full run does the rest |
+| None: a test named in `FORKLIFT_FAILED` | Itself, whatever changed |
 
 - Prefer the tool's own graph when it has one (`vitest --changed`, `jest --findRelatedTests`,
   `nx affected`, `turbo --affected`, `bazel`). For browser or API tests, which no import graph
@@ -1069,14 +1077,13 @@ git ls-files --others --exclude-standard      # new files
 3. A document, a translation, a unit test, a generated file: nothing. List the generated files by name.
 4. A file where only corner or color values changed: only the tests that measure those (see further). A
    file where only module declarations were added or removed: nothing (see further).
-5. A lockfile, build setting or test setting: the guards and the sign-in test, or everything if that
-   is affordable.
+5. A lockfile, build setting or test setting: the guards and the sign-in test.
 6. A file in a feature's folder: the tests named after the feature. For a page, also the guards that
    measure pages.
 7. A shared component or module: follow the imports up to the pages or features that use it. Up to about
-   4, apply rule 6 to each. More, or none found: the guards for browser tests, everything for the others.
+   4, apply rule 6 to each. More, or none found: the guards.
    Do it on the server too: a new shared file, whose name no test has, is otherwise unknown.
-8. Anything else: everything (or the guards and the sign-in test for slow browser tests), and add the
+8. Anything else: the guards and the sign-in test, and add the
    file to `unknown` so that the command prints it.
 
 The **guards** are three to five tests that walk every page and check what a shared change can break:

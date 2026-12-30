@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { ok, refused, setup } from "./helpers.mjs";
+
+const some = { run: 'echo "some [$FORKLIFT_FAILED]" >> "$LOG"' };
+
+test("the tasks that only the full run has are refused in the worktree of a task", (t) => {
+  const p = setup(t, { tasks: { some, all: { run: 'echo all >> "$LOG"' } }, check: ["some"], full: ["some", "all"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  refused(p.w(dir, "run", "all"), /all is only for the full run.*forklift check/);
+  refused(p.w(dir, "queue", "--", 'echo all >> "$LOG"'), /only for the full run/);
+  ok(p.w(dir, "run", "some"));
+  ok(p.w(p.root, "full"));
+  assert.equal(p.runs(), "some []\nsome []\nall\n");
+});
+
+test("the tests that failed in the full run are given to each task, until they pass there", (t) => {
+  // As `node --test` prints them.
+  const all = { run: 'if test -e bad; then echo "✖ it adds up (1.5ms)"; exit 1; fi; echo "✔ it adds up (1.5ms)"' };
+  const p = setup(t, { tasks: { some: { ...some, inputs: ["."] }, all }, check: ["some"], full: ["all"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  ok(p.w(dir, "check"));
+  p.commit(p.root, "bad", "");
+  assert.equal(p.w(p.root, "full").status, 1);
+  ok(p.w(dir, "check"));
+  p.commit(dir, "other.txt", "x");
+  refused(p.w(dir, "land"), /These failed[\s\S]*it adds up/);
+  p.git(dir, "rebase", "-q", "main");
+  p.git(dir, "rm", "-q", "bad");
+  p.git(dir, "commit", "-qm", "repair");
+  ok(p.w(dir, "land", "--fix"));
+  ok(p.w(p.root, "full"));
+  p.commit(dir, "more.txt", "x");
+  ok(p.w(dir, "check"));
+  assert.equal(p.runs(), "some []\nsome [it adds up]\nsome [it adds up]\nsome []\n");
+});
+
+test("doctor names a check that runs a long suite whole", (t) => {
+  const p = setup(t);
+  const about = () => p.w(p.root, "doctor").stdout.match(/. The worktrees only run.*(\n {4}.*)?/)[0];
+  assert.match(about(), /^✓/);
+  const took = (seconds) => {
+    const file = join(p.root, ".git/forklift/times/check.json");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ seconds, tests: 80 }));
+  };
+  took(5);
+  assert.match(about(), /^✓/, "seconds are fine");
+  took(120);
+  assert.match(about(), /^✗[\s\S]*check runs every test/);
+});

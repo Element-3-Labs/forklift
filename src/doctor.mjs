@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { kind, working } from "./branches.mjs";
 import { copies } from "./init.mjs";
 import { lastFull } from "./land.mjs";
-import { git, tryGit, worktrees } from "./project.mjs";
+import { git, readJson, tryGit, worktrees } from "./project.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
 
@@ -47,6 +47,12 @@ export function doctor(p) {
   say(tests.length > 0, "Tests are part of the checks", "tests", 'Add a task that runs the tests, and name it in "check".');
   say(tests.length === 0 || tests.some(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
   say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
+  // By the time it last took: a suite of seconds may always run whole.
+  const whole = settings.full.length > 0 ? [] : settings.check.filter((c) => {
+    const { seconds, tests: count } = readJson(join(p.state, "times", `${c}.json`)) ?? {};
+    return count > 0 && seconds > 60 && !/related|changed|affected/i.test(settings.tasks[c].run);
+  });
+  say(whole.length === 0, "The worktrees only run the tests about their change", "choosing-tests", `${whole.join(", ")} runs every test in each worktree and each merge: put a task that chooses in "check", and this one in "full".`);
   const full = lastFull(p, working(p));
   const days = full ? (Date.now() - full.at) / 86_400_000 : null;
   say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");

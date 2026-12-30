@@ -3,7 +3,9 @@
   "worktrees": 3,
   "places": 2,
   "tasks": {
+    "related": { "run": "npm run test:related", "heavy": true },
     "test": { "run": "npm test", "inputs": ["."], "tools": ["node -v"], "heavy": true }
   },
-  "check": ["test"]
+  "check": ["related"],
+  "full": ["test"]
 }

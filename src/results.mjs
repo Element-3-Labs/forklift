@@ -6,7 +6,7 @@ import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { basename, dirname, join } from "node:path";
 import { note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
-import { placeOf, readJson, share, writeJson } from "./project.mjs";
+import { placeOf, readJson, Refused, share, tryGit, writeJson } from "./project.mjs";
 import { turn } from "./queue.mjs";
 import { treeOf } from "./rescue.mjs";
 
@@ -78,6 +78,24 @@ async function placeFor({ settings, state }, at, name, { tests, expected, last }
   };
 }
 
+/** The tasks that only the full run does: they run every test, whatever changed. */
+export const onlyFull = ({ full, check }) => full.filter((n) => !check.includes(n));
+
+/** Refuses these tasks, or the command of one, in the worktree of a task: that runs the tests about its change, and those that failed. */
+export function notInLane(p, { names = [], command }) {
+  if (!/^lane-\d+$/.test(placeOf(p, p.here).FORKLIFT_LANE)) return;
+  const wrong = onlyFull(p.settings).filter((n) => names.includes(n) || p.settings.tasks[n].run === command);
+  if (wrong.length > 0)
+    throw new Refused(`${wrong.join(", ")} is only for the full run: a task runs the tests about its change, and those that failed (forklift check). Everything runs in a worktree of its own: forklift full.`);
+}
+
+/** The names of the tests that failed in the last full run of each branch that is still there. */
+export function failedTests(p) {
+  const { results } = readJson(join(p.state, "lanes", "full.json")) ?? {};
+  const failed = Object.entries(results ?? {}).filter(([b, r]) => r && !r.ok && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${b}`) !== null);
+  return [...new Set(failed.flatMap(([, r]) => r.tests ?? []))];
+}
+
 /** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
 export async function runTask(project, name, at, { last = false, output, of } = {}) {
   const { settings, state, cache } = project;
@@ -85,7 +103,8 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   const version = () => {
     if (!task.inputs) return null; // it decides by itself what to run again
     const tools = (task.tools ?? []).map((t) => execFileSync(t, { cwd: at, shell: true, encoding: "utf8" }));
-    return hashOf(at, task.inputs, [task.run, ...tools]);
+    // What failed in the full run is to be run, also where the same files passed before.
+    return hashOf(at, task.inputs, [task.run, ...tools, ...(env.FORKLIFT_FAILED ? [env.FORKLIFT_FAILED] : [])]);
   };
   const kept = (key) => join(cache, "results", name, key);
   const reuse = (key) => {
@@ -100,6 +119,9 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   };
   const start = Date.now();
   const times = join(state, "times", `${name}.json`);
+  const env = placeOf(project, at);
+  // The full run does everything anyway, and must not depend on the one before.
+  env.FORKLIFT_FAILED = env.FORKLIFT_LANE === "full" ? "" : failedTests(project).join("\n");
   const key = version();
   const before = readJson(times);
   const skipped = (waited) => {
@@ -108,7 +130,6 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   };
   if (reuse(key)) return skipped(0);
   let free = () => {};
-  const env = placeOf(project, at);
   // Nobody edits in these two: what only speeds up the next edit is left out.
   if (["landing", "full"].includes(env.FORKLIFT_LANE)) for (const [v, value] of Object.entries(settings.checkEnv)) env[v] = process.env[v] || String(value);
   const id = randomUUID();

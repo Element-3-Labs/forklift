@@ -1,0 +1,126 @@
+// `npm run test:related`: the tests about what this branch changes, those that failed in the last full run, and no other.
+//   --list    what would run, and why        --force   also what passed on the same files
+// The whole suite (`npm test`) runs in the full run and before a release. A change that can't be placed runs the guards.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { run } from "node:test";
+import { spec } from "node:test/reporters";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** What goes through forklift from one end to the other: for what everything stands on. */
+export const GUARDS = ["help", "lanes", "land", "tasks"];
+
+/** The tests about a module, besides those with its name (`release`: also `release-publish`). */
+export const ABOUT = {
+  branches: ["merged-branches", "merged-branches-server", "release", "release-publish", "release-sync"],
+  events: ["stats", "learn"],
+  guide: ["init", "update"],
+  doctor: ["doctor", "chosen-tests"],
+  init: ["doctor", "hook", "update"],
+  land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync"],
+  lanes: ["clean", "follow-in-the-way", "land", "prepare", "remove", "reporting"],
+  presets: ["init", "land", "reuse"],
+  programs: ["lanes", "remove"],
+  progress: ["follow", "reporting", "stats"],
+  project: [...GUARDS, "init", "prepare", "queue"],
+  queue: ["land-together", "tasks"],
+  rescue: ["branches", "remove"],
+  results: ["chosen-tests", "full", "prepare", "queue", "stats", "tasks"],
+  shell: ["hook"],
+  space: ["clean"],
+};
+
+/** `{ tests: Map(test -> the file that asks for it), unknown }` for these changed files. `all`: the names of the tests. */
+export function related(changed, all) {
+  const tests = new Map();
+  const unknown = [];
+  const add = (names, file) => names.filter((n) => all.includes(n) && !tests.has(n)).forEach((n) => tests.set(n, file));
+  for (const file of changed) {
+    const name = basename(file).replace(/(\.test)?\.mjs$/, "");
+    if (/^test\/.*\.test\.mjs$/.test(file)) add([name], file);
+    else if (/^src\/.*\.mjs$/.test(file)) {
+      const own = [...all.filter((t) => t === name || t.startsWith(`${name}-`)), ...(ABOUT[name] ?? [])];
+      if (own.length === 0) unknown.push(file);
+      add(own.length > 0 ? own : GUARDS, file);
+    } else if (file === "README.md") add(["guide"], file); // the guides are parts of it
+    else if (/\.md$|^assets\/|^\.github\/|^\.claude\/|^\.gitignore$/.test(file)) continue;
+    else {
+      if (!/^(bin\/forklift\.mjs|test\/helpers\.mjs|package\.json|forklift\.json|scripts\/related\.mjs)$/.test(file)) unknown.push(file);
+      add(file.startsWith("scripts/") ? ["related"] : GUARDS, file);
+    }
+  }
+  return { tests, unknown };
+}
+
+/** The test files that hold these tests, by the names that a run printed. */
+export const holding = (names, texts) => Object.keys(texts).filter((t) => names.some((n) => texts[t].includes(n)));
+
+const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 }).trim();
+const lines = (text) => text.split("\n").filter(Boolean);
+
+/** What changed since this branch left main or a release, whichever is closest; also what isn't committed. */
+function changedFiles() {
+  const [base] = lines(git("for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/heads/release"))
+    .map((ref) => git("merge-base", "HEAD", ref))
+    .map((at) => ({ at, far: Number(git("rev-list", "--count", `${at}..HEAD`)) }))
+    .sort((a, b) => a.far - b.far);
+  if (!base) throw new Error("No main or release branch here to compare with.");
+  return [...new Set([...lines(git("diff", "--name-only", "--no-renames", base.at)), ...lines(git("ls-files", "-o", "--exclude-standard"))])];
+}
+
+/** What passed, for every worktree: a test runs again once a file that asks for it differs. */
+function memory(all) {
+  const dir = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "forklift-tests");
+  const files = lines(git("ls-files", "-co", "--exclude-standard")).filter((f) => existsSync(join(ROOT, f)));
+  const asks = files.map((f) => [f, related([f], all).tests]);
+  const keyOf = (test) => {
+    const hash = createHash("sha256").update(process.version);
+    for (const [f, tests] of asks) if (tests.has(test)) hash.update(`\0${f}\0`).update(readFileSync(join(ROOT, f)));
+    return join(dir, `${test}-${hash.digest("hex").slice(0, 20)}`);
+  };
+  return {
+    keyOf,
+    keep(marks) {
+      mkdirSync(dir, { recursive: true });
+      for (const m of marks) writeFileSync(m, "");
+      const old = readdirSync(dir).map((f) => ({ f, at: statSync(join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0 })).sort((a, b) => b.at - a.at);
+      for (const { f } of old.slice(1000)) rmSync(join(dir, f), { force: true });
+    },
+  };
+}
+
+async function main(args) {
+  const all = readdirSync(join(ROOT, "test")).filter((f) => f.endsWith(".test.mjs")).map((f) => f.replace(".test.mjs", ""));
+  const fileOf = (t) => join(ROOT, "test", `${t}.test.mjs`);
+  const { tests, unknown } = related(changedFiles(), all);
+  for (const f of unknown) console.log(`Nothing says which tests are about ${f}: the general ones run. Place it in scripts/related.mjs.`);
+  const { keyOf, keep } = memory(all);
+  const passed = args.includes("--force") ? [] : [...tests.keys()].filter((t) => existsSync(keyOf(t)));
+  for (const t of passed) tests.delete(t);
+  if (passed.length > 0) console.log(`Passed already on the same files: ${passed.join(", ")}.`);
+  const failed = lines(process.env.FORKLIFT_FAILED ?? "");
+  for (const t of holding(failed, Object.fromEntries(all.map((n) => [n, readFileSync(fileOf(n), "utf8")])))) tests.set(t, "failed in the last full run");
+  for (const [t, why] of tests) console.log(`  ${t.padEnd(24)} ${why}`);
+  console.log(`${tests.size} of ${all.length} test files.`);
+  if (tests.size === 0 || args.includes("--list")) return;
+
+  const before = new Map([...tests.keys()].map((t) => [t, keyOf(t)]));
+  const [good, bad] = [new Set(), new Set()];
+  const nameOf = (e) => basename(e.file ?? "").replace(".test.mjs", "");
+  const stream = run({ files: [...tests.keys()].map(fileOf), concurrency: true });
+  stream.on("test:pass", (e) => good.add(nameOf(e)));
+  stream.on("test:fail", (e) => bad.add(nameOf(e)));
+  stream.compose(spec).pipe(process.stdout);
+  await new Promise((resolve, reject) => stream.on("end", resolve).on("error", reject));
+  // Not those edited meanwhile: what passed isn't what is there.
+  keep([...before].filter(([t, key]) => good.has(t) && !bad.has(t) && keyOf(t) === key).map(([, key]) => key));
+  const silent = [...tests.keys()].filter((t) => !good.has(t) && !bad.has(t));
+  if (silent.length > 0) console.error(`No test ran in ${silent.join(", ")}.`);
+  if (bad.size > 0 || silent.length > 0) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

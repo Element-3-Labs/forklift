@@ -6,6 +6,7 @@ import { checkMerge, contains, ownCommits, targets, working } from "./branches.m
 import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.mjs";
 import { programsIn } from "./programs.mjs";
 import { git, openAt, readJson, Refused, settings, tryGit, writeJson } from "./project.mjs";
+import { events } from "./events.mjs";
 import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
 
@@ -198,7 +199,7 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
   try {
     const full = lastFull(p, to);
     if (full && !full.ok && !fix)
-      throw new Refused(`The full checks fail on ${to} since ${full.commit.slice(0, 8)} (${full.failed}). Repair that first: land the repair with --fix.`);
+      throw new Refused(`The full checks fail on ${to} since ${full.commit.slice(0, 8)} (${full.failed}). Repair that first: land the repair with --fix.${full.tests ? `\nThese failed, and forklift check runs them too:\n${full.tests.map((n) => `  ${n}`).join("\n")}` : ""}`);
     const dir = await ready(p);
     for (let i = 0; i < 6; i++) {
       const own = place(p, dir, tip, to);
@@ -266,9 +267,12 @@ export async function full(p, { force = false, due = false, branch = working(p),
     mkdirSync(p.state, { recursive: true });
     const file = openSync(fullLog(p), "w");
     const log = (text) => writeSync(file, text);
+    const began = Date.now();
     // To the end, to know everything that has to be repaired.
     const failed = await runTasks(mine, names, dir, { last: true, all: true, log }).finally(() => closeSync(file));
-    const result = { commit, ok: !failed, failed, at: Date.now() };
+    // Each task that follows runs these too, until they pass here.
+    const tests = events(p, began).filter((e) => e.kind === "task" && e.where === FULL && !e.ok).flatMap((e) => e.failed ?? []);
+    const result = { commit, ok: !failed, failed, at: Date.now(), ...(tests.length > 0 ? { tests } : {}) };
     keepFull(p, branch, result);
     save(p, FULL, { givenAt: Date.now() });
     return { ...result, branch };

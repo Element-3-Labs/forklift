@@ -8,6 +8,8 @@ shared module.
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
+- Never run the whole suite in a worktree: only the tests about your change, and those that failed. The full run has a worktree of its
+  own (`forklift full`).
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the

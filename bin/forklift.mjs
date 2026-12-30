@@ -21,7 +21,7 @@ import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
-import { queued, runTasks } from "../src/results.mjs";
+import { notInLane, queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
@@ -39,7 +39,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   give [--keep]      gives this worktree back, and removes its merged branch, also on the server
                      (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
-  run <task>...      these tasks of forklift.json, here
+  run <task>...      these tasks of forklift.json, here; in a task's worktree, not those that only "full" names
   demo [--stop]      starts the program that shows the result to the person ("demo" in forklift.json)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
                      checks it, then moves that one (--fix: a repair, while the full run fails)
@@ -103,7 +103,9 @@ async function main() {
     const value = (f) => flags.find((a) => a.startsWith(`--${f}=`))?.slice(f.length + 3);
     const odd = flags.find((a) => !/^--(name=.+|expected=\d+(\.\d+)?|last)$/.test(a));
     if (odd || words.length === 0) throw new Refused("forklift queue [--name=x] [--expected=seconds] [--last] -- <command>");
-    process.exitCode = await queued(project(), words, { name: value("name"), expected: value("expected") && Number(value("expected")), last: flags.includes("--last") });
+    const p = project();
+    notInLane(p, { command: words.join(" ") });
+    process.exitCode = await queued(p, words, { name: value("name"), expected: value("expected") && Number(value("expected")), last: flags.includes("--last") });
     return;
   }
   if (command === "hook") {
@@ -183,6 +185,7 @@ async function main() {
       const wrong = names.find((n) => !p.settings.tasks[n]);
       if (wrong || names.length === 0)
         throw new Refused(`${wrong ? `No task "${wrong}"` : "Nothing to run"}: there are ${Object.keys(p.settings.tasks).join(", ")}.`);
+      if (command === "run") notInLane(p, { names });
       if (await runTasks(p, names, p.here)) process.exitCode = 1;
       return;
     }
