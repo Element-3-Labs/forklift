@@ -590,12 +590,30 @@ much runs at once, and tests fail for no reason.
   `--expected=60` in seconds when the script knows better). What it starts itself runs in the same place, so it never waits for itself.
 - A project whose contributors don't all have Forklift: one small script runs the command through `forklift queue` when it is
   installed, and directly otherwise.
-- **How many places:** two for most computers; one below 24 GB of memory. When memory is short, only one is given anyway.
+- **How many places:** two for most computers; one below 24 GB of memory. When memory is short, only one is given anyway,
+  but a place already given isn't taken back: two long jobs started before memory ran out go on side by side.
 - Each project has its own queue.
 - A command that hides a build (generating a client, starting a development server) belongs in the queue too.
 - Don't give tests more time because the computer is full. Run less at once.
 - When a check is slow, look where the time goes first: waiting, compiling or testing. The cure differs: [queue](#sharing-the-computer),
   [caches](#the-disk-what-to-share-and-what-not) and [structure](#code-that-several-people-can-change-at-once), [choosing-tests](#running-only-the-tests-that-a-change-can-break).
+
+### When the computer is always full
+
+The queue only counts what goes through it. On a computer that stays slow, look at everything that runs, in this order:
+
+1. **Memory before processors.** Once the swap is nearly full, programs wait for the disk, and neither more processors nor a cache helps.
+   Lower `places` to one, and close what nobody uses: containers, simulators, browsers, development servers left behind
+   (`forklift status` lists those of tasks that are gone).
+2. **What runs outside the queue.** A phone simulator, an emulator, a browser opened for a trial or a second test run weighs as much as a
+   build. Put it in the queue too, or wait until the long job ends. An agent stops what it started as soon as it has its answer.
+3. **What watches files.** Search indexing, backups and security software read each file that a build writes. Leave the build folders
+   out of indexing and backups. Security software on a company's computer belongs to those who manage it: ask them to leave these folders out,
+   and never turn it off.
+4. **The same work twice.** See [compile once](#compile-once).
+
+Then do heavy work in fewer, larger batches: finish the edits, check once. A failure seen while the computer was full proves nothing, in either
+direction: find its cause with that test alone, once the computer is calm.
 
 <!-- guide: caches -->
 ## The disk: what to share, and what not
@@ -630,6 +648,13 @@ there can be deleted at any time.
 
 - Several commands may compile the same code with other options or features. Give them all the same, and count the runs
   of the compiler in the detailed output: the short one may name a package only once.
+- **A quick check can cost a whole build.** Some compilers keep the results of "check only", "build" and "test" apart (`cargo check` and
+  `cargo test`, for example). The first quick check in a worktree then goes through every library again. Choose one for daily work, and have
+  `prepare` make a new worktree ready with that one.
+- **The same tools and variables everywhere.** Another compiler version, other flags or another `PATH` can make a cache useless. Start builds with the
+  project's own commands, never with a copy of them typed by hand.
+- **Libraries again and again?** Count what is compiled in a worktree that was ready. If outside libraries are there without a new
+  lock file, compiler or option, find out why before adding any cache.
 - Leave out of a build what the program can read when it runs, in development only: migrations, templates, test data.
   Find it from the folder that the program runs in, never from the path where it was compiled.
 
@@ -658,7 +683,10 @@ What can't be shared is on the disk once for each worktree, so each GB saved the
   Compiler errors, failed tests and panics still name their file and line, and backtraces their functions. Only the lines of the callers in
   a backtrace and the debugger are lost. For the rare run that needs them, which compiles the project's code again:
   `CARGO_PROFILE_DEV_DEBUG=line-tables-only RUST_BACKTRACE=1 cargo test <name>`. Write that in the project's rules for agents.
-- **No second cache on top.** `sccache` saves time, not room: each worktree keeps its `target`, and the cache is added to it.
+- **A second cache on top saves time, not room.** With a compiler cache (`sccache`, `ccache`) each worktree keeps its own build, and the cache is
+  added to it. Leave it out when the disk is the problem. It is worth a trial when worktrees often compile the same outside libraries, their
+  cause is known and can't be removed, and the disk has room. Give it a limit, measure the same build before and after, and remove
+  it if the gain is small. It doesn't help with the project's own large packages, which change each time.
 - **Never one `target` for every worktree** (`CARGO_TARGET_DIR`): see above why.
 
 ### Room
@@ -900,7 +928,9 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 
 | What you see | Look at |
 | --- | --- |
-| Load above the number of processors, or swap in use | [queue](#sharing-the-computer) |
+| Load above the number of processors, or swap in use | [queue](#sharing-the-computer), when the computer is always full |
+| Outside libraries are compiled though the lock file didn't change | [caches](#the-disk-what-to-share-and-what-not), compile once |
+| One processor busy, the others idle, for minutes | [structure](#code-that-several-people-can-change-at-once): one large package |
 | A new worktree takes minutes to be ready | [worktrees](#permanent-worktrees) |
 | The same code is compiled several times | [caches](#the-disk-what-to-share-and-what-not), compile once |
 | One package is compiled for every change | [structure](#code-that-several-people-can-change-at-once) |
@@ -908,6 +938,8 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 | Tests wait for fixed times, or share data | [writing-tests](#writing-tests-that-can-run-alone) |
 | One test takes most of the time | [writing-tests](#writing-tests-that-can-run-alone) |
 | Branches are tested again and again before a merge | [merging](#merging-in-turn) |
+
+One example of what this finds: a full run compiled for 16 minutes and tested for 3. Faster tests would have changed nothing.
 
 Compare before and after with the same change, twice each, with nothing else running. Processor time (`time`) varies less than
 elapsed time on a busy computer. Keep a change only if it helps.
