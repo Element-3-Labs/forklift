@@ -19,6 +19,10 @@ const SILENCE = 30_000;
 const HELP = String.raw`(?!(?:(?!\s--\s)[^;&|\n)])*\s(?:--help|-h)(?=[\s;&|)"']|$))`;
 const LONG = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land|full|run|queue|release\s+(?:publish|sync))\b${HELP}`);
 
+// These say their own lines, for as long as it takes.
+const WAIT = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+wait\b${HELP}`);
+const WATCH = new RegExp(String.raw`(^|[\s;&|(])gh\s+run\s+watch\b${HELP}`);
+
 /** The end of a file, which may be very long. */
 function tail(file, size = 256 << 10) {
   const fd = openSync(file, "r");
@@ -155,6 +159,10 @@ export function hook(input, now = Date.now()) {
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
       return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it shows the person how far it is every 25 seconds, so don't repeat its lines.", input);
+    if (WATCH.test(command))
+      return deny("`gh run watch` doesn't say when a job waits too long for a machine. Use `forklift wait <run>`, with the Monitor tool: it follows the run, and tells you when to look for another way.", input);
+    if (WAIT.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
+      return deny("This can take long, and nobody would hear it. Run `forklift wait` with the Monitor tool: its lines reach the person and you, and you go on working meanwhile.", input);
     return guard(input) ?? gate(input);
   }
   if (event === "SessionStart") {

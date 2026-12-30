@@ -146,6 +146,8 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `watch` | The state of every worktree, live, in a terminal |
 | `progress` | How far what runs here is (`--all`: in every worktree) |
 | `follow` | A progress line every 25 seconds, which the person sees, until what runs here ends |
+| `wait <run>` | Follows a run on GitHub, and says `WAITING TOO LONG` when a job gets no machine (`--limit=minutes`: 5 unless said). It fails when the run fails |
+| `wait "<what>" -- <command>` | The same for anything else, until that command succeeds |
 | `steps <step>...` | Names the steps of a task |
 | `step [n%]` | Goes to the next step, or says how far this one is |
 | `stats` | Where the time went, what was saved, the slowest and the unstable tests (`--days=n`) |
@@ -743,6 +745,50 @@ The queue only counts what goes through it. On a computer that stays slow, look 
 Then do heavy work in fewer, larger batches: finish the edits, check once. A failure seen while the computer was full proves nothing, in either
 direction: find its cause with that test alone, once the computer is calm.
 
+<!-- guide: waiting -->
+## When something makes you wait
+
+A job may wait an hour for a machine that builds in five minutes what this computer builds in ten. Waiting is only right when nothing else gives the
+same result.
+
+```sh
+forklift wait 52766534182                                  # a run on GitHub: gh run list gives its number
+forklift wait "the phone" -- adb get-state                 # anything else: until the command succeeds
+```
+
+It says how it goes every 25 seconds, and after 5 minutes without a machine (`--limit=10`: after 10), then each time the wait has doubled:
+
+```
+🦺 feature/search · ⏳ WAITING TOO LONG - try to find another way: build-mac waits for a machine (macos-15), for 5 min already (forklift guide waiting)
+```
+
+It goes on waiting meanwhile, so nothing is lost by looking. Run it with what shows its lines to you and to the person (in Claude Code, the Monitor
+tool), and go on working.
+
+### Finding another way
+
+Ask what the job is for, then take the first of these that gives it:
+
+1. **Do it here.** Read the job's steps in its workflow, and run the same commands: a Mac builds for macOS and iOS itself, a container or a virtual
+   machine for Linux. Heavy ones go through `forklift queue`.
+2. **Use what exists**: the result of an earlier run on the same commit, or of another job.
+3. **Another machine**: one that is free and gives the same, such as another version of the system. Building for one system on another also works for
+   many languages.
+4. **Only the part that is needed now.** One test or one architecture may answer the question. The rest can wait.
+5. **Another part of the task**, when nothing replaces the job.
+
+Then say it in one line: what waited, for how long, and the way taken. Once it gave the result, stop `forklift wait`, and say what the job was still
+going to prove.
+
+### What stays as it is
+
+- **The same result, not less.** Skipping a check, or calling it passed because it didn't run, is no other way. What was only tried here is said so.
+- **The person still decides** about what they decide otherwise: pushing, publishing, a machine that costs money, stopping a run on the server, and
+  giving out a build made here in place of the server's.
+- **An approval** is asked of the person who gives it. There is no way around it.
+- **The queue of this computer is no such wait.** It is full because the computer is: going around it makes everybody slower. Do another part of
+  the task until your turn comes.
+
 <!-- guide: caches -->
 ## The disk: what to share, and what not
 
@@ -1101,6 +1147,9 @@ shared module.
   newer commits in between two steps, once your work is committed, if they touch the same files or you need them.
 - If a command waits for its turn, let it wait. Start other builds and slow tests with
   `forklift queue -- <command>`, unless the project's own command does it.
+- Never only wait for something outside this computer, such as a Mac on GitHub: look for another way to the same result meanwhile, such as
+  building it here. Wait with `forklift wait` (Monitor tool in Claude Code). When it says `WAITING TOO LONG`, tell the person at once which other
+  way you take, or that there is none and why (`forklift guide waiting`).
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
 - To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
@@ -1481,6 +1530,7 @@ that changed alone doesn't, and two small changes in a row are compared with the
 - Use the server's own cache for downloads and builds, keyed by the lock file and the compiler's version.
 - Check there that generated files are up to date: generate them, then `git diff --exit-code`.
 - Build releases only there, from a tagged commit that passed.
+- A job that gets no machine isn't only waited for: see [waiting](#when-something-makes-you-wait).
 
 ### Only main is deployed
 

@@ -24,6 +24,7 @@ import { busy } from "../src/queue.mjs";
 import { sign, signConsole, signFor } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
+import { waitFor, waitForRun } from "../src/wait.mjs";
 import { failedBefore, notInLane, queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
@@ -65,6 +66,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   step [n%]          the next step, or how far this one is; prints the line to show
   progress [--all]   how far what runs here is (--all: in every worktree)
   follow             a progress line every 25 seconds until what runs here ends, which the person sees
+  wait <run>         follows a run on GitHub, by its number, and says WAITING TOO LONG when a job gets no machine: look for
+                     another way then (--limit=minutes, 5 unless said; wait "<what>" -- <command>: anything else, until
+                     that command succeeds)
   watch              the state of every worktree, live, in a terminal
   done               whether the task can end: nothing uncommitted, not merged, running or not given back
                      (--no-demo="<why>": when the demo would show nothing of the change)
@@ -138,6 +142,19 @@ async function main() {
     const p = project();
     notInLane(asHere(p), { command: words.join(" ") });
     process.exitCode = await queued(p, words, { name: value("name"), expected: value("expected") && Number(value("expected")), last: flags.includes("--last") });
+    return;
+  }
+  if (command === "wait") {
+    const cut = rest.indexOf("--");
+    const words = cut < 0 ? [] : rest.slice(cut + 1);
+    const limit = mine.find((a) => /^--limit=\d+(\.\d+)?$/.test(a))?.slice(8);
+    const what = mine.filter((a) => !/^--limit=\d+(\.\d+)?$/.test(a));
+    if (what.length !== 1 || what[0].startsWith("-") || Number(limit) === 0 || (cut < 0 ? !/^\d+$/.test(what[0]) : words.length === 0))
+      throw new Refused('forklift wait [--limit=minutes] <number of a run on GitHub (gh run list)>, or: forklift wait [--limit=minutes] "<what>" -- <command that succeeds once it is there>');
+    const { here } = project();
+    const how = { limit: limit && Number(limit) };
+    if (cut >= 0) return waitFor(here, what[0], words, how);
+    if (!(await waitForRun(here, what[0], how))) process.exitCode = 1;
     return;
   }
   if (command === "hook") {
