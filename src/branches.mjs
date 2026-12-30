@@ -1,5 +1,6 @@
 // The branches of a project and what may be merged into what: `feature/*` and `fix/*` into a `release/x.y.z`, a release
 // or a `fix/*` into the main branch, and `env/*` is what is deployed. `"flow": false` in forklift.json: any name, all into main.
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { laneState } from "./lanes.mjs";
 import { git, openAt, readJson, Refused, tryGit, writeJson } from "./project.mjs";
@@ -139,20 +140,65 @@ export function tasks(p) {
   }));
 }
 
+/** The server that this project is pushed to, if any. */
+export function remoteOf(p) {
+  const all = git(p.root, "remote").split("\n").filter(Boolean);
+  const own = tryGit(p.root, "config", `branch.${p.settings.main}.remote`);
+  return all.includes(own) ? own : all.includes("origin") ? "origin" : all[0];
+}
+
+/** The server that has the task or release `name`, as far as this computer knows, or null. */
+export function serverOf(p, name) {
+  const remote = remoteOf(p);
+  return remote && ["feature", "fix", "release"].includes(kind(p, name)) && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/remotes/${remote}/${name}`) !== null ? remote : null;
+}
+
+/**
+ * Removes a merged branch here. Returns what removes it on the server too, and says what happened there: apart, because
+ * a server can be slow. It only goes there when the server has nothing that this computer didn't have in it or merge.
+ */
+export function removeBranch(p, name) {
+  const remote = serverOf(p, name);
+  // Every commit it was at: after a rebase, the server still has an earlier one. Git forgets them with the branch.
+  const had = remote ? (tryGit(p.root, "log", "-g", "--format=%H", `refs/heads/${name}`) ?? "").split("\n") : [];
+  git(p.root, "branch", "-q", "-D", name);
+  return () => (remote ? removeThere(p, remote, name, had) : "");
+}
+
+function removeThere(p, remote, name, had) {
+  const ref = `refs/heads/${name}`;
+  const ask = (...args) =>
+    execFileSync("git", args, { cwd: p.root, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
+  try {
+    const at = ask("ls-remote", remote, ref).split("\t")[0];
+    if (!at) {
+      tryGit(p.root, "update-ref", "-d", `refs/remotes/${remote}/${name}`); // someone removed it already
+      return "";
+    }
+    const merged = had.includes(at) || (tryGit(p.root, "cat-file", "-e", `${at}^{commit}`) !== null && applied(p, at));
+    if (!merged) return `${name} stays on ${remote}: it has commits there that were not merged. Tell the person.`;
+    // The lease: refused when someone pushed since it was looked at. No hooks: there is nothing to check in a removal.
+    ask("push", "-q", "--no-verify", `--force-with-lease=${ref}:${at}`, remote, `:${ref}`);
+    return `${name} is removed on ${remote} too.`;
+  } catch (e) {
+    const why = String(e.stderr || e.message).trim().split("\n")[0];
+    return `${name} is still on ${remote} (${why}). Once that is solved: git push ${remote} --delete ${name}`;
+  }
+}
+
 /** Merged branches that are still on the server, as far as this computer knows. */
 function remote(p) {
   const known = git(p.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/remotes").split("\n").filter(Boolean);
   return known.filter((r) => {
     const name = r.replace(/^[^/]+\//, "");
-    return r.includes("/") && name !== "HEAD" && !["main", "env"].includes(kind(p, name)) && !targets(p).includes(name) && mergedInto(p, `refs/remotes/${r}`);
+    return r.includes("/") && name !== "HEAD" && !["main", "env"].includes(kind(p, name)) && !targets(p).includes(name) && applied(p, `refs/remotes/${r}`);
   });
 }
 
-/** Removes the branches of tasks that are merged and that nobody used for a day. Returns their names. */
+/** Removes the branches of tasks that are merged and that nobody used for a day. Returns their names, and what to say about the server. */
 export function removeMerged(p, now = Date.now()) {
   const gone = tasks(p).filter((b) => b.kind && b.kind !== "release" && b.merged && !b.used && now - b.at > DAY);
-  for (const b of gone) git(p.root, "branch", "-q", "-D", b.name);
-  return gone.map((b) => b.name);
+  return { gone: gone.map((b) => b.name), there: gone.map((b) => removeBranch(p, b.name)()).filter(Boolean) };
 }
 
 /** What the person should decide about, a line for each. */
@@ -192,9 +238,12 @@ export function dropBranches(p, names) {
     if (b.used) throw new Refused(`${n} is in use: finish that task first.`);
   }
   return names.map((n) => {
+    const { merged } = all.find((o) => o.name === n);
     const id = mergedInto(p, n) ? null : keepBranch(p, n);
-    git(p.root, "branch", "-q", "-D", n);
-    return `Removed ${n}.${id ? ` Its commits are saved: forklift rescue ${id} <branch>` : ""}`;
+    let there = "";
+    if (merged) there = removeBranch(p, n)();
+    else git(p.root, "branch", "-q", "-D", n);
+    return `Removed ${n}.${there && ` ${there}`}${id ? ` Its commits are saved: forklift rescue ${id} <branch>` : ""}`;
   }).join("\n");
 }
 
@@ -203,8 +252,8 @@ export function keepClean(p) {
   const file = join(p.state, "branches.json");
   if (!p.settings.flow || process.env.CI || Date.now() < (readJson(file)?.until ?? 0)) return;
   writeJson(file, { until: Date.now() + DAY });
-  const gone = removeMerged(p);
-  if (gone.length > 0) console.error(`Removed branches that were merged: ${gone.join(", ")}.`);
+  const { gone, there } = removeMerged(p);
+  if (gone.length > 0) console.error(`Removed branches that were merged: ${[`${gone.join(", ")}.`, ...there].join("\n")}`);
   const ask = toDecide(p);
   if (ask.length > 0)
     console.error(`\nBranches to clean. When your task leaves room for it, ask the person what to do with each, and remove only what they choose

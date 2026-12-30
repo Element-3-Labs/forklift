@@ -105,7 +105,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `run <task>...` | Runs these tasks of `forklift.json` |
 | `demo` | Starts the program that shows the result to the person, and prints its address (`--stop`: stops it) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
-| `give` | Gives the worktree back (`--keep`: with its branch not merged) |
+| `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
 | `done` | Says whether the task can end or waits for the person, and what is left |
 
 **Releases and branches**
@@ -116,7 +116,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `release new <version>` | Creates `release/<version>` from main, and opens it in the main checkout |
 | `release open [version]` | Opens a release in the main checkout, also one that is only on the server |
 | `release sync [version]` | Brings main into the release, checked |
-| `release publish [version]` | Brings main in, runs every check, moves main to the release and tags it. Pushes nothing |
+| `release publish [version]` | Brings main in, runs every check, moves main to the release, tags it, and removes its branch, also on the server. Doesn't push main |
 | `deploy <name>` | Puts main on `env/<name>` on the server, by force (`--force`: also over commits that main doesn't have) |
 | `branches` | The same list as `release` |
 | `branches drop <name>...` | Removes these branches, after saving their commits |
@@ -456,20 +456,24 @@ expects one order where the program allows several.
 | `main` | | Always the latest version that was checked. Receives releases and fixes, nothing else |
 | `release/1.2.0` | main | main, once published. Receives features and fixes |
 | `feature/<name>` | the open release | a release |
-| `fix/<name>` | main, or a release with `--from` | a release, or main: the person chooses |
+| `fix/<name>` | main, when the fault is there too | main, then each open release |
+| `fix/<name>` | a release (`--from`), when the fault is only there | that release |
 | `env/<name>` | | Nothing. It is what runs somewhere, always a commit of main |
 
 forklift refuses other names, and other merges. A project that doesn't want this writes `"flow": false`.
 
 ### A task
 
-1. `forklift take feature/search`. When no release is open, the agent asks the person whether to create one, and which version.
+1. The agent chooses the branch from the request: `feature/*` for something new or changed, `fix/*` for something that doesn't work as it should. For
+   a fix it looks whether main has the fault too, which decides where it starts and where it goes.
+   `forklift take feature/search`. When no release is open, the agent asks the person whether to create one, and which version.
 2. Work, commit, `forklift check`.
 3. `forklift demo` starts what `demo` names, in the worktree, and prints its address. Without such a program (a library, a command), give
    the person the commands to type.
 4. `forklift done`, then ask where to merge it, and end with `**WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
    the next day, in another session.
-5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself. If they want changes, go back to 2.
+5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself.
+   A fix of main: `forklift land --to=main`, then `forklift release sync <version>` for each open release, as `land` reminds. If they want changes, go back to 2.
 
 In Claude Code, the hooks make `land`, `release publish` and `deploy` ask the person with a permission prompt, which names the branch, the target and the commit.
 Other agents only have the rule.
@@ -483,7 +487,8 @@ Other agents only have the rule.
   `forklift release sync` does it at once. On a conflict nothing changes, and it says how to solve it in a `fix/*`.
 - A fix started from a release can go to main alone: only its own commits are taken.
 - `forklift release publish` brings main in, runs everything (`full`) on that commit, moves main to it, makes the tag `v1.2.0`, opens main again and removes
-  the branch. Set the version in the project's own files in a task before. It pushes nothing: ask the person, then push main and the tag.
+  the release's branch, here and on the server. Set the version in the project's own files in a task before. It doesn't push main: ask the person, then push
+  main and the tag at once, since the server no longer has the release.
 
 ### Deploying
 
@@ -493,7 +498,10 @@ refuses to deploy anything else.
 
 ### Clean branches
 
-`give` removes a branch that is merged. Once a day, forklift also removes the merged `feature/*` and `fix/*` that nobody used since the day before, and has the agent
+A branch goes once it is merged, here and on the server: a `feature/*` or `fix/*` with `give`, a release with `release publish`. On the server it stays when
+it has commits that were not merged, such as those that someone else pushed, and forklift says so. When the server can't be reached, it says how to remove it later.
+
+Once a day, forklift also removes the merged `feature/*` and `fix/*` that nobody used since the day before, and has the agent
 ask the person about the others: not merged and still for two weeks, with another name, or merged but still on the server. `forklift branches drop <name>...` removes those they
 choose, after saving their commits.
 
@@ -762,8 +770,8 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
-- Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
-  `forklift give --keep`.
+- Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
+  server. If the work must wait, commit it and run `forklift give --keep`.
 - If a command waits for its turn, let it wait. Start other builds and slow tests with
   `forklift queue -- <command>`, unless the project's own command does it.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
@@ -796,8 +804,12 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 
 `forklift guide branches` has the details.
 
-- Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
-  Main only receives releases and fixes. Never commit, merge or push there by hand.
+- Every new request gets a branch of its own, and you choose which from what is asked: `feature/<name>` for something new or changed,
+  `fix/<name>` for something that doesn't work as it should. Say which you chose. `env/<name>` is what is deployed. There are no other names.
+- A feature is merged into a release. A fix depends on where the fault is: also in main, `forklift take fix/<name>`, landed into main, then
+  brought into each open release with `forklift release sync <version>`; only in a release, `forklift take fix/<name> --from=release/x.y.z`, landed
+  into that release alone. Look in main before you choose, and ask when it isn't clear.
+- Main only receives releases and fixes. Never commit, merge or push there by hand.
 - When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
 - When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
@@ -1189,7 +1201,7 @@ Ideas are in `~/.config/forklift` (`FORKLIFT_CONFIG` moves it), never in the rep
 | Finished results, and the list of projects | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
 | Ideas and the development mode | `~/.config/forklift` (`FORKLIFT_CONFIG` moves it) |
 
-Nothing is sent anywhere, and `forklift` never pushes, except for `forklift deploy`.
+Nothing is sent anywhere, and `forklift` only pushes for `forklift deploy`, and to remove merged branches from the server.
 
 ## Working on forklift
 

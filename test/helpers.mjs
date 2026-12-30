@@ -38,6 +38,13 @@ export function setup(t, more = {}) {
     git(cwd, "add", "-A");
     git(cwd, "commit", "-qm", file);
   };
+  /** A server of its own, as `origin`. Returns its folder. */
+  const server = () => {
+    const dir = join(base, "server.git");
+    git(base, "init", "-q", "--bare", dir);
+    git(root, "remote", "add", "origin", dir);
+    return dir;
+  };
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, ".gitignore"), ".worktrees\nbuild\nout\n");
   writeFileSync(join(root, "forklift.json"), JSON.stringify({
@@ -49,7 +56,7 @@ export function setup(t, more = {}) {
     check: ["check"], ...more,
   }));
   commit(root, "src.txt", "one");
-  return { base, root, env, run, git, w, start, commit, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
+  return { base, root, env, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
 }
 export const ok = (r) => {
   assert.equal(r.status, 0, r.stderr + r.stdout);

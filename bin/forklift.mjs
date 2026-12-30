@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { full, fullLog, land, lastFull } from "../src/land.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
-import { dropBranches, keepClean, list, releases, targets, working } from "../src/branches.mjs";
+import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoOf, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { note, stats } from "../src/events.mjs";
@@ -35,7 +35,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
   take <branch>      a free worktree for feature/<name>, from the open release, or fix/<name>, from main
                      (--from=<branch>: from that one); prints its folder
-  give [--keep]      gives this worktree back (--keep: with its branch not merged)
+  give [--keep]      gives this worktree back, and removes its merged branch, also on the server
+                     (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
   run <task>...      these tasks of forklift.json, here
   demo [--stop]      starts the program that shows the result to the person ("demo" in forklift.json)
@@ -47,7 +48,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      (--name=x, --expected=seconds, --last: after everyone else)
 
   release            the releases and branches; release new <version>, release open (in the main
-                     checkout), release sync (brings main in), release publish (every check, then main moves to it, with a tag)
+                     checkout), release sync (brings main in), release publish (every check, then main moves to it, with a tag,
+                     and its branch is removed, also on the server)
   deploy <name>      puts main on env/<name> on the server, by force (--force: also over commits not in main)
   branches           the same list; branches drop <name>... removes some, after saving their commits
 
@@ -165,7 +167,7 @@ async function main() {
       const name = words[0] ?? laneAt(p, p.here);
       const r = await give(p, name, { keep: has("--keep") });
       startWarming(p, name);
-      return console.log(`${name} is free.${r.kept ? ` The branch ${r.branch} keeps its commits.` : ""}`);
+      return console.log(`${name} is free.${r.kept ? ` The branch ${r.branch} keeps its commits.` : ""}${r.there && ` ${r.there}`}`);
     }
     case "check":
     case "run": {
@@ -191,6 +193,8 @@ async function main() {
       note(p, { kind: "land", ok: true, seconds: (Date.now() - start) / 1000 - (r.waited ?? 0), waited: r.waited, together: r.together });
       notify(p, "merged", `${name} is merged into ${to} (${r.commits} commits)`);
       console.log(`Landed ${r.commits} commits: ${to} is at ${r.commit.slice(0, 8)}.`);
+      if (to === p.settings.main)
+        for (const b of releases(p).filter((b) => !contains(p, b, to))) console.log(`${b} does not have it yet. A fix of ${to} goes there too: forklift release sync ${b.slice(8)}`);
       if (!r.same) console.log(`Work went on in this worktree meanwhile: rebase it on ${to} before going on.`);
       else if (await stopDemo(p, basename(p.here))) console.log("The demo is stopped.");
       return;
@@ -350,12 +354,16 @@ async function main() {
         const lane = laneState(p, basename(p.here));
         const demo = demoOf(p, basename(p.here));
         const head = tryGit(p.here, "rev-parse", "HEAD");
-        const kind = lane.branch?.startsWith("fix/") ? targets(p) : releases(p);
+        const open = releases(p);
+        const { main } = p.settings;
+        const where = !lane.branch?.startsWith("fix/")
+          ? open.join(" or ")
+          : open.length === 0 ? main : `${main} and then ${open.join(", ")} when the fault is in ${main} too (land it into ${main}, then forklift release sync), or only ${open.join(" or ")} when it is only there. Propose the one that fits`;
         if (lane.branch) save(p, basename(p.here), { asked: head });
         console.log("**WAITING FOR VALIDATION**");
         return console.error(`
 Before that line: say what changed, how to try it${demo ? ` (${demo.url})` : " (forklift demo, or the commands to type)"} and what ran with its result.
-Then ask where to merge it: ${kind.join(" or ") || "no release is open, so ask whether to create one"}.
+Then ask where to merge it: ${where || "no release is open, so ask whether to create one"}.
 Only once they agreed: forklift land --to=<branch>. Leave the worktree and the demo as they are until then.`);
       }
       if (u.left.length > 0) {

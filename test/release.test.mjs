@@ -43,6 +43,20 @@ test("a release is published once everything passes on what main becomes", (t) =
   refused(p.w(p.root, "release", "new", "0.9.0"), /v1\.0\.0 is released already.*1\.0\.1, 1\.1\.0, 2\.0\.0/);
 });
 
+test("a published release is removed on the server too, and main waits for the person", (t) => {
+  const p = setup(t, EVERY);
+  const server = p.server();
+  p.git(p.root, "push", "-q", "origin", "main");
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  p.commit(p.root, "a.txt", "a");
+  p.git(p.root, "push", "-q", "origin", "release/1.0.0");
+  const before = p.git(server, "rev-parse", "main");
+  const asked = hook({ hook_event_name: "PreToolUse", tool_name: "Bash", cwd: p.root, tool_input: { command: "forklift release publish 1.0.0", run_in_background: true } });
+  assert.equal(asked.hookSpecificOutput.permissionDecisionReason, "Publish release/1.0.0 into main? release/1.0.0 is then removed, also on origin");
+  assert.match(ok(p.w(p.root, "release", "publish")), /removed on origin too[\s\S]*git push origin main v1\.0\.0$/);
+  assert.equal(p.git(server, "for-each-ref", "--format=%(refname) %(objectname)"), `refs/heads/main ${before}`);
+});
+
 test("deploy puts main on the env branch of the server, and nothing else", (t) => {
   const p = setup(t, { flow: true });
   refused(p.w(p.root, "deploy", "production"), /no server/);

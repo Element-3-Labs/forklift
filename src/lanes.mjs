@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { baseOf, checkName, mergedInto, ownCommits, targets, working } from "./branches.mjs";
+import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, working } from "./branches.mjs";
 import { demoOf, stopDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
 import { git, openAt, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
@@ -160,15 +160,18 @@ export function laneAt(p, here) {
   return name;
 }
 
-/** Gives a lane back. `keep`: leaves a branch that isn't merged, with its commits. */
+/** Gives a lane back, and removes its branch once merged, also on the server. `keep`: leaves one that isn't merged, with its commits. */
 export async function give(p, name, { keep = false } = {}) {
   const dir = realpathSync(laneFolder(p, name));
   const free = await only(p);
+  let branch;
+  let merged;
+  let there = () => "";
   try {
     if (dirty(dir)) throw new Refused(`${name} has uncommitted work: commit it, or remove what isn't needed.\n${dirty(dir)}`);
-    const branch = git(dir, "branch", "--show-current");
+    branch = git(dir, "branch", "--show-current");
     const into = mergedInto(p, git(dir, "rev-parse", "HEAD"));
-    const merged = Boolean(into);
+    merged = Boolean(into);
     if (!merged && !(keep && branch))
       throw new Refused(`${branch || name} has commits that are not in ${targets(p).join(" or ")}: land it, or give it back with --keep, which leaves the branch.`);
     await stopDemo(p, name);
@@ -176,13 +179,13 @@ export async function give(p, name, { keep = false } = {}) {
     if (programs.length > 0) throw new Refused(`Still running in ${name}: ${programs.join(", ")}. Stop what you started there first.`);
     if (branch) {
       git(dir, "switch", "-q", "--detach");
-      if (merged) git(p.root, "branch", "-q", "-D", branch); // its commits are in main or a release: checked just above
+      if (merged) there = removeBranch(p, branch); // its commits are in main or a release: checked just above
     }
     save(p, name, { branch: null, givenAt: Date.now(), last: branch ? { branch, merged, into } : null, asked: null });
-    return { branch, kept: !merged };
   } finally {
     free();
   }
+  return { branch, kept: !merged, there: there() };
 }
 
 const ago = (t) => {

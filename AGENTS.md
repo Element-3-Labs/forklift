@@ -9,8 +9,8 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
-- Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
-  `forklift give --keep`.
+- Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
+  server. If the work must wait, commit it and run `forklift give --keep`.
 - If a command waits for its turn, let it wait. Start other builds and slow tests with
   `forklift queue -- <command>`, unless the project's own command does it.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
@@ -41,8 +41,12 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 
 `forklift guide branches` has the details.
 
-- Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
-  Main only receives releases and fixes. Never commit, merge or push there by hand.
+- Every new request gets a branch of its own, and you choose which from what is asked: `feature/<name>` for something new or changed,
+  `fix/<name>` for something that doesn't work as it should. Say which you chose. `env/<name>` is what is deployed. There are no other names.
+- A feature is merged into a release. A fix depends on where the fault is: also in main, `forklift take fix/<name>`, landed into main, then
+  brought into each open release with `forklift release sync <version>`; only in a release, `forklift take fix/<name> --from=release/x.y.z`, landed
+  into that release alone. Look in main before you choose, and ask when it isn't clear.
+- Main only receives releases and fixes. Never commit, merge or push there by hand.
 - When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
 - When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to

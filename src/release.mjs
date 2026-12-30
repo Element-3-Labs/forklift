@@ -1,6 +1,6 @@
 // Releases: a branch `release/x.y.z` collects tasks, then becomes the main branch, with a tag. `env/*` are the versions
-// that run somewhere: always a commit of main, put there by `deploy`, the only command that pushes.
-import { compare, isVersion, nextVersions, released, releases, releasesElsewhere } from "./branches.mjs";
+// that run somewhere: always a commit of main, put there by `deploy`.
+import { compare, isVersion, nextVersions, released, releases, releasesElsewhere, remoteOf, removeBranch } from "./branches.mjs";
 import { promote, sync } from "./land.mjs";
 import { git, openAt, Refused, tryGit } from "./project.mjs";
 
@@ -72,22 +72,16 @@ export async function publish(p, name, options) {
   const said = [`${branch} is published: ${main} is at ${commit.slice(0, 8)}, with the tag ${tag}.`];
   git(p.root, "tag", "-a", tag, "-m", tag, commit);
   if (open) git(p.root, "switch", "-q", main); // the same files
-  git(p.root, "branch", "-q", "-D", branch); // all of it is in main
+  const there = removeBranch(p, branch)(); // all of it is in main
+  if (there) said.push(there);
   let own;
   try {
     own = JSON.parse(git(p.root, "show", `${commit}:package.json`)).version;
   } catch {}
   if (own && own !== version) said.push(`Careful: package.json says version ${own}, not ${version}.`);
   const remote = remoteOf(p);
-  if (remote) said.push(`Nothing is pushed. Ask the person, then: git push ${remote} ${main} ${tag}`);
-  if (remote && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/remotes/${remote}/${branch}`) !== null) said.push(`${branch} is still on the server. If they agree: git push ${remote} --delete ${branch}`);
+  if (remote) said.push(`${main} and the tag are not pushed. Ask the person, then: git push ${remote} ${main} ${tag}`);
   return { said: said.join("\n"), branch };
-}
-
-function remoteOf(p) {
-  const all = git(p.root, "remote").split("\n").filter(Boolean);
-  const own = tryGit(p.root, "config", `branch.${p.settings.main}.remote`);
-  return all.includes(own) ? own : all.includes("origin") ? "origin" : all[0];
 }
 
 /** Puts main on `env/<name>` on the server, which deploys it. `force`: also when commits there are not in main. */

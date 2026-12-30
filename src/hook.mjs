@@ -3,7 +3,7 @@
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { kind, releases, releasesElsewhere, targets } from "./branches.mjs";
+import { kind, releases, releasesElsewhere, serverOf, targets } from "./branches.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
@@ -81,9 +81,14 @@ function folderOf(input, at) {
 function describe(p, what, words) {
   const { main } = p.settings;
   if (what === "deploy") return `Deploy ${main} (${git(p.root, "log", "-1", "--format=%h %s", main)}) to env/${words.find((w) => !w.startsWith("-"))?.replace(/^env\//, "") ?? "?"}${words.includes("--force") ? ", also over commits that are only there" : ""}?`;
-  if (what !== "land") return `Publish ${words[0] ? `release ${words[0]}` : targets(p).slice(1).join(", ")} into ${main}?`;
+  const after = (branch) => (serverOf(p, branch) ? `. ${branch} is then removed, also on ${serverOf(p, branch)}` : "");
+  if (what !== "land") {
+    const release = words[0] ? `release/${words[0].replace(/^release\//, "")}` : targets(p).slice(1).join(", ");
+    return `Publish ${release} into ${main}?${after(release).slice(1)}`;
+  }
   const to = words.find((w) => w.startsWith("--to="))?.slice(5) ?? "?";
-  return `Merge ${git(p.here, "branch", "--show-current")} into ${to}? It is at ${git(p.here, "log", "-1", "--format=%h %s")}`;
+  const branch = git(p.here, "branch", "--show-current");
+  return `Merge ${branch} into ${to}? It is at ${git(p.here, "log", "-1", "--format=%h %s")}${after(branch)}`;
 }
 
 const ask = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } });

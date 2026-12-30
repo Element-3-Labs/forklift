@@ -51,7 +51,8 @@ test("a fix started from a release goes to main alone, and main comes back into 
   const dir = ok(p.w(p.root, "take", "fix/a", "--from=release/1.0.0"));
   p.commit(dir, "fixed.txt", "x");
   p.commit(dir, "fixed-too.txt", "x");
-  assert.match(ok(p.w(dir, "land", "--to=main")), /Landed 2 commits/);
+  assert.match(p.w(dir, "done").stderr, /main and then release\/1\.0\.0 when the fault is in main too[\s\S]*or only release\/1\.0\.0/);
+  assert.match(ok(p.w(dir, "land", "--to=main")), /Landed 2 commits[\s\S]*release\/1\.0\.0 does not have it yet.*forklift release sync 1\.0\.0/);
   assert.equal(p.git(p.root, "ls-tree", "--name-only", "main"), ".gitignore\nfixed-too.txt\nfixed.txt\nforklift.json\nsrc.txt");
   ok(p.w(dir, "give"));
   assert.match(p.w(p.root, "status").stdout, /release\/1\.0\.0: 1 commits more than main, 2 behind it/);
