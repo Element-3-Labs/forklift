@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { rules } from "../src/guide.mjs";
+import { pointer, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
 import { BIN, ok, setup } from "./helpers.mjs";
@@ -21,6 +21,17 @@ test("the rules are printed by forklift, and given to a session that starts or w
   const old = withHooks({});
   old.hooks.SessionStart[0].matcher = "startup";
   assert.equal(withHooks(old).hooks.SessionStart[0].matcher, "startup|resume|clear|compact");
+});
+
+test("only a request that changes files takes a worktree and a branch, in every text that an agent may read alone", () => {
+  for (const flow of [true, false]) {
+    const text = rules({ flow });
+    const first = text.indexOf("Only a task, which changes files");
+    assert.ok(first > 0 && first < text.indexOf("Start a task with"), "said before the rule to take one");
+    assert.match(text, /start or stop a\s+service[\s\S]*?no `forklift take`, no branch/);
+    assert.match(pointer({ flow }), /changes no file[^\n]*start a service[^\n]*no worktree and no branch/);
+  }
+  assert.doesNotMatch(rules(), /Every new request gets a branch/);
 });
 
 test("update puts the pointer in place of the copied rules, once in what each agent reads, and keeps the project's own text", (t) => {

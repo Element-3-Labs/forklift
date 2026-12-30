@@ -399,6 +399,8 @@ So the folders stay, and only the branch changes. `forklift take <branch>` gives
 
 - **Why it is fast:** git only rewrites the files that differ between two branches, and dates them now. Build tools
   then see exactly what changed, and keep the rest.
+- **Only for changes:** a worktree is for a task that changes files. To start a service, look something up or answer a question, the agent stays where it
+  is, and takes none.
 - **How many:** as many as there are agents that write code at once, not more. Each keeps its own builds on the disk.
 - Nobody edits files in the main checkout, except for a quick change of words or looks: check first that nobody has
   uncommitted work in the same files, and commit only yours.
@@ -544,6 +546,8 @@ run takes.
 forklift refuses other names, and other merges. A project that doesn't want this writes `"flow": false`.
 
 ### A task
+
+A request that changes no file, such as starting a service or a question, is not a task: no branch, no worktree, and none of these steps.
 
 1. The agent chooses the branch from the request: `feature/*` for something new or changed, `fix/*` for something that doesn't work as it should. For
    a fix it looks whether main has the fault too, which decides where it starts and where it goes.
@@ -940,7 +944,8 @@ old. `forklift init` puts this in the project's `AGENTS.md` or `CLAUDE.md`. Don'
 This project uses `forklift`: permanent worktrees, one build queue, merges in turn. **Run `forklift rules` before anything else, and follow what it
 prints**, unless the conversation holds it already. These hold in any case, also where forklift is not installed:
 
-- Work in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
+- Change files only in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
+- A request that changes no file of the project (start a service, look something up, answer a question) takes no worktree and no branch.
 - Merge only with `forklift land`, never by hand.
 - Nothing is merged before the person agrees.
 - Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
@@ -957,6 +962,10 @@ This project uses `forklift`: permanent worktrees, one build queue, merges in tu
 read `forklift guide tests` and `forklift guide writing-tests` before writing tests, and `forklift guide structure` before adding a
 shared module.
 
+- First look at what is asked. Only a task, which changes files of the project to be committed, takes a worktree and a branch. To start or stop a
+  service, run a command, look something up, explain, review or answer, stay in the folder where you are: no `forklift take`, no branch, no new
+  release, no progress lines, no `forklift done`. Start a service with the project's own command, or `forklift demo`, and give its address.
+  When it turns out that files must change, it becomes a task: take the worktree then, before the first edit.
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
@@ -1008,8 +1017,8 @@ shared module.
 
 `forklift guide branches` has the details.
 
-- Every new request gets a branch of its own, and you choose which from what is asked: `feature/<name>` for something new or changed,
-  `fix/<name>` for something that doesn't work as it should. Say which you chose. `env/<name>` is what is deployed. There are no other names.
+- Every new task gets a branch of its own (a request that changes no file gets none), and you choose which from what is
+  asked: `feature/<name>` for something new or changed, `fix/<name>` for something that doesn't work as it should. Say which you chose. `env/<name>` is what is deployed. There are no other names.
 - A feature is merged into a release. A fix depends on where the fault is: also in main, `forklift take fix/<name>`, landed into main, then
   brought into each open release with `forklift release sync <version>`; only in a release, `forklift take fix/<name> --from=release/x.y.z`, landed
   into that release alone. Look in main before you choose, and ask when it isn't clear.
