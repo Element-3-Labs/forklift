@@ -94,10 +94,12 @@ export function settings(root) {
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);
   if (all.demo !== null && typeof all.demo?.run !== "string") throw new Refused(`${file}: "demo" needs a command: { "run": "npm run dev -- --port $FORKLIFT_PORT" }.`);
   if (all.demo) {
-    const { run, url, clean, wait, ...more } = all.demo;
-    if (Object.keys(more).length > 0) throw new Refused(`${file}: "demo" has ${Object.keys(more).join(", ")}: there are run, url, clean, wait.`);
+    const { run, url, clean, wait, pause, ...more } = all.demo;
+    if (Object.keys(more).length > 0) throw new Refused(`${file}: "demo" has ${Object.keys(more).join(", ")}: there are run, url, clean, wait, pause.`);
     if (clean !== undefined && typeof clean !== "string") throw new Refused(`${file}: "clean" of "demo" is a command.`);
     if (wait !== undefined && !(wait > 0)) throw new Refused(`${file}: "wait" of "demo" is a number of seconds.`);
+    if (pause !== undefined && !Array.isArray(pause)) throw new Refused(`${file}: "pause" of "demo" is a list of tasks.`);
+    for (const name of pause ?? []) if (!all.tasks[name]) throw new Refused(`${file}: "pause" of "demo" names the task "${name}", which doesn't exist.`);
   }
   for (const b of all.builds)
     if (!BUILDS[b.kind]) throw new Refused(`${file}: "builds" has the kind "${b.kind}": there are ${Object.keys(BUILDS).join(", ")}.`);

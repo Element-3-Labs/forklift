@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { constants as os } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { pausing } from "./demo.mjs";
 import { events, lasted, note } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, Stopped, tryGit, writeJson } from "./project.mjs";
@@ -143,7 +144,7 @@ export function failedBefore(p, began) {
 }
 
 /** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
-export async function runTask(project, name, at, { last = false, output, of } = {}) {
+export async function runTask(project, name, at, { last = false, output, of, demo } = {}) {
   const { settings, state, cache } = project;
   const task = settings.tasks[name];
   const version = () => {
@@ -194,6 +195,7 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   const left = (programs) => { strays = keepStrays(project, name, programs); };
   try {
     if (task.heavy && reuse(key)) return skipped((began - start) / 1000); // made meanwhile
+    await demo?.pause(name);
     const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news, left });
     const ok = code === 0;
     const seconds = (Date.now() - began) / 1000;
@@ -315,12 +317,13 @@ export async function runTasks(project, names, at, { all = false, log, ...option
   const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
   for (const step of stepsOf(names, project.settings.tasks)) {
     say(`\n▸ ${step.join(", ")}\n`);
+    const demo = pausing(project, at);
     const failed = await Promise.all(
       step.map(async (name) => {
         const parts = [];
         const output = step.length > 1 ? (d) => parts.push(d) : log;
         const of = names.length > 1 ? `${names.indexOf(name) + 1} of ${names.length}` : undefined;
-        const r = await runTask(project, name, at, { ...options, output, of });
+        const r = await runTask(project, name, at, { ...options, output, of, demo });
         if (r.stopped) {
           halted.push(`"${name}" was stopped from outside (${r.stopped})`);
           if (r.strays) strays.push(r.strays);
@@ -331,7 +334,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         if (!r.ok && step.length > 1) (log ?? ((text) => process.stderr.write(signFor(process.stderr, text))))(`\n── ${name}\n${Buffer.concat(parts)}`);
         return r.ok ? null : name;
       }),
-    ).then((all) => all.filter(Boolean).join(", "));
+    ).then((all) => all.filter(Boolean).join(", ")).finally(demo.resume);
     if (failed) wrong.push(failed);
     if (halted.length > 0 || (failed && !all)) break;
   }

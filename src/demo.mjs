@@ -80,6 +80,36 @@ export async function stopDemo(p, name) {
 }
 
 /**
+ * For tasks that can't run beside the demo of the checkout `at`, because both use its folder (`pause` in the settings). `pause(task)`
+ * stops it, with its data left; `resume()` starts it again, if it was stopped here.
+ */
+export function pausing(p, at) {
+  const name = at === p.root ? "main" : basename(at);
+  let paused;
+  return {
+    async pause(task) {
+      if (!p.settings.demo?.pause?.includes(task)) return;
+      paused ??= stopDemo(p, name).then((was) => {
+        if (was) console.log(`The demo is paused while "${task}" runs. It starts again after it, on the same data.`);
+        return was;
+      });
+      await paused;
+    },
+    async resume() {
+      const was = await paused;
+      paused = undefined;
+      if (!was) return;
+      try {
+        console.log(`The demo runs again: ${(await startDemo(p, at)).url}`);
+      } catch (e) {
+        // What the task found counts more.
+        console.error(`The demo did not start again: ${e.message}\nStart it with forklift demo before showing it.`);
+      }
+    },
+  };
+}
+
+/**
  * Stops the demo of the worktree `name` for good, and removes what it made with the project's own command (`clean`). Not in the
  * main checkout: what is there may be the person's. Returns what to say of it, or "".
  */

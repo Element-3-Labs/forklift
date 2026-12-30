@@ -44,7 +44,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   run <task>...      these tasks of forklift.json, here; in a task's worktree, not those that only "full" names
   demo [--restart]   starts the program that shows the result to the person ("demo" in forklift.json), and prints its
                      address; it runs until the task is merged (--restart: on the same data, when it doesn't follow
-                     your changes by itself; --stop: stops it and removes what it made)
+                     your changes by itself; --pause: stops it and keeps its data, for what can't run beside it;
+                     --stop: stops it and removes what it made)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
                      checks it, then moves that one (--fix: a repair, while the full run fails)
   full [--due]       every check on the open release or main, after everyone else's work (--due: unless it passed today;
@@ -90,7 +91,7 @@ const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.tri
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
+const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
 // Options with a value.
 const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=" };
 // After these, whoever ran them hears that the disk runs low.
@@ -254,6 +255,7 @@ async function main() {
     case "demo": {
       const at = demoName(p);
       if (has("--stop")) return console.log((await endDemo(p, at)) || "No demo runs here.");
+      if (has("--pause")) return console.log((await stopDemo(p, at)) ? "The demo is paused, and its data stays: forklift demo starts it again." : "No demo runs here.");
       if (has("--restart")) await stopDemo(p, at);
       const d = await startDemo(p, p.here);
       console.log(`${d.again ? "Runs already" : "Ready"}: ${d.url}`);
