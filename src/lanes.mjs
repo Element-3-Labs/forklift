@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, working } from "./branches.mjs";
+import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, tasks, working } from "./branches.mjs";
 import { demoOf, endDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, worktrees, writeJson } from "./project.mjs";
@@ -209,6 +209,8 @@ export async function take(p, branch, { from } = {}) {
     told = true;
     await sleep(300);
   }
+  const others = otherTasks(p, branch);
+  if (others.length > 0) console.error(`Other tasks are open. If one of them is about the same request, stop here and ask the person which goes on:\n${others.join("\n")}`);
   await install(p, name, dir);
   return dir;
 }
@@ -255,6 +257,25 @@ const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60_000);
   return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
 };
+
+const FORTNIGHT = 14 * 24 * 3600_000;
+const few = (all, n) => `${all.slice(0, n).join(", ")}${all.length > n ? ` and ${all.length - n} more` : ""}`;
+
+/** The tasks beside `branch` that are not merged, with what they say and change: so that nobody starts the same one under another name. */
+function otherTasks(p, branch) {
+  const lanes = new Map(names(p).map((n) => [laneState(p, n).branch, n]));
+  return tasks(p)
+    .filter((t) => t.name !== branch && (lanes.has(t.name) || (!t.merged && Date.now() - t.at < FORTNIGHT)))
+    .map((t) => {
+      const lane = lanes.get(t.name);
+      const own = (...how) => git(p.root, "log", ...how, t.name, "--not", ...targets(p)).split("\n").filter(Boolean);
+      const open = lane && existsSync(laneFolder(p, lane)) ? git(laneFolder(p, lane), "status", "--porcelain", "-uall").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, "")) : [];
+      const files = [...new Set([...open, ...own("--name-only", "--format=")])];
+      const says = own("--format=%s");
+      const steps = lane && stepsIn(p, lane);
+      return `  ${t.name} (${lane ? `${lane}, for ${ago(laneState(p, lane).takenAt)}` : "in no worktree"})${says.length > 0 ? `: ${few(says, 3)}` : steps ? `: ${steps.steps.join(", ")}` : ""}\n    ${files.length > 0 ? `changes ${few(files, 6)}` : "nothing changed yet"}`;
+    });
+}
 
 /** A line for each lane: what it is used for, and what looks forgotten. */
 export function describe(p) {

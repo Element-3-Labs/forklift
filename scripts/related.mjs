@@ -16,7 +16,7 @@ export const GUARDS = ["help", "lanes", "land", "tasks"];
 
 /** The tests about a module, besides those with its name (`release`: also `release-publish`). */
 export const ABOUT = {
-  branches: ["merged-branches", "merged-branches-server", "release", "release-publish", "release-sync"],
+  branches: ["merged-branches", "merged-branches-server", "other-tasks", "release", "release-publish", "release-sync"],
   events: ["learn", "reporting", "stats", "times"],
   guide: ["hook", "init", "rules", "update"],
   demo: ["demo", "demo-pause", "tasks"],
@@ -24,7 +24,7 @@ export const ABOUT = {
   hook: ["release", "rules"],
   init: ["doctor", "hook", "rules", "update"],
   land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
-  lanes: ["clean", "follow-in-the-way", "land", "learn", "prepare", "remove", "reporting", "shells-in-the-way"],
+  lanes: ["clean", "follow-in-the-way", "land", "learn", "other-tasks", "prepare", "remove", "reporting", "shells-in-the-way"],
   presets: ["init", "land", "reuse"],
   programs: ["demo", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
   progress: ["follow", "reporting", "stats"],
