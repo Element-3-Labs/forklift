@@ -171,7 +171,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | Command | What it does |
 | --- | --- |
 | `env` | Ports and a database name for this worktree: `eval "$(forklift env)"` |
-| `help` | The commands, in short |
+| `help [command]` | The commands, in short, or one of them. `<command> --help` says the same, and runs nothing |
 
 `hook` and `warm` are run by Claude Code and by forklift itself.
 
@@ -564,6 +564,7 @@ and moves the target only if everything passed. Until then nobody else lands. Be
 
 - The main branch only ever holds versions that were checked, exactly as they are.
 - After a failure or a conflict nothing changed, and the next branch goes on. Repair in your lane, then land again.
+- Before the checks, it looks whether the checkout of main has changes of its own in the same files: main couldn't move there, and you hear it at once.
 - Use it for every merge. A commit made by hand on main during a landing makes it start again.
 - Small branches land quickly. Land a part as soon as it is useful alone, rather than a week of work at once.
 - No merge commits: the branch's commits are placed on top of main, one after the other. Only main itself is merged, into a release.
@@ -593,6 +594,8 @@ much runs at once, and tests fail for no reason.
 - **How many places:** two for most computers; one below 24 GB of memory. When memory is short, only one is given anyway,
   but a place already given isn't taken back: two long jobs started before memory ran out go on side by side.
 - Each project has its own queue.
+- Two test runs in one worktree go one after the other, also when a place is free: the second would empty the first one's folder of results, or
+  find its server's port taken. Forklift knows them by their name or command (`test`, `spec`, `e2e`), or by the tests it counted last time.
 - A command that hides a build (generating a client, starting a development server) belongs in the queue too.
 - Don't give tests more time because the computer is full. Run less at once.
 - When a check is slow, look where the time goes first: waiting, compiling or testing. The cure differs: [queue](#sharing-the-computer),

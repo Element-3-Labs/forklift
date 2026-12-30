@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { share } from "../src/project.mjs";
 import { next } from "../src/queue.mjs";
+import { runsTests } from "../src/results.mjs";
 import { BIN, ok, refused, setup, until } from "./helpers.mjs";
 
 test("the queue: shortest first, patience, last; and the share of a build", () => {
@@ -47,4 +48,36 @@ test("what a command killed while it wrote leaves is removed, never what a livin
   ok(p.w(p.root, "status"));
   assert.deepEqual(left(gone).filter(existsSync), []);
   assert.deepEqual(left(process.pid).filter((f) => !existsSync(f)), []);
+});
+
+test("a command that runs tests is known by its words", () => {
+  for (const c of ["npm test", "cargo test -p x", "go test -run A", "pnpm test:e2e", "npx playwright", "pytest -q", "cd a && npm run test"]) assert.equal(runsTests("x", c), true, c);
+  for (const c of ["test -d dist && npm run build", "sh -c test -e a", "until test -e a; do sleep 1; done", "npm run build", "deploy latest"]) assert.equal(runsTests("x", c), false, c);
+  assert.equal(runsTests("e2e-related", "node run.mjs"), true, "or by its name");
+});
+
+/** Starts `name` in `dir`: it says that it began, then ends once the file `go` is there. */
+const held = (p, dir, name) => p.start(dir, "queue", `--name=${name}`, "--", "sh", "-c", `echo began-${name} >> "$LOG"; until test -e "${p.base}/go" || ! test -d "${p.base}"; do sleep 0.05; done; echo ended-${name} >> "$LOG"`);
+
+test("two test runs of one worktree take turns, those of two worktrees and other work don't", async (t) => {
+  const p = setup(t, { places: 4 });
+  const [a, b] = ["a", "b"].map((n) => ok(p.w(p.root, "take", n)));
+  const began = () => p.runs().match(/began-\S+/g) ?? [];
+  const waiting = (...dir) => {
+    const at = join(p.root, ".git", "forklift", ...dir);
+    return existsSync(at) ? readdirSync(at).filter((f) => /^wait-\d+$/.test(f)).length : 0;
+  };
+  const first = held(p, a, "e2e-one");
+  await until(() => began().length === 1, first);
+  const second = held(p, a, "unit-tests");
+  await until(() => waiting("tests", "lane-1") === 1, second);
+  // With little memory left there is only one place: these then wait for that, not for the tests.
+  const others = [held(p, b, "e2e-other"), held(p, a, "server")];
+  await until(() => began().length - 1 + waiting("queue") === 2, Promise.race(others));
+  assert.ok(!began().includes("began-unit-tests"));
+  writeFileSync(join(p.base, "go"), "");
+  const all = await Promise.all([first, second, ...others]);
+  assert.deepEqual(all.map((r) => r.status), [0, 0, 0, 0]);
+  assert.deepEqual(all.map((r) => /waiting for the other tests of this worktree/.test(r.out)), [false, true, false, false]);
+  assert.match(p.runs(), /ended-e2e-one[\s\S]*began-unit-tests/);
 });

@@ -53,6 +53,31 @@ const clone = (from, to) => {
   cpSync(from, to, { recursive: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
 };
 
+// The shell's own `test -e file` is none.
+const CONDITION = /(?:^|[;&|(!]|\s-\w*c\s|\b(?:if|until|while|then|do|else)\s)\s*test\s/g;
+/** Whether a command runs tests, from its name and its words. */
+export const runsTests = (name, command) => /(?:^|[^a-z])(?:tests?|specs?|e2e|playwright|cypress|pytest|vitest|jest)(?:[^a-z]|$)/i.test(`${name} ; ${command.replace(CONDITION, " ")}`);
+
+/**
+ * A place for heavy work in the checkout `at`. Two test runs there go one after the other, whatever the free places: they share folders
+ * for results, and servers. `tests`: whether it runs some. Returns what gives the place back.
+ */
+async function placeFor({ settings, state }, at, name, { tests, expected, last }) {
+  const first = !tests
+    ? () => {}
+    : await turn(join(state, "tests", basename(at)), { expected, last, waiting: () => console.log(`${name}: waiting for the other tests of this worktree.`) });
+  const free = await turn(join(state, "queue"), {
+    places: settings.places,
+    expected,
+    last,
+    waiting: () => console.log(`${name}: waiting for its turn (${settings.places} heavy jobs at once).`),
+  });
+  return () => {
+    free();
+    first();
+  };
+}
+
 /** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
 export async function runTask(project, name, at, { last = false, output, of } = {}) {
   const { settings, state, cache } = project;
@@ -92,12 +117,7 @@ export async function runTask(project, name, at, { last = false, output, of } = 
   env.FORKLIFT_RUN = id;
   if (last) env.FORKLIFT_LAST = "1";
   if (task.heavy && !process.env.FORKLIFT_HELD) {
-    free = await turn(join(state, "queue"), {
-      places: settings.places,
-      expected: before?.seconds ?? 300,
-      last,
-      waiting: () => console.log(`${name}: waiting for its turn (${settings.places} heavy jobs at once).`),
-    });
+    free = await placeFor(project, at, name, { tests: before?.tests > 0 || runsTests(name, task.run), expected: before?.seconds ?? 300, last });
     env.FORKLIFT_HELD = "1";
     for (const v of settings.cores) if (!process.env[v]) env[v] = String(share(settings.places));
   }
@@ -146,12 +166,7 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   const asked = Date.now();
   const news = announce(project, name, here, { waiting: true, expected: seconds, before: expected ? undefined : before?.tests });
   const env = { ...placeOf(project, here), FORKLIFT_HELD: "1" };
-  const free = await turn(join(state, "queue"), {
-    places: settings.places,
-    expected: seconds ?? 300,
-    last: last || process.env.FORKLIFT_LAST === "1",
-    waiting: () => console.log(`${name}: waiting for its turn (${settings.places} heavy jobs at once).`),
-  });
+  const free = await placeFor(project, here, name, { tests: before?.tests > 0 || runsTests(name, words.join(" ")), expected: seconds ?? 300, last: last || process.env.FORKLIFT_LAST === "1" });
   for (const v of settings.cores) if (!process.env[v]) env[v] = String(share(settings.places));
   const began = Date.now();
   news.update({ waiting: false, startedAt: began }, true);
