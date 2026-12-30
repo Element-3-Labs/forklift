@@ -6,8 +6,10 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { baseOf, checkName, mergedInto, ownCommits, targets, working } from "./branches.mjs";
+import { demoOf, stopDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
-import { git, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
+import { git, openAt, readJson, Refused, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
 import { notify } from "./notify.mjs";
 import { programsIn } from "./programs.mjs";
@@ -27,7 +29,6 @@ const save = (p, name, change) => writeJson(record(p, name), { ...laneState(p, n
 const names = (p) => Array.from({ length: p.settings.worktrees }, (_, i) => `lane-${i + 1}`);
 
 export const dirty = (dir) => git(dir, "status", "--porcelain");
-const contains = (dir, commit, of) => tryGit(dir, "merge-base", "--is-ancestor", of, commit) !== null;
 
 /** Runs the install commands whose files changed since the last time in this lane. */
 export async function install(p, name, dir) {
@@ -55,7 +56,7 @@ export function ensure(p, name) {
   git(p.root, "worktree", "prune");
   if (!existsSync(join(dir, ".git"))) {
     if (existsSync(dir)) throw new Refused(`${dir} exists but is not a worktree: move it away first.`);
-    git(p.root, "worktree", "add", "--detach", dir, p.settings.main);
+    git(p.root, "worktree", "add", "--detach", dir, working(p));
     save(p, name, { installed: {}, branch: null });
   }
   return realpathSync(dir);
@@ -90,7 +91,7 @@ export async function warm(p, name) {
     const s = laneState(p, name);
     if (s.branch || (s.warming && s.warming !== process.pid && alive(s.warming)) || dirty(dir)) return false;
     save(p, name, { warming: process.pid });
-    if (git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) git(dir, "switch", "-q", "--detach", p.settings.main);
+    if (git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) git(dir, "switch", "-q", "--detach", working(p));
   } finally {
     free();
   }
@@ -104,17 +105,21 @@ export async function warm(p, name) {
 
 const only = (p) => turn(join(p.state, "lanes", "lock"), { expected: 1, every: 50 });
 
-/** Takes a free lane for `branch`, made from the main branch unless it exists. Returns its folder. */
-export async function take(p, branch) {
+/** Takes a free lane for `branch`, made from the release or main (`from`) unless it exists. Returns its folder. */
+export async function take(p, branch, { from } = {}) {
   const { main } = p.settings;
   if (tryGit(p.root, "check-ref-format", "--branch", branch) === null || branch === main)
     throw new Refused(`"${branch}" can't be the name of a task's branch.`);
+  checkName(p, branch);
+  const exists = tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${branch}`) !== null;
+  if (exists && from) throw new Refused(`${branch} exists already: without --from, it goes on where it was.`);
+  const base = exists ? null : baseOf(p, branch, from);
   let name;
   let dir;
   const free = await only(p);
   try {
-    const used = git(p.root, "worktree", "list", "--porcelain").split("\n\n").find((w) => w.split("\n").includes(`branch refs/heads/${branch}`));
-    if (used) throw new Refused(`${branch} is already open in ${used.split("\n")[0].slice("worktree ".length)}.`);
+    const used = openAt(p.root, branch);
+    if (used) throw new Refused(`${branch} is already open in ${used}.`);
     const open = names(p).filter((n) => !laneState(p, n).branch);
     // The one given back last has the freshest builds; a new one is made when none is left.
     const at = (n) => (existsSync(laneFolder(p, n)) ? (laneState(p, n).givenAt ?? 0) : -1);
@@ -136,10 +141,9 @@ export async function take(p, branch) {
       notify(p, "taken", `${branch} can't start: no worktree is free (${p.settings.worktrees} in all)`, { once: 10 });
       throw new Refused([`No free worktree (${p.settings.worktrees} in all).`, ...problems, ...describe(p)].join("\n  "));
     }
-    const exists = tryGit(dir, "rev-parse", "--verify", "-q", `refs/heads/${branch}`) !== null;
     if (exists) git(dir, "switch", "-q", branch);
-    else git(dir, "switch", "-q", "--no-track", "-c", branch, main);
-    save(p, name, { branch, takenAt: Date.now(), last: null });
+    else git(dir, "switch", "-q", "--no-track", "-c", branch, base);
+    save(p, name, { branch, takenAt: Date.now(), last: null, asked: null });
     forget(p, name);
   } finally {
     free();
@@ -163,16 +167,18 @@ export async function give(p, name, { keep = false } = {}) {
   try {
     if (dirty(dir)) throw new Refused(`${name} has uncommitted work: commit it, or remove what isn't needed.\n${dirty(dir)}`);
     const branch = git(dir, "branch", "--show-current");
-    const merged = contains(dir, p.settings.main, "HEAD");
+    const into = mergedInto(p, git(dir, "rev-parse", "HEAD"));
+    const merged = Boolean(into);
     if (!merged && !(keep && branch))
-      throw new Refused(`${branch || name} has commits that are not in ${p.settings.main}: land it, or give it back with --keep, which leaves the branch.`);
+      throw new Refused(`${branch || name} has commits that are not in ${targets(p).join(" or ")}: land it, or give it back with --keep, which leaves the branch.`);
+    await stopDemo(p, name);
     const programs = programsIn(dir);
     if (programs.length > 0) throw new Refused(`Still running in ${name}: ${programs.join(", ")}. Stop what you started there first.`);
     if (branch) {
       git(dir, "switch", "-q", "--detach");
-      if (merged) git(p.root, "branch", "-q", "-D", branch); // its commits are in main: checked just above
+      if (merged) git(p.root, "branch", "-q", "-D", branch); // its commits are in main or a release: checked just above
     }
-    save(p, name, { branch: null, givenAt: Date.now(), last: branch ? { branch, merged } : null });
+    save(p, name, { branch: null, givenAt: Date.now(), last: branch ? { branch, merged, into } : null, asked: null });
     return { branch, kept: !merged };
   } finally {
     free();
@@ -191,13 +197,16 @@ export function describe(p) {
     if (!existsSync(join(dir, ".git"))) return `${n}  not made yet`;
     const s = laneState(p, n);
     if (!s.branch) return `${n}  free${dirty(dir) ? ", but has uncommitted work" : ""}`;
-    const commits = git(dir, "rev-list", "--count", `${p.settings.main}..HEAD`);
+    const head = git(dir, "rev-parse", "HEAD");
+    const commits = ownCommits(p, head);
+    const demo = demoOf(p, n);
+    const asks = `${commits > 0 && s.asked === head ? "; WAITS FOR YOUR VALIDATION" : ""}${demo ? `; demo: ${demo.url}` : ""}`;
     const changes = dirty(dir).split("\n").filter(Boolean).length;
     const touched = Math.max(s.takenAt, Number(git(dir, "log", "-1", "--format=%ct")) * 1000 * (commits > 0), statSync(git(dir, "rev-parse", "--path-format=absolute", "--git-path", "index")).mtimeMs);
     const old = Date.now() - touched > 24 * 3600_000 ? `; nothing for ${ago(touched)}, maybe forgotten` : "";
     const steps = stepsIn(p, n);
     const far = steps ? `; ${overall(steps)}%, step ${steps.at + 1} of ${steps.steps.length}: ${steps.steps[steps.at]}` : "";
-    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${far}${old}`;
+    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${far}${asks}${old}`;
   });
 }
 
@@ -298,19 +307,22 @@ export async function remove(p, which, { ignored = false } = {}) {
 
 /** What would be lost or forgotten if the work at `here` ended now: `{ left, merged, waiting, notes }`. */
 export function unfinished(p, here, active) {
-  const { main } = p.settings;
+  const { flow } = p.settings;
+  const into = targets(p);
   const left = [];
   const notes = [];
   const branch = git(here, "branch", "--show-current");
   const files = dirty(here);
-  const commits = Number(git(here, "rev-list", "--count", `${main}..HEAD`));
-  if (branch === main) {
+  const commits = ownCommits(p, git(here, "rev-parse", "HEAD"));
+  if (into.includes(branch)) {
     if (files) notes.push(`Files not committed in the main checkout. Commit those that are yours:\n${files}`);
     if (active.length > 0) left.push(`still running: ${active.join(", ")}`);
-    return { left, notes, merged: false, waiting: false };
+    return { left, notes, merged: false, waiting: false, validate: false };
   }
   if (files) left.push(`files not committed:\n${files}`);
-  if (commits > 0) left.push(`${commits} commits of ${branch || "no branch"} are not in ${main}: forklift land`);
+  const validate = flow && !files && commits > 0 && active.length === 0;
+  if (commits > 0)
+    left.push(`${commits} commits of ${branch || "no branch"} are not in ${into.join(" or ")}: ${flow ? "the person tries them and says where to merge them (end with **WAITING FOR VALIDATION**)" : "forklift land"}`);
   if (active.length > 0) left.push(`still running: ${active.join(", ")}`);
   const name = basename(here);
   const lane = names(p).includes(name) ? laneState(p, name) : null;
@@ -319,7 +331,7 @@ export function unfinished(p, here, active) {
   const steps = stepsIn(p, name);
   if (steps && steps.at < steps.steps.length - 1) left.push(`steps not done: ${steps.steps.slice(steps.at).join(", ")}`);
   const waiting = !files && (commits > 0 || lane?.last?.merged === false);
-  return { left, notes, waiting, merged: lane?.last?.merged === true };
+  return { left, notes, waiting, validate, merged: lane?.last?.merged === true };
 }
 
 export { save };

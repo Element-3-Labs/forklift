@@ -1,11 +1,21 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
 permissions:
   contents: read
 jobs:
+  branches:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env: { FROM: "${{ github.head_ref }}", TO: "${{ github.base_ref }}" }
+        run: |
+          case "$FROM>$TO" in
+            release/*">main" | fix/*">main" | feature/*">release/"* | fix/*">release/"* | main">release/"*) ;;
+            *) echo "$FROM can't be merged into $TO"; exit 1 ;;
+          esac
   test:
     strategy:
       fail-fast: false

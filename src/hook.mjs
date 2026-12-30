@@ -1,16 +1,17 @@
 // What Claude Code asks before and after its actions (`forklift init` adds it). It keeps the rules that are easy to
 // forget: worktrees go through forklift, the person hears something every 30 seconds, and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { basename } from "node:path";
+import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { kind, targets } from "./branches.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
-import { project } from "./project.mjs";
+import { git, project, tryGit } from "./project.mjs";
 import { line, running } from "./progress.mjs";
 
 const SILENCE = 30_000;
-const LONG = /(^|[\s;&|(])forklift\s+(check|land|full|run|queue)\b/;
+const LONG = /(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land|full|run|queue|release\s+(?:publish|sync))\b/;
 
 /** The end of a file, which may be very long. */
 function tail(file, size = 256 << 10) {
@@ -62,6 +63,74 @@ function deny(reason, input) {
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } };
 }
 
+// What only the person decides.
+const GATED = /(?:^|[\s;&|(/"'])forklift(?:\.mjs)?["']?\s+(land|release\s+publish|deploy)\b([^;&|\n)]*)/g;
+const bare = (word) => word?.replace(/^["']|["']$/g, "");
+
+/** The folder that a command works in: the last one it goes to before `at`. */
+function folderOf(input, at) {
+  let dir = input.cwd;
+  for (const m of input.tool_input.command.slice(0, at).matchAll(/(?:^|[\s;&|(])cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)/g)) {
+    const next = resolve(dir, bare(m[1]));
+    if (existsSync(next)) dir = next;
+  }
+  return dir;
+}
+
+/** What a merge or a deploy would do, in a sentence for the person. */
+function describe(p, what, words) {
+  const { main } = p.settings;
+  if (what === "deploy") return `Deploy ${main} (${git(p.root, "log", "-1", "--format=%h %s", main)}) to env/${words.find((w) => !w.startsWith("-"))?.replace(/^env\//, "") ?? "?"}${words.includes("--force") ? ", also over commits that are only there" : ""}?`;
+  if (what !== "land") return `Publish ${words[0] ? `release ${words[0]}` : targets(p).slice(1).join(", ")} into ${main}?`;
+  const to = words.find((w) => w.startsWith("--to="))?.slice(5) ?? "?";
+  return `Merge ${git(p.here, "branch", "--show-current")} into ${to}? It is at ${git(p.here, "log", "-1", "--format=%h %s")}`;
+}
+
+const ask = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } });
+
+/** The question that Claude Code asks the person before a merge, a release or a deploy, or null. */
+function gate(input) {
+  const asked = [];
+  for (const m of input.tool_input.command.matchAll(GATED)) {
+    const what = m[1].replace(/\s+/g, " ");
+    try {
+      const p = project(folderOf(input, m.index + 1));
+      if (p.settings.flow) asked.push(describe(p, what, m[2].trim().split(/\s+/).filter(Boolean).map(bare)));
+    } catch {
+      asked.push(`Run forklift ${what}${m[2]}?`); // never let through because something can't be read
+    }
+  }
+  return asked.length > 0 ? ask(asked.join("\n")) : null;
+}
+
+/** Keeps the agent from working in main, a release or deployed code with git itself. */
+function guard(input) {
+  for (const m of input.tool_input.command.matchAll(/(?:^|[\s;&|(])git((?:\s+-[cC]\s+(?:"[^"]+"|'[^']+'|\S+))*)\s+(commit|merge|push)\b([^;&|\n]*)/g)) {
+    const at = bare(/-C\s+("[^"]+"|'[^']+'|\S+)/.exec(m[1])?.[1]);
+    const from = folderOf(input, m.index + 1);
+    let p;
+    try {
+      p = project(at ? resolve(from, at) : from);
+    } catch {
+      continue; // not a project of forklift
+    }
+    if (!p.settings.flow) continue;
+    const branch = git(p.here, "branch", "--show-current");
+    const shared = targets(p).includes(branch);
+    if (m[2] === "push") {
+      const words = m[3].trim().split(/\s+/).map(bare);
+      const to = words.filter((w) => !w.startsWith("-")).slice(1).map((w) => w.replace(/^\+/, "").split(":").at(-1).replace(/^refs\/heads\//, ""));
+      if (to.some((b) => kind(p, b) === "env")) return deny("What is deployed only comes from the main branch: `forklift deploy <name>`, once the person agreed.", input);
+      if (shared || words.some((w) => /^--(all|mirror|tags|follow-tags|delete)$/.test(w)) || to.some((b) => ["main", "release"].includes(kind(p, b)) || /^(refs\/tags\/)?v\d/.test(b))) return ask(`Push to the server: git push${m[3]}?`);
+      continue;
+    }
+    // `--abort` and the like leave a merge; the first commit of forklift's own files has nowhere else to go.
+    if (!shared || /--(abort|quit)\b/.test(m[3]) || tryGit(p.root, "cat-file", "-e", `${p.settings.main}:forklift.json`) === null) continue;
+    return deny(`Nothing is ${m[2] === "merge" ? "merged" : "committed"} on ${branch} by hand. Work in a task: \`forklift take feature/<name>\` or \`fix/<name>\`, and merge it with \`forklift land\` once the person agreed.`, input);
+  }
+  return null;
+}
+
 export function hook(input, now = Date.now()) {
   const event = input.hook_event_name;
   const command = input.tool_input?.command ?? "";
@@ -70,7 +139,7 @@ export function hook(input, now = Date.now()) {
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
       return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it gives a line to report every 25 seconds.", input);
-    return null;
+    return guard(input) ?? gate(input);
   }
   if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
     const { said, asked } = lastSaid(input.transcript_path);
@@ -98,7 +167,8 @@ export function hook(input, now = Date.now()) {
     const p = project(input.cwd);
     if (!ends("TASK COMPLETED")) {
       const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
-      if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}${title(text) || "say what to do next"}`);
+      if (ends("WAITING FOR VALIDATION")) notify(p, "validate", `${task(p)}${title(text) || "try it, and say where to merge it"}`);
+      else if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}${title(text) || "say what to do next"}`);
       else if (last.endsWith("?")) notify(p, "needed", `${task(p)}${last.slice(-160)}`);
       return null;
     }

@@ -7,7 +7,7 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
-- Merge with `forklift land`, never by hand. It tests your branch on top of the main branch, then moves it. After a conflict or a
+- Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
   `forklift give --keep`.
@@ -36,4 +36,19 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
   `**TASK COMPLETED**`. If the merge is blocked: `**WAITING FOR MERGE**`, with what blocks it.
 - The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
   to them is open.
+
+### Branches: nothing is merged before the person agrees
+
+`forklift guide branches` has the details.
+
+- Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
+  Main only receives releases and fixes. Never commit, merge or push there by hand.
+- When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
+- When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
+  merge it, end with `**WAITING FOR VALIDATION**`, and leave the worktree as it is.
+- Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
+  other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
+- When they ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
+- Deploy only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
+- When forklift lists branches to clean, ask them what to do with each. Remove only what they choose.
 <!-- forklift: end -->

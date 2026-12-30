@@ -2,8 +2,10 @@
 import { constants, setPriority } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { full, fullLog, land } from "../src/land.mjs";
-import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
+import { full, fullLog, land, lastFull } from "../src/land.mjs";
+import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
+import { dropBranches, keepClean, list, releases, targets, working } from "../src/branches.mjs";
+import { demoOf, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { note, stats } from "../src/events.mjs";
 import { guide } from "../src/guide.mjs";
@@ -14,6 +16,7 @@ import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, tro
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
+import { create, deploy, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
@@ -30,15 +33,23 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   doctor             compares this project with the guidelines, and says what to do
   guide [topic]      the guidelines (forklift guide: the list)
 
-  take <branch>      a free worktree, on a new branch from main; prints its folder
+  take <branch>      a free worktree for feature/<name>, from the open release, or fix/<name>, from main
+                     (--from=<branch>: from that one); prints its folder
   give [--keep]      gives this worktree back (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
   run <task>...      these tasks of forklift.json, here
-  land [--fix]       waits its turn, puts this branch on top of main, checks it, then moves main
-  full [--due]       every check on main, after everyone else's work (--due: unless it passed today;
+  demo [--stop]      starts the program that shows the result to the person ("demo" in forklift.json)
+  land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
+                     checks it, then moves that one (--fix: a repair, while the full run fails)
+  full [--due]       every check on the open release or main, after everyone else's work (--due: unless it passed today;
                      --force: also what ran on the same commit)
   queue -- <command> runs a command when there is a place for heavy work
                      (--name=x, --expected=seconds, --last: after everyone else)
+
+  release            the releases and branches; release new <version>, release sync (brings main in),
+                     release publish (every check, then main moves to it, with a tag)
+  deploy <name>      puts main on env/<name> on the server, by force (--force: also over commits not in main)
+  branches           the same list; branches drop <name>... removes some, after saving their commits
 
   steps <step>...    the steps of the task in this worktree
   step [n%]          the next step, or how far this one is; prints the line to show
@@ -68,7 +79,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
+const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
+// Options with a value.
+const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=" };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -97,9 +110,10 @@ async function main() {
     return;
   }
   if (!command || ["help", "--help", "-h"].includes(command)) return console.log(HELP);
-  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(command === "stats" && /^--days=\d+$/.test(a)) && !(command === "ideas" && a.startsWith("--seen=")));
+  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(VALUES[command] && a.startsWith(VALUES[command]) && (command !== "stats" || /^--days=\d+$/.test(a))));
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
+  const valueOf = (flag) => rest.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) || undefined;
   if (command === "guide") return console.log(guide(words[0]));
   if (command === "dev") {
     if (words.length > 1 || !["on", "off", undefined].includes(words[0])) throw new Refused("forklift dev [on|off]");
@@ -130,7 +144,7 @@ async function main() {
   }
   const p = project();
   register(p);
-  const { main: branch } = p.settings;
+  const inTurn = () => console.log("Another branch is landing: waiting for the turn.");
   const freeGb = () => freeOn(p);
   const tidy = (enough) => {
     const removed = empty(p, enough);
@@ -142,7 +156,7 @@ async function main() {
     case "take": {
       if (words.length !== 1) throw new Refused("Name the branch: forklift take <branch>");
       const start = Date.now();
-      const dir = await take(p, words[0]);
+      const dir = await take(p, words[0], { from: valueOf("--from") });
       note(p, { kind: "take", seconds: (Date.now() - start) / 1000 });
       if (developing()) console.error('Forklift is developed here: when something gets in your way that it could prevent, note it at once: forklift trouble "<what>"');
       return console.log(dir);
@@ -164,26 +178,57 @@ async function main() {
     }
     case "land": {
       const start = Date.now();
+      const to = valueOf("--to") ?? p.settings.main;
       const name = tryGit(p.here, "branch", "--show-current") || basename(p.here);
       let r;
       try {
-        r = await land(p, p.here, { fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
+        r = await land(p, p.here, { to: valueOf("--to"), fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
       } catch (e) {
         note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000 });
         notify(p, "refused", `${name} was not merged: ${e.message.split("\n")[0].replace(`${name} was not landed: `, "")}`);
         throw e;
       }
       note(p, { kind: "land", ok: true, seconds: (Date.now() - start) / 1000 - (r.waited ?? 0), waited: r.waited, together: r.together });
-      notify(p, "merged", `${name} is merged into ${branch} (${r.commits} commits)`);
-      console.log(`Landed ${r.commits} commits: ${branch} is at ${r.commit.slice(0, 8)}.`);
-      if (!r.same) console.log("Work went on in this worktree meanwhile: rebase it on main before going on.");
+      notify(p, "merged", `${name} is merged into ${to} (${r.commits} commits)`);
+      console.log(`Landed ${r.commits} commits: ${to} is at ${r.commit.slice(0, 8)}.`);
+      if (!r.same) console.log(`Work went on in this worktree meanwhile: rebase it on ${to} before going on.`);
+      else if (await stopDemo(p, basename(p.here))) console.log("The demo is stopped.");
       return;
     }
+    case "demo": {
+      if (has("--stop")) return console.log((await stopDemo(p, p.here === p.root ? "main" : basename(p.here))) ? "The demo is stopped." : "No demo runs here.");
+      const d = await startDemo(p, p.here);
+      console.log(`${d.again ? "Runs already" : "Ready"}: ${d.url}`);
+      return console.error(`Its log: ${d.log}. It stops when the task is merged or given back, or with forklift demo --stop.`);
+    }
+    case "release": {
+      const [what, name] = words;
+      if (!what) return console.log(list(p));
+      if (!["new", "sync", "publish"].includes(what) || words.length > 2) throw new Refused("forklift release [new <version> | sync [version] | publish [version]]");
+      if (what === "new") return console.log(create(p, name));
+      if (what === "sync") return console.log(await syncRelease(p, name, { wait: inTurn }));
+      let r;
+      try {
+        r = await publish(p, name, { wait: inTurn });
+      } catch (e) {
+        notify(p, "refused", e.message.split("\n")[0]);
+        throw e;
+      }
+      notify(p, "merged", `${r.branch} is published into ${p.settings.main}`);
+      return console.log(r.said);
+    }
+    case "deploy":
+      if (words.length > 1) throw new Refused("forklift deploy <name>");
+      return console.log(deploy(p, words[0], { force: has("--force") }));
+    case "branches":
+      if (words.length === 0) return console.log(list(p));
+      if (words[0] !== "drop" || words.length < 2) throw new Refused("forklift branches [drop <name>...]");
+      return console.log(dropBranches(p, words.slice(1)));
     case "full": {
       setPriority(constants.priority.PRIORITY_LOW);
       const r = await full(p, { force: has("--force"), due: has("--due") });
-      console.log(`Full checks of ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
-      if (!r.reused) notify(p, r.ok ? "passed" : "failed", r.ok ? `Every test passed on ${branch}` : `The full run failed on ${branch}: ${r.failed}`);
+      console.log(`Full checks of ${r.branch} at ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
+      if (!r.reused) notify(p, r.ok ? "passed" : "failed", r.ok ? `Every test passed on ${r.branch}` : `The full run failed on ${r.branch}: ${r.failed}`);
       process.exitCode = r.ok ? 0 : 1;
       return;
     }
@@ -254,14 +299,20 @@ async function main() {
     case "status": {
       const q = busy(join(p.state, "queue"));
       const l = busy(join(p.state, "landing"));
-      const f = laneState(p, FULL).result;
+      const on = working(p);
+      const f = lastFull(p, on);
       const under = busy(join(p.state, "full")).working.length > 0 ? "under way; before: " : "";
       console.log(describe(p).join("\n"));
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       for (const r of running(p)) console.log(`         ${place(r)}: ${line(r).replaceAll("*", "").replaceAll("__", "")}`);
       console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
-      console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
+      console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${on === p.settings.main ? "" : `${on}, `}${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
       if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
+      for (const r of releases(p)) {
+        const n = (range) => Number(tryGit(p.root, "rev-list", "--count", range));
+        const behind = n(`${r}..${p.settings.main}`);
+        console.log(`release  ${r}: ${n(`${p.settings.main}..${r}`)} commits more than ${p.settings.main}${behind > 0 ? `, ${behind} behind it: forklift release sync` : ""}`);
+      }
       const stale = copies(p.root, p.settings).files.map((f) => f.file);
       if (stale.length > 0) console.log(`update   ${stale.join(", ")} not of this version of forklift: forklift update`);
       const kept = rescued(p).length;
@@ -294,6 +345,18 @@ async function main() {
       const active = running(p).filter((r) => r.from === p.here || r.at === p.here).map((r) => r.name);
       const u = unfinished(p, p.here, p.here === p.root ? [] : active);
       for (const n of u.notes) console.log(`${n}\n`);
+      if (u.validate) {
+        const lane = laneState(p, basename(p.here));
+        const demo = demoOf(p, basename(p.here));
+        const head = tryGit(p.here, "rev-parse", "HEAD");
+        const kind = lane.branch?.startsWith("fix/") ? targets(p) : releases(p);
+        if (lane.branch) save(p, basename(p.here), { asked: head });
+        console.log("**WAITING FOR VALIDATION**");
+        return console.error(`
+Before that line: say what changed, how to try it${demo ? ` (${demo.url})` : " (forklift demo, or the commands to type)"} and what ran with its result.
+Then ask where to merge it: ${kind.join(" or ") || "no release is open, so ask whether to create one"}.
+Only once they agreed: forklift land --to=<branch>. Leave the worktree and the demo as they are until then.`);
+      }
       if (u.left.length > 0) {
         console.log(`Not finished:\n${u.left.map((l) => `- ${l}`).join("\n")}`);
         if (u.waiting) console.log("\nIf something blocks the merge, say what, and end with:\n**WAITING FOR MERGE**");
@@ -345,4 +408,5 @@ try {
 if (ASKING.includes(command) && !process.env.FORKLIFT_RUN)
   try {
     askForSpace(project());
+    if (["take", "give", "land"].includes(command)) keepClean(project());
   } catch {} // said above already

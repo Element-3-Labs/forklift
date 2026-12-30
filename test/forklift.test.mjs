@@ -120,14 +120,14 @@ test("init keeps a project's own checks and its folder of worktrees", (t) => {
 test("a project's first settings land with forklift itself", (t) => {
   const p = repo(t, { "a.txt": "a" });
   const first = p.lane("setup");
-  p.git(p.root, "worktree", "add", "-q", "-b", "setup", first);
+  p.git(p.root, "worktree", "add", "-q", "-b", "fix/setup", first);
   ok(p.w(first, "init"));
   writeFileSync(join(first, "forklift.json"), JSON.stringify({ tasks: { t: { run: "test -e forklift.json" } }, check: ["t"] }));
   p.git(first, "add", "-A");
   p.git(first, "commit", "-qm", "setup");
-  ok(p.w(first, "land"));
+  ok(p.w(first, "land", "--to=main"));
   assert.ok(existsSync(join(p.root, "forklift.json")));
-  ok(p.w(p.root, "take", "next"));
+  ok(p.w(p.root, "take", "fix/next"));
 });
 
 test("init keeps what is there, and can be run again", (t) => {

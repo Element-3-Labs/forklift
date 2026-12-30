@@ -30,6 +30,10 @@ export function worktrees(root) {
   });
 }
 
+/** The folder of the checkout that has `branch` open, if any. */
+export const openAt = (root, branch) =>
+  git(root, "worktree", "list", "--porcelain").split("\n\n").find((w) => w.split("\n").includes(`branch refs/heads/${branch}`))?.split("\n")[0].slice("worktree ".length);
+
 export const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -47,6 +51,7 @@ export function writeJson(file, value) {
 
 const DEFAULTS = {
   main: "main",
+  flow: true,
   folder: ".worktrees",
   worktrees: 4,
   places: 2,
@@ -64,6 +69,7 @@ const DEFAULTS = {
   notify: true,
   hooks: true,
   ports: null,
+  demo: null,
 };
 
 /** Reads the settings of the checkout at `root`. */
@@ -84,6 +90,7 @@ export function settings(root) {
   for (const list of ["check", "full", "prepare"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);
+  if (all.demo !== null && typeof all.demo?.run !== "string") throw new Refused(`${file}: "demo" needs a command: { "run": "npm run dev -- --port $FORKLIFT_PORT" }.`);
   for (const b of all.builds)
     if (!BUILDS[b.kind]) throw new Refused(`${file}: "builds" has the kind "${b.kind}": there are ${Object.keys(BUILDS).join(", ")}.`);
   return all;

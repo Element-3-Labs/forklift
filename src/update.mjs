@@ -1,6 +1,7 @@
 // What forklift copies into projects gets old when forklift changes: `forklift update` refreshes it in all of them.
 import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
+import { targets } from "./branches.mjs";
 import { copies, write } from "./init.mjs";
 import { cacheBase, git, project, readJson, Refused, tryGit, writeJson } from "./project.mjs";
 
@@ -42,7 +43,7 @@ function refresh(root, commit) {
   const more = notes.map((n) => `; ${n}`).join("");
   if (files.length === 0) return `up to date${more}`;
   const branch = git(p.root, "branch", "--show-current");
-  if (branch !== p.settings.main) return `LEFT ALONE: its main checkout is on ${branch || "no branch"}, not on ${p.settings.main}`;
+  if (!targets(p).includes(branch)) return `LEFT ALONE: its main checkout is on ${branch || "no branch"}, not on ${targets(p).join(" or ")}`;
   const names = files.map((f) => f.file);
   const theirs = names.filter((f) => git(p.root, "status", "--porcelain", "--", f) !== "");
   write(p.root, files);

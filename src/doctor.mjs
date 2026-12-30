@@ -3,8 +3,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { kind, working } from "./branches.mjs";
 import { copies } from "./init.mjs";
-import { FULL, laneState } from "./lanes.mjs";
+import { lastFull } from "./land.mjs";
 import { git, tryGit, worktrees } from "./project.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
@@ -14,6 +15,25 @@ const smallDebug = (toml) => {
   const dev = toml.split(/^\s*(?=\[)/m).find((part) => /^\[profile\.dev\]/.test(part)) ?? "";
   return /^\s*debug\s*=\s*(false|0|"none"|"line-(tables|directives)-only")\s*(#.*)?$/m.test(dev);
 };
+
+/**
+ * Why a workflow of GitHub may deploy something else than main, or null. It is read as text: only what is usual is known.
+ * Deployed is what `env/*`, main or a tag `v*` hold; a workflow that others call is up to those.
+ */
+export function deploysOther(text, main = "main") {
+  const lines = text.split("\n").filter((l) => !/^\s*#/.test(l));
+  const body = lines.join("\n");
+  if (!/^\s*(environment:|deploy[\w-]*:\s*$)|^\s*-?\s*(run|uses|name):.*\bdeploy\b(?!\/)|\b(wrangler|vercel|netlify|fly|kubectl|firebase)\b.*\b(deploy|apply)\b/im.test(body)) return null;
+  if (new RegExp(`github\\.ref(_name)?\\s*==\\s*['"](refs/heads/)?(${main}|env/[^'"]+)['"]|startsWith\\(\\s*github\\.ref(_name)?\\s*,\\s*['"](refs/heads/)?env/`).test(body)) return null;
+  const on = /^["']?on["']?:([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(body)?.[1] ?? "";
+  if (/\bworkflow_dispatch\b/.test(on)) return "can be started by hand on any branch";
+  if (/\bpull_request/.test(on)) return "runs for pull requests";
+  if (!/\bpush\b/.test(on)) return null;
+  const names = [...on.matchAll(/^\s*branches:\s*(?:\[([^\]]*)\]|((?:\n\s*-.*)+))/gm)].flatMap((m) => (m[1] ?? m[2]).split(m[1] ? "," : "\n")).map((b) => b.replace(/^\s*-?\s*["']?|["']?\s*$/g, "")).filter(Boolean);
+  if (names.length === 0) return /^\s*tags:/m.test(on) ? null : "runs for every branch";
+  const other = names.filter((b) => b !== main && !b.startsWith("env/"));
+  return other.length > 0 ? `runs for ${other.join(", ")}` : null;
+}
 
 export function doctor(p) {
   const { here: root, settings } = p;
@@ -27,7 +47,7 @@ export function doctor(p) {
   say(tests.length > 0, "Tests are part of the checks", "tests", 'Add a task that runs the tests, and name it in "check".');
   say(tests.length === 0 || tests.some(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
   say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
-  const full = laneState(p, FULL).result;
+  const full = lastFull(p, working(p));
   const days = full ? (Date.now() - full.at) / 86_400_000 : null;
   say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");
   say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
@@ -49,6 +69,15 @@ export function doctor(p) {
   say(stale.length === 0, "The rules and hooks are those of this version of forklift", "agent-rules", `forklift update ${JSON.stringify(p.root)} refreshes ${stale.join(", ")}.`);
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
+
+  if (settings.flow) {
+    const flows = files.filter((f) => /^\.github\/workflows\/.*\.ya?ml$/.test(f)).map((f) => [f, text(f)]);
+    const loose = flows.map(([f, t]) => [f, deploysOther(t, settings.main)]).filter(([, why]) => why);
+    say(loose.length === 0, "Only main is deployed", "ci", `Add the condition of the guide to what deploys: ${loose.map(([f, why]) => `${f} ${why}`).join("; ")}. Read them first: this only looks at the text.`);
+    if (flows.length > 0) say(flows.some(([, t]) => /github\.(head_ref|base_ref)|GITHUB_(HEAD|BASE)_REF/.test(t)), "The server refuses pull requests between the wrong branches", "ci", "Add the job of the guide that checks their names.");
+    const names = git(p.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split("\n").filter((b) => !kind(p, b));
+    say(names.length === 0, "Branches have the names that are used here", "branches", `Ask the person what to do with ${names.join(", ")}: git branch -m <old> feature/<name>, or forklift branches drop <name>.`);
+  }
 
   // The whole debug info of a Rust build is on the disk once for each worktree.
   const heavy = files.filter((f) => /(^|\/)Cargo\.lock$/.test(f)).map((f) => f.replace(/lock$/, "toml")).filter((f) => !smallDebug(text(f)));

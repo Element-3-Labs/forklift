@@ -2,14 +2,15 @@
 // made again is lost: work is saved first (`forklift rescue`), and what can't be saved stays, and is named.
 import { existsSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
+import { kind, mergedInto, targets } from "./branches.mjs";
 import { emptyIn, laneFolder, laneState, remove } from "./lanes.mjs";
 import { DEPENDENCIES } from "./presets.mjs";
-import { git, Refused, tryGit, worktrees } from "./project.mjs";
+import { git, Refused, worktrees } from "./project.mjs";
 import { busy } from "./queue.mjs";
 
 /** Removes the worktrees, their merged branches, the builds of the main checkout and the kept results. Returns what to say. */
 export async function tidy(p) {
-  const { main, folder, warm, tasks } = p.settings;
+  const { folder, warm, tasks } = p.settings;
   if (["queue", "landing", "full"].some((q) => busy(join(p.state, q)).working.length > 0))
     throw new Refused("Something is being built or landed: clean when it has ended (forklift status).");
   const said = [];
@@ -26,7 +27,7 @@ export async function tidy(p) {
       try {
         const r = await remove(p, dir);
         // As when a worktree is given back: a branch whose commits are all in main holds nothing more.
-        const merged = r.branch && r.branch !== main && tryGit(p.root, "merge-base", "--is-ancestor", `refs/heads/${r.branch}`, `refs/heads/${main}`) !== null;
+        const merged = r.branch && !targets(p).includes(r.branch) && kind(p, r.branch) !== "env" && mergedInto(p, `refs/heads/${r.branch}`);
         if (merged) git(p.root, "branch", "-q", "-D", r.branch);
         const branch = !r.branch ? "" : merged ? `; its branch ${r.branch} was merged, and is removed` : `; its branch ${r.branch} stays`;
         said.push(`Removed the worktree ${name}${branch}${r.id ? `; its work is saved: forklift rescue ${r.id} <branch>` : ""}`);

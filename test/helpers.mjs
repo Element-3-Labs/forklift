@@ -41,7 +41,7 @@ export function setup(t, more = {}) {
   git(root, "init", "-q", "-b", "main");
   writeFileSync(join(root, ".gitignore"), ".worktrees\nbuild\nout\n");
   writeFileSync(join(root, "forklift.json"), JSON.stringify({
-    worktrees: 2, keepFree: 0, warm: ["build"],
+    flow: false, worktrees: 2, keepFree: 0, warm: ["build"],
     tasks: {
       check: { run: 'echo run >> "$LOG"; ls | tr "\\n" " " >> "$LOG"; sleep ${SLOW:-0}; test ! -e bad' },
       make: { inputs: ["src.txt"], run: 'echo make >> "$LOG"; mkdir -p out; cp src.txt out/made', outputs: ["out"], heavy: true },

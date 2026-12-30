@@ -1,8 +1,8 @@
 ---
 name: forklift
-description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check and merge a task. Works with any language or framework."
+description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check, show and merge a task, prepare or publish a release, deploy, clean branches. Works with any language or framework."
 user-invocable: true
-argument-hint: "[setup · update · audit · speed · task · ideas · guide] [topic]"
+argument-hint: "[setup · update · audit · speed · task · release · ideas · guide] [topic]"
 ---
 
 Guidelines for a fast, safe workflow, and the `forklift` command that enforces them.
@@ -21,7 +21,8 @@ Read `forklift guide principles` first, once per session. Then only the guides t
 | `update` | `forklift update <the project>`, then "When forklift itself is updated" in `forklift guide existing-project`. All projects only when asked |
 | `audit` | `forklift guide audit` |
 | `speed` | `forklift stats` and `forklift guide speed`, then the guide that it points to |
-| `task` | `forklift guide agent-rules`: take a worktree, work, check, land, give back. `forklift guide reporting`: what to tell the person meanwhile |
+| `task` | `forklift guide agent-rules` and `forklift guide branches`: take a worktree, work, check, show it, land once the person agreed, give back. `forklift guide reporting`: what to tell the person meanwhile |
+| `release` | `forklift guide branches`: create, update, publish or deploy, each once the person agreed |
 | `ideas` | `forklift guide learning`, then `forklift ideas`: show them, build in forklift's own repository those that the person chooses |
 | `guide <topic>` | Read it and apply it to this project |
 

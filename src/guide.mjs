@@ -23,8 +23,11 @@ function sections() {
   return new Map([...found].map(([t, lines]) => [t, lines.join("\n").trim()]));
 }
 
-/** What `forklift init` copies into a project: the block of code in the section about it. */
-export const rules = () => /^```markdown\n([\s\S]*?)\n```$/m.exec(sections().get("agent-rules"))[1];
+/** What `forklift init` copies into a project: the blocks of code in the section about it. The second is about the branches (`flow`). */
+export function rules({ flow = true } = {}) {
+  const [all, branches] = [...sections().get("agent-rules").matchAll(/^```markdown\n([\s\S]*?)\n```$/gm)].map((m) => m[1]);
+  return flow ? `${all}\n\n${branches}` : all;
+}
 
 export function guide(topic) {
   const all = sections();

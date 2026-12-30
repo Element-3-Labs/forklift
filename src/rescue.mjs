@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkName } from "./branches.mjs";
 import { git, Refused, tryGit } from "./project.mjs";
 
 const REFS = "refs/forklift/rescued";
@@ -36,8 +37,15 @@ export function save(p, dir, name) {
       dir, "-c", "user.name=forklift", "-c", "user.email=forklift@localhost",
       "commit-tree", treeOf(dir), "-p", head, "-m", `Work of ${branch || name} that was not committed\n\nKept by forklift before removing ${name}.`,
     );
+  return keep(p, commit, branch || name);
+}
+
+/** Keeps the commits of a branch that is about to be removed. Returns its id. */
+export const keepBranch = (p, branch) => keep(p, git(p.root, "rev-parse", `refs/heads/${branch}`), branch);
+
+function keep(p, commit, name) {
   const day = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-  const base = `${day}-${(branch || name).replace(/[^\w.-]+/g, "-")}`;
+  const base = `${day}-${name.replace(/[^\w.-]+/g, "-")}`;
   let id = base;
   for (let i = 2; tryGit(p.root, "rev-parse", "--verify", "-q", `${REFS}/${id}`) !== null; i++) id = `${base}-${i}`;
   git(p.root, "update-ref", `${REFS}/${id}`, commit);
@@ -57,6 +65,7 @@ export function rescued(p) {
 export function restore(p, id, branch) {
   if (tryGit(p.root, "rev-parse", "--verify", "-q", `${REFS}/${id}`) === null) throw new Refused(`Nothing is kept as "${id}": see forklift rescue.`);
   if (tryGit(p.root, "check-ref-format", "--branch", branch) === null) throw new Refused(`"${branch}" can't be the name of a branch.`);
+  checkName(p, branch);
   if (tryGit(p.root, "branch", branch, `${REFS}/${id}`) === null) throw new Refused(`The branch ${branch} exists already: choose another name.`);
 }
 

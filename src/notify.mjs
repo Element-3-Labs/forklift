@@ -12,6 +12,7 @@ export const KINDS = {
   merged: { icon: "🔀", says: "Merged", sound: "Pop" },
   refused: { icon: "⛔", says: "Not merged", sound: ALERT },
   blocked: { icon: "⏸️", says: "Waiting for merge", sound: ALERT },
+  validate: { icon: "👀", says: "To validate", sound: ALERT },
   needed: { icon: "🙋", says: "Needs you", sound: ALERT },
   taken: { icon: "🚧", says: "No free worktree", sound: ALERT },
   low: { icon: "💾", says: "Disk running low", sound: ALERT },

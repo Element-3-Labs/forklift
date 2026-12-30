@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { deploysOther } from "../src/doctor.mjs";
+import { hook } from "../src/hook.mjs";
+import { ok, refused, setup } from "./helpers.mjs";
+
+const SERVER = `require("node:http").createServer((q, r) => r.end("hello " + process.env.FORKLIFT_LANE)).listen(process.env.FORKLIFT_PORT, "127.0.0.1")`;
+const answers = (url) => fetch(url).then((r) => r.text(), () => null);
+
+test("the person tries the result, then it is merged and the demo stops", async (t) => {
+  const p = setup(t, { flow: true, demo: { run: "node server.cjs & wait", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
+  p.commit(p.root, "server.cjs", SERVER);
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  const dir = ok(p.w(p.root, "take", "feature/a"));
+  t.after(() => p.w(dir, "demo", "--stop"));
+  p.commit(dir, "a.txt", "a");
+  const [, url] = /^Ready: (\S+)$/.exec(ok(p.w(dir, "demo")));
+  assert.equal(await answers(url), "hello lane-1");
+  assert.match(ok(p.w(dir, "demo")), /^Runs already/);
+  const end = p.w(dir, "done");
+  ok(end);
+  assert.equal(end.stdout, "**WAITING FOR VALIDATION**\n");
+  assert.match(end.stderr, new RegExp(`${url}[\\s\\S]*release/1\\.0\\.0`));
+  assert.match(p.w(p.root, "status").stdout, /feature\/a, .*WAITS FOR YOUR VALIDATION; demo: http/);
+  writeFileSync(join(dir, "more.txt"), "x");
+  assert.match(p.w(dir, "done").stdout, /Not finished:\n- files not committed/);
+  p.commit(dir, "more.txt", "x");
+  assert.doesNotMatch(p.w(p.root, "status").stdout, /VALIDATION/, "they saw something else");
+  assert.match(ok(p.w(dir, "land", "--to=release/1.0.0")), /The demo is stopped/);
+  assert.equal(await answers(url), null);
+  ok(p.w(dir, "demo"));
+  ok(p.w(dir, "give"));
+  assert.equal(await answers(url), null, "stopped with the worktree");
+  assert.equal(p.w(dir, "done").stdout, "**MERGED SUCCESSFULLY**\n**TASK COMPLETED**\n");
+});
+
+test("a demo that ends says why, and a project without one says what to do", (t) => {
+  const p = setup(t, { flow: true, demo: { run: "echo no database; exit 1" } });
+  refused(p.w(p.root, "demo"), /The demo ended[\s\S]*no database/);
+  const none = setup(t, { flow: true });
+  refused(none.w(none.root, "demo"), /commands to type/);
+});
+
+test("the hook asks the person before a merge, and refuses work by hand on shared branches", (t) => {
+  const p = setup(t, { flow: true });
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  const dir = ok(p.w(p.root, "take", "feature/a"));
+  p.commit(dir, "a.txt", "a");
+  const bash = (command, cwd = dir, more = { run_in_background: true }) => hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command, ...more }, cwd })?.hookSpecificOutput;
+  const land = bash("forklift land --to=release/1.0.0");
+  assert.equal(land.permissionDecision, "ask");
+  assert.match(land.permissionDecisionReason, /^Merge feature\/a into release\/1\.0\.0\? It is at \w+ a\.txt$/);
+  assert.match(bash(`cd "${dir}" && node /x/bin/forklift.mjs land --to=release/1.0.0`, p.root).permissionDecisionReason, /^Merge feature\/a/);
+  assert.equal(bash("forklift land --to=release/1.0.0", p.base).permissionDecision, "ask", "also when it can't be read");
+  assert.equal(bash("forklift land --to=release/1.0.0", dir, {}).permissionDecision, "deny", "it takes long");
+  assert.match(bash("forklift release publish", p.root).permissionDecisionReason, /Publish release\/1\.0\.0 into main/);
+  assert.match(bash("forklift deploy production").permissionDecisionReason, /to env\/production\?/);
+  const says = (command, cwd) => bash(command, cwd)?.permissionDecision;
+  for (const c of ["git commit -m x", "git merge feature/a", "git add . && git commit -m x"]) assert.deepEqual([says(c, p.root), says(c)], ["deny", undefined], c);
+  assert.equal(says(`git -C ${p.root} commit -m x`), "deny");
+  assert.equal(says("git merge --abort", p.root), undefined);
+  assert.deepEqual(["git push origin main v1.0.0", "git push", "git push origin HEAD:main", "git push origin feature/a"].map((c) => says(c)), ["ask", undefined, "ask", undefined]);
+  assert.equal(says("git push", p.root), "ask");
+  assert.equal(says("git push -f origin main:env/production"), "deny");
+  for (const c of ["forklift check", "forklift release", "git status"]) assert.equal(says(c, p.root), undefined, c);
+  const off = setup(t);
+  assert.deepEqual([says("forklift land", off.root), says("git commit -m x", off.root)], [undefined, undefined]);
+});
+
+test("doctor finds what may deploy something else than main", () => {
+  const flow = (on, job = "") => `on:\n${on}\njobs:\n  deploy:\n${job}    steps:\n      - run: npm run deploy\n`;
+  assert.equal(deploysOther(flow('  push:\n    branches: ["env/*"]')), null);
+  assert.equal(deploysOther(flow("  push:\n    branches:\n      - main")), null);
+  assert.equal(deploysOther(flow('  push:\n    tags: ["v*"]')), null);
+  assert.match(deploysOther(flow("  push:\n    branches: [main, develop]")), /develop/);
+  assert.match(deploysOther(flow("  push:")), /every branch/);
+  assert.match(deploysOther(flow("  workflow_dispatch:")), /by hand/);
+  assert.equal(deploysOther(flow("  workflow_dispatch:", "    if: github.ref == 'refs/heads/main'\n")), null);
+  assert.equal(deploysOther("on: push\njobs:\n  test:\n    steps:\n      - run: npm test\n"), null);
+});

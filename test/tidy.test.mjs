@@ -44,8 +44,8 @@ test("the first init leaves a clean project, and loses no work", (t) => {
   assert.doesNotMatch(said, /Kept/);
   const ids = [...said.matchAll(/forklift rescue (\S+) <branch>/g)].map((m) => m[1]);
   assert.equal(ids.length, 2);
-  ids.forEach((id, i) => ok(p.w(p.root, "rescue", id, `back-${i}`)));
-  const files = ids.map((_, i) => p.git(p.root, "ls-tree", "--name-only", `back-${i}`)).join("\n");
+  ids.forEach((id, i) => ok(p.w(p.root, "rescue", id, `fix/back-${i}`)));
+  const files = ids.map((_, i) => p.git(p.root, "ls-tree", "--name-only", `fix/back-${i}`)).join("\n");
   for (const f of ["idea.txt", "more.txt", "loose.txt"]) assert.ok(files.includes(f), f);
   assert.match(p.w(p.root, "doctor").stdout, /✓ No worktree is left from before/);
 });

@@ -73,7 +73,10 @@ export function detect(root) {
     presets.push("composer");
     if (has("phpunit.xml") || has("phpunit.xml.dist")) tasks.phpunit = { run: "vendor/bin/phpunit", heavy: true };
   }
-  return { presets, install, warm: [...warm], builds, ...lists(tasks, runner, top?.scripts ?? {}) };
+  // What shows the result of a task: these all take the port in the same way.
+  const web = top?.scripts?.dev && ["nuxt", "next", "vite"].some((d) => uses(d).some((u) => u.dir === ""));
+  const demo = web ? { run: `${runner} run dev ${runner === "npm" ? "-- " : ""}--port $FORKLIFT_PORT` } : null;
+  return { presets, install, warm: [...warm], builds, demo, ...lists(tasks, runner, top?.scripts ?? {}) };
 }
 
 /**
@@ -124,12 +127,12 @@ export function withHooks(settings) {
 }
 
 /** The files that forklift copies into a project and that aren't those of this version: `{ files: [{ file, text, what }], notes }`. */
-export function copies(root, { hooks = true } = {}) {
+export function copies(root, { hooks = true, flow = true } = {}) {
   const files = [];
   const notes = [];
   const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
   const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
-  const text = withRules(before, rules());
+  const text = withRules(before, rules({ flow }));
   if (text !== before) files.push({ file: target, text, what: "the rules for agents" });
   if (hooks) {
     const file = ".claude/settings.json";
@@ -158,12 +161,13 @@ export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
   const first = !existsSync(file);
   if (!first) said.push("forklift.json: kept as it is");
   else {
-    const { presets, install, warm, builds, tasks, check, full } = detect(root);
+    const { presets, install, warm, builds, tasks, check, full, demo } = detect(root);
     const folder = folderOf(root);
     const main = ["main", "master"].find((b) => tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) ?? git(root, "branch", "--show-current");
-    writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}), ...(hooks === false ? { hooks } : {}) }, null, 2)}\n`);
+    writeFileSync(file, `${JSON.stringify({ main, folder, worktrees: 4, places: 2, presets, install, warm, builds, tasks, check, ...(full.length > 0 ? { full } : {}), ...(demo ? { demo } : {}), ...(hooks === false ? { hooks } : {}) }, null, 2)}\n`);
     said.push(`forklift.json: ${presets.join(", ") || "no known technology"}; checks: ${check.join(", ") || "none found, write them"}${full.length > 0 ? `; full run: ${full.join(", ")}` : ""}`);
   }
+  if (first) said.push(readJson(file).demo ? `Demo: ${readJson(file).demo.run}` : 'No demo found: if a program can show a result to the person, name it in "demo"');
   const remote = first ? (readJson(file).full ?? []).filter((n) => OWN.all.includes(n)) : [];
   for (const n of remote) said.push(`Look at "${n}": if it only starts the tests on a server, take it out of "full", which would pass without running them`);
   const folder = (readJson(file)?.folder ?? ".worktrees").replace(/\/$/, "");
@@ -173,7 +177,7 @@ export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
     writeFileSync(ignore, `${now}${now && !now.endsWith("\n") ? "\n" : ""}/${folder}/\n`);
     said.push(`.gitignore: ${folder}`);
   }
-  const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false });
+  const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false, flow: readJson(file)?.flow !== false });
   write(root, files);
   said.push(...files.map((f) => `${f.file}: ${f.what}`), ...notes);
   if ((first || clean) && !keep) said.push("", ...(await tidy(project(cwd))));

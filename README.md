@@ -9,6 +9,7 @@ Several people or AI agents on one computer, in one repository, without waiting 
 
 - **Permanent worktrees.** Take one for a task, give it back after. Its builds stay ready.
 - **Merges in turn.** The main branch only receives what was tested on top of it.
+- **You decide.** Each task is shown to you before it is merged into a release, and each release before it becomes main.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
 - **Progress you can follow.** How far each agent is, live, a word from it at least every 30 seconds, and a notification when
@@ -25,7 +26,7 @@ This page is the whole documentation. `forklift guide` lists its sections, and `
 | --- | --- |
 | Starting | [Install](#install) · [Start](#start) · [Commands](#commands) |
 | Setting up | [Starting a project](#starting-a-project) · [Bringing an existing project to these guidelines](#bringing-an-existing-project-to-these-guidelines) · [Settings](#the-settings-forkliftjson) · [Notes for each technology](#notes-for-each-technology) |
-| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
+| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
 | Working with agents | [Telling the person where the work is](#telling-the-person-where-the-work-is) (and [notifications](#notifications)) · [A project that agents work well in](#a-project-that-agents-work-well-in) · [The rules for agents](#the-rules-for-agents) |
 | Improving a project | [Auditing a project](#auditing-a-project) · [Finding why a workflow is slow](#finding-why-a-workflow-is-slow) · [Code that several people can change at once](#code-that-several-people-can-change-at-once) · [Running only the tests that a change can break](#running-only-the-tests-that-a-change-can-break) |
 | A clean project | [The principles](#the-principles) · [What must never happen](#what-must-never-happen) · [Dependencies](#dependencies) · [The checks on a server](#the-checks-on-a-server) |
@@ -70,12 +71,16 @@ the new files: worktrees are made from what is committed.
 Then, for each task, the agent (or you):
 
 ```sh
-cd "$(forklift take add-search)"
+forklift release new 1.2.0            # once for each release
+cd "$(forklift take feature/search)"
 # work, commit
 forklift check
-forklift land
+forklift demo                         # the person tries it, and says where to merge it
+forklift land --to=release/1.2.0
 forklift give
 ```
+
+And when the release is ready: `forklift release publish`. See [branches](#branches-releases-and-deploys).
 
 ## Commands
 
@@ -95,19 +100,32 @@ forklift give
 
 | Command | What it does |
 | --- | --- |
-| `take <branch>` | Gives a free worktree, on a new branch from main or on that one if it exists; prints its folder |
+| `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder |
 | `check` | Runs the project's checks. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json` |
-| `land` | Waits its turn, puts the branch on top of main, checks it, then moves main (`--fix`: a repair, while the full run fails) |
+| `demo` | Starts the program that shows the result to the person, and prints its address (`--stop`: stops it) |
+| `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
 | `give` | Gives the worktree back (`--keep`: with its branch not merged) |
-| `done` | Says whether the task can end, and what is left |
+| `done` | Says whether the task can end or waits for the person, and what is left |
+
+**Releases and branches**
+
+| Command | What it does |
+| --- | --- |
+| `release` | The open releases, the branches of tasks, and what the person should decide about |
+| `release new <version>` | Creates `release/<version>` from main, and opens it in the main checkout |
+| `release sync [version]` | Brings main into the release, checked |
+| `release publish [version]` | Brings main in, runs every check, moves main to the release and tags it. Pushes nothing |
+| `deploy <name>` | Puts main on `env/<name>` on the server, by force (`--force`: also over commits that main doesn't have) |
+| `branches` | The same list as `release` |
+| `branches drop <name>...` | Removes these branches, after saving their commits |
 
 **Heavy work**
 
 | Command | What it does |
 | --- | --- |
-| `full` | Runs every check on main, after everyone else's work |
-| `full --due` | Only when main moved, and the last run failed or is a day old |
+| `full` | Runs every check on the open release, or on main when there is none, after everyone else's work |
+| `full --due` | Only when it moved, and the last run failed or is a day old |
 | `full --force` | Also what ran on the same commit |
 | `queue -- <command>` | Runs a command when there is a place (`--name=x`, `--expected=seconds`, `--last`: after everyone else) |
 
@@ -168,7 +186,7 @@ The rules that any project can follow, whatever its technology, with or without 
 3. **What is tested is what was written.** No build folder shared between branches; each run has its own ports and data. ([caches](#the-disk-what-to-share-and-what-not))
 4. **Everything runs regularly**, even when each change runs only part of the tests. A failure there comes first. ([tests](#what-to-test-and-when))
 5. **A tool enforces what matters.** An instruction can be forgotten; a command that refuses can't.
-6. **A person decides** what leaves the computer or can't be undone.
+6. **A person decides** what is merged, what leaves the computer, and what can't be undone. ([branches](#branches-releases-and-deploys))
 
 ### Fast
 
@@ -238,7 +256,7 @@ The first `forklift init` removes what earlier ways of working left; `forklift i
 | What | What happens to it |
 | --- | --- |
 | Worktrees, wherever they are and whoever made them | Removed. What isn't committed, or is on no branch, is saved: `forklift rescue` |
-| Their branches | Removed when all their commits are in the main branch. The others stay |
+| Their branches | Removed when all their commits are in the main branch or a release. The others stay |
 | Builds in the main checkout: `warm` and `outputs` | Emptied, when git ignores them. Installed packages stay |
 | Results that forklift kept for this project | Emptied |
 
@@ -252,7 +270,7 @@ The command, the guides and what the hooks do are the same for every project at 
 are copied into each: `forklift status` and `forklift doctor` say when they are of another version.
 
 `forklift update` refreshes them in the main checkout of every project where forklift was used on this computer; name folders to
-choose. It touches nothing else, and leaves alone a project whose main checkout is on another branch. Look at the changes and
+choose. It touches nothing else, and leaves alone a project whose main checkout is on another branch than main or a release. Look at the changes and
 commit them, or let `forklift update --commit` commit those files, and only those. Then start new sessions, which read them.
 
 ### A project that has its own queue or its own memory of tests
@@ -266,6 +284,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 ```json
 {
   "main": "main",
+  "flow": true,
   "folder": ".worktrees",
   "worktrees": 4,
   "places": 2,
@@ -282,13 +301,16 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
     "everything": { "run": "pnpm test:e2e", "heavy": true }
   },
   "check": ["lint", "build", "related"],
-  "full": ["lint", "build", "everything"]
+  "full": ["lint", "build", "everything"],
+  "demo": { "run": "pnpm dev --port $FORKLIFT_PORT" }
 }
 ```
 
 | Setting | Meaning |
 | --- | --- |
-| `main` | The branch that everything lands on |
+| `main` | The main branch |
+| `flow` | `false`: without [releases, names of branches and validation](#branches-releases-and-deploys). Any name is accepted, and `forklift land` merges into main |
+| `demo` | The program that shows a result to the person: `run`, and the `url` where it answers, `http://localhost:$FORKLIFT_PORT` unless you say otherwise |
 | `folder` | Where the worktrees are, ignored by git |
 | `worktrees` | How many tasks at once. Landing and the full run have one more each |
 | `places` | How many heavy tasks run at once |
@@ -403,9 +425,9 @@ Programs outlive the folder they were started in. `forklift status` lists those 
 | --- | --- | --- |
 | While coding | The test of the thing being changed, by name | Yes |
 | Before landing | `forklift check`: lint, types, unit tests, the slow tests about the change | Yes |
-| In `forklift land` | The same, on what main will be | Yes |
-| Once a day | `forklift full --due`, after landing: everything, on main, after everyone else's work | No |
-| Before a release | Everything, on the exact commit of the release | Yes |
+| In `forklift land` | The same, on what the release or main will be | Yes |
+| Once a day | `forklift full --due`, after landing: everything, on the open release or main, after everyone else's work | No |
+| Before a release | Everything, on the exact commit of the release: `forklift release publish` does it | Yes |
 
 - **Finish a batch of edits, then run `check` once**, rather than one command after each edit.
 - **A shared element** (core module, component used everywhere, style, lock file) needs more than its own tests: a few
@@ -425,27 +447,74 @@ A test that fails and passes on the same code costs everyone's trust. `forklift 
 was about. Repair or delete them before anything else. Two usual causes: the test waits for a time instead of an event, or it
 expects one order where the program allows several.
 
+<!-- guide: branches -->
+## Branches, releases and deploys
+
+| Branch | Starts from | Is merged into |
+| --- | --- | --- |
+| `main` | | Always the latest version that was checked. Receives releases and fixes, nothing else |
+| `release/1.2.0` | main | main, once published. Receives features and fixes |
+| `feature/<name>` | the open release | a release |
+| `fix/<name>` | main, or a release with `--from` | a release, or main: the person chooses |
+| `env/<name>` | | Nothing. It is what runs somewhere, always a commit of main |
+
+forklift refuses other names, and other merges. A project that doesn't want this writes `"flow": false`.
+
+### A task
+
+1. `forklift take feature/search`. When no release is open, the agent asks the person whether to create one, and which version.
+2. Work, commit, `forklift check`.
+3. `forklift demo` starts what `demo` names, in the worktree, and prints its address. Without such a program (a library, a command), give
+   the person the commands to type.
+4. `forklift done`, then ask where to merge it, and end with `**WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
+   the next day, in another session.
+5. The person agrees: `forklift land --to=release/1.2.0`, then `forklift give`. The demo stops by itself. If they want changes, go back to 2.
+
+In Claude Code, the hooks make `land`, `release publish` and `deploy` ask the person with a permission prompt, which names the branch, the target and the commit.
+Other agents only have the rule.
+
+### A release
+
+- `forklift release new 1.2.0` creates it and opens it in the main checkout, where merged tasks then show.
+- **It stays up to date.** When main moved, by a fix, the next merge into the release brings main in first, and both are checked together.
+  `forklift release sync` does it at once. On a conflict nothing changes, and it says how to solve it in a `fix/*`.
+- A fix started from a release can go to main alone: only its own commits are taken.
+- `forklift release publish` brings main in, runs everything (`full`) on that commit, moves main to it, makes the tag `v1.2.0`, opens main again and removes
+  the branch. Set the version in the project's own files in a task before. It pushes nothing: ask the person, then push main and the tag.
+
+### Deploying
+
+`forklift deploy production` puts main on `env/production` on the server, by force, and the server deploys that branch. It refuses while main isn't the same there,
+or when `env/production` has commits that main lacks: `--force` once the person agrees to lose them. [ci](#the-checks-on-a-server) says how the server
+refuses to deploy anything else.
+
+### Clean branches
+
+`give` removes a branch that is merged. Once a day, forklift also removes the merged `feature/*` and `fix/*` that nobody used since the day before, and has the agent
+ask the person about the others: not merged and still for two weeks, with another name, or merged but still on the server. `forklift branches drop <name>...` removes those they
+choose, after saving their commits.
+
 <!-- guide: merging -->
 ## Merging in turn
 
 With several branches, the main branch moves while you test. Rebasing and testing again wastes time, and merging
 without testing again lets in two changes that are right alone and wrong together.
 
-`forklift land` takes turns. It puts the branch on top of the main branch in a worktree kept for this, runs `check` there,
-and moves the main branch only if everything passed. Until then nobody else lands.
+`forklift land` takes turns. It puts the branch on top of its target, a release or the main branch, in a worktree kept for this, runs `check` there,
+and moves the target only if everything passed. Until then nobody else lands. Below, "main" is that target.
 
 - The main branch only ever holds versions that were checked, exactly as they are.
 - After a failure or a conflict nothing changed, and the next branch goes on. Repair in your lane, then land again.
 - Use it for every merge. A commit made by hand on main during a landing makes it start again.
 - Small branches land quickly. Land a part as soon as it is useful alone, rather than a week of work at once.
-- No merge commits: the branch's commits are placed on top of main, one after the other.
+- No merge commits: the branch's commits are placed on top of main, one after the other. Only main itself is merged, into a release.
 - `land` works on this computer only, and pushes nothing.
 
-When the last full run failed, only repairs land (`land --fix`): otherwise a second failure hides behind the first.
+When the last full run of that branch failed, only repairs land there (`land --fix`): otherwise a second failure hides behind the first.
 
 ### Several branches at once
 
-Those that wait when a turn is given land together: they are put on top of each other, checked once, and main moves once. If that
+Those that wait when a turn is given, for the same target, land together: they are put on top of each other, checked once, and main moves once. If that
 check fails, each is checked by itself, so that only the wrong one is refused. A branch that conflicts with another waits for
 its own turn.
 
@@ -591,6 +660,7 @@ sound can wait.
 | ✅ | `step` | A step of a task is done (`forklift step`) | no |
 | 🔀 | `merged` | A branch is merged | yes |
 | ⛔ | `refused` | A merge is refused: conflict, failed check | alert |
+| 👀 | `validate` | A task is ready: try it, and say where to merge it (hooks) | alert |
 | ⏸️ | `blocked` | The agent ends with `**WAITING FOR MERGE**` (hooks) | alert |
 | 🙋 | `needed` | The agent asks something, or waits for a permission (hooks) | alert |
 | 🚧 | `taken` | A task can't start: every worktree is taken | alert |
@@ -620,11 +690,12 @@ Each prints the line to show when a step starts or ends, not every 30 seconds. W
 
 ### At the end
 
-Run `forklift done`, after giving the worktree back. It refuses while files are not committed, commits are not merged, a command
+Run `forklift done` when the work is ready to be tried, and again after giving the worktree back. It refuses while files are not committed, commits are not merged, a command
 still runs or steps are left, and says which. Then it prints the lines that end the message, each on its own line:
 
 | Line | Means |
 | --- | --- |
+| `**WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: say how to try it, and ask where to merge it |
 | `**MERGED SUCCESSFULLY**` | The branch landed, after its checks |
 | `**WAITING FOR MERGE**` | The work is ready but something blocks it: say what, and what is needed |
 | `**TASK COMPLETED**` | Always the last line. Nothing is lost if the session is closed now |
@@ -667,7 +738,7 @@ they have to decide. A failure is said first, with its cause.
 ### A task that can be finished alone
 
 It says what must be true at the end, how to check it, and what not to touch. The agent then takes a worktree, works, checks,
-lands and gives the worktree back, without questions, except for decisions that belong to a person.
+shows the result, and once it is accepted lands it and gives the worktree back, without questions, except for decisions that belong to a person.
 
 At the end it reports what changed, what ran and its result, what was skipped and why.
 
@@ -675,7 +746,7 @@ At the end it reports what changed, what ran and its result, what was skipped an
 ## The rules for agents
 
 `forklift init` puts this in the project's `AGENTS.md` or `CLAUDE.md`, and `forklift update` refreshes it. Don't edit it there: write the
-project's own rules around it.
+project's own rules around it. The second part is left out with `"flow": false`.
 
 ```markdown
 ## Working with others in this repository
@@ -686,7 +757,7 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
 - While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
-- Merge with `forklift land`, never by hand. It tests your branch on top of the main branch, then moves it. After a conflict or a
+- Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
   `forklift give --keep`.
@@ -715,6 +786,23 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
   `**TASK COMPLETED**`. If the merge is blocked: `**WAITING FOR MERGE**`, with what blocks it.
 - The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
   to them is open.
+```
+
+```markdown
+### Branches: nothing is merged before the person agrees
+
+`forklift guide branches` has the details.
+
+- Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
+  Main only receives releases and fixes. Never commit, merge or push there by hand.
+- When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
+- When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
+  merge it, end with `**WAITING FOR VALIDATION**`, and leave the worktree as it is.
+- Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
+  other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
+- When they ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
+- Deploy only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
+- When forklift lists branches to clean, ask them what to do with each. Remove only what they choose.
 ```
 
 <!-- guide: audit -->
@@ -1028,6 +1116,46 @@ that changed alone doesn't, and two small changes in a row are compared with the
 - Check there that generated files are up to date: generate them, then `git diff --exit-code`.
 - Build releases only there, from a tagged commit that passed.
 
+### Only main is deployed
+
+What deploys runs for `env/*`, which `forklift deploy` puts on a commit of main, or for the tag of a release. The branch alone doesn't prove it, so check the commit first:
+
+```yaml
+on:
+  push:
+    branches: ["env/*"]
+jobs:
+  deploy:
+    if: startsWith(github.ref, 'refs/heads/env/')
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+```
+
+A workflow started by hand (`workflow_dispatch`) can be started on any branch: give its job a condition too, such as `if: github.ref == 'refs/heads/main'`.
+
+### Only the right merges
+
+With pull requests, a job refuses those that forklift would refuse:
+
+```yaml
+on: pull_request
+jobs:
+  branches:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { FROM: "${{ github.head_ref }}", TO: "${{ github.base_ref }}" }
+        run: |
+          case "$FROM>$TO" in
+            release/*">main" | fix/*">main" | feature/*">release/"* | fix/*">release/"* | main">release/"*) ;;
+            *) echo "$FROM can't be merged into $TO"; exit 1 ;;
+          esac
+```
+
+Then protect `main`, `release/*` and `env/*` in the server's settings, with this job as a required check. That is for a person to decide, and the
+only thing that also stops someone who pushes by hand.
+
 <!-- guide: learning -->
 ## Learning from what goes wrong
 
@@ -1053,11 +1181,11 @@ Ideas are in `~/.config/forklift` (`FORKLIFT_CONFIG` moves it), never in the rep
 | Settings | `forklift.json`, in git |
 | Rules for agents | `AGENTS.md` or `CLAUDE.md`, in git, between the lines `forklift: begin` and `forklift: end` |
 | Hooks for Claude Code | `.claude/settings.json`, in git |
-| Who has which worktree, the queue, the log of the full run | `.git/forklift` |
+| Who has which worktree, the queue, the logs of the full run and of the demos | `.git/forklift` |
 | Finished results, and the list of projects | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
 | Ideas and the development mode | `~/.config/forklift` (`FORKLIFT_CONFIG` moves it) |
 
-Nothing is sent anywhere, and `forklift` never pushes.
+Nothing is sent anywhere, and `forklift` never pushes, except for `forklift deploy`.
 
 ## Working on forklift
 
