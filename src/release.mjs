@@ -1,6 +1,6 @@
 // Releases: a branch `release/x.y.z` collects tasks, then becomes the main branch, with a tag. `env/*` are the versions
 // that run somewhere: always a commit of main, put there by `deploy`, the only command that pushes.
-import { compare, isVersion, nextVersions, released, releases } from "./branches.mjs";
+import { compare, isVersion, nextVersions, released, releases, releasesElsewhere } from "./branches.mjs";
 import { promote, sync } from "./land.mjs";
 import { git, openAt, Refused, tryGit } from "./project.mjs";
 
@@ -35,6 +35,22 @@ export function create(p, version) {
     throw new Refused(`The main checkout can't open ${branch}, so it was not created:\n${String(e.stderr).trim()}`);
   }
   return `${branch} is open, also in the main checkout. Tasks start from it: forklift take feature/<name>`;
+}
+
+/** Opens a release in the main checkout, also one that was only on the server. */
+export function open(p, name) {
+  flowOnly(p);
+  const elsewhere = releasesElsewhere(p);
+  const all = [...releases(p), ...elsewhere.map((r) => r.branch)];
+  const branch = name ? (name.startsWith("release/") ? name : `release/${name}`) : all.length === 1 ? all[0] : null;
+  if (!branch || !all.includes(branch)) throw new Refused(all.length === 0 ? "No release is open: forklift release new <version>" : `Name one of these: ${all.join(", ")}.`);
+  const far = elsewhere.find((r) => r.branch === branch);
+  try {
+    git(p.root, "switch", "-q", ...(far ? ["--track", "-c", branch, far.ref] : [branch]));
+  } catch (e) {
+    throw new Refused(`The main checkout can't open ${branch}, and stays as it was:\n${String(e.stderr).trim()}`);
+  }
+  return `The main checkout is on ${branch}.`;
 }
 
 export async function update(p, name, options) {

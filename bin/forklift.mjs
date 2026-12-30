@@ -16,7 +16,7 @@ import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, tro
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
-import { create, deploy, publish, update as syncRelease } from "../src/release.mjs";
+import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
@@ -46,8 +46,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   queue -- <command> runs a command when there is a place for heavy work
                      (--name=x, --expected=seconds, --last: after everyone else)
 
-  release            the releases and branches; release new <version>, release sync (brings main in),
-                     release publish (every check, then main moves to it, with a tag)
+  release            the releases and branches; release new <version>, release open (in the main
+                     checkout), release sync (brings main in), release publish (every check, then main moves to it, with a tag)
   deploy <name>      puts main on env/<name> on the server, by force (--force: also over commits not in main)
   branches           the same list; branches drop <name>... removes some, after saving their commits
 
@@ -204,8 +204,9 @@ async function main() {
     case "release": {
       const [what, name] = words;
       if (!what) return console.log(list(p));
-      if (!["new", "sync", "publish"].includes(what) || words.length > 2) throw new Refused("forklift release [new <version> | sync [version] | publish [version]]");
+      if (!["new", "open", "sync", "publish"].includes(what) || words.length > 2) throw new Refused("forklift release [new <version> | open [version] | sync [version] | publish [version]]");
       if (what === "new") return console.log(create(p, name));
+      if (what === "open") return console.log(open(p, name));
       if (what === "sync") return console.log(await syncRelease(p, name, { wait: inTurn }));
       let r;
       try {

@@ -114,6 +114,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | --- | --- |
 | `release` | The open releases, the branches of tasks, and what the person should decide about |
 | `release new <version>` | Creates `release/<version>` from main, and opens it in the main checkout |
+| `release open [version]` | Opens a release in the main checkout, also one that is only on the server |
 | `release sync [version]` | Brings main into the release, checked |
 | `release publish [version]` | Brings main in, runs every check, moves main to the release and tags it. Pushes nothing |
 | `deploy <name>` | Puts main on `env/<name>` on the server, by force (`--force`: also over commits that main doesn't have) |
@@ -476,6 +477,8 @@ Other agents only have the rule.
 ### A release
 
 - `forklift release new 1.2.0` creates it and opens it in the main checkout, where merged tasks then show.
+- When a session of Claude Code starts in the project's own folder, that folder is on main and a release is open, the agent asks whether to open the
+  release there (`forklift release open`). It also knows the releases on the server that git fetched last.
 - **It stays up to date.** When main moved, by a fix, the next merge into the release brings main in first, and both are checked together.
   `forklift release sync` does it at once. On a conflict nothing changes, and it says how to solve it in a `fix/*`.
 - A fix started from a release can go to main alone: only its own commits are taken.
@@ -795,6 +798,7 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 
 - Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
   Main only receives releases and fixes. Never commit, merge or push there by hand.
+- When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
 - When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
   merge it, end with `**WAITING FOR VALIDATION**`, and leave the worktree as it is.

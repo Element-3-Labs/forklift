@@ -43,6 +43,7 @@ read `forklift guide tests` before writing tests, and `forklift guide structure`
 
 - Only these names: `feature/<name>`, merged into a `release/x.y.z`; `fix/<name>`, merged into a release or main; `env/<name>`, what is deployed.
   Main only receives releases and fixes. Never commit, merge or push there by hand.
+- When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
 - When the work is committed and checked, show it: `forklift demo`, or the commands to try it. Then run `forklift done`, ask where to
   merge it, end with `**WAITING FOR VALIDATION**`, and leave the worktree as it is.

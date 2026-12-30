@@ -3,7 +3,7 @@
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { kind, targets } from "./branches.mjs";
+import { kind, releases, releasesElsewhere, targets } from "./branches.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
@@ -140,6 +140,21 @@ export function hook(input, now = Date.now()) {
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
       return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it gives a line to report every 25 seconds.", input);
     return guard(input) ?? gate(input);
+  }
+  if (event === "SessionStart") {
+    const p = project(input.cwd);
+    // Only in the project's own folder: a worktree has the branch of its task.
+    if (p.here !== p.root || git(p.root, "branch", "--show-current") !== p.settings.main) return null;
+    const open = [...releases(p), ...releasesElsewhere(p).map((r) => r.branch)];
+    if (open.length === 0) return null;
+    const names = open.join(", ");
+    return {
+      systemMessage: `This folder is on ${p.settings.main}, and ${open.length > 1 ? "releases are" : "a release is"} open: ${names}`,
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: `The main checkout is on ${p.settings.main}, and there is ${names}. In your first answer, before other work, ask the person whether to open ${open.length > 1 ? "one of them" : "it"} there, and wait for the answer. If yes: forklift release open <version>. If no, stay on ${p.settings.main} and don't ask again in this session.`,
+      },
+    };
   }
   if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
     const { said, asked } = lastSaid(input.transcript_path);

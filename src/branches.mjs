@@ -27,6 +27,16 @@ const local = (p, under = "") => git(p.root, "for-each-ref", "--format=%(refname
 export const releases = (p) =>
   !p.settings.flow ? [] : local(p, "release/").filter((b) => kind(p, b) === "release").sort((a, b) => compare(a.slice(8), b.slice(8)));
 
+/** Releases that are only on the server, as far as this computer knows, and not published: `{ branch, ref }`. */
+export function releasesElsewhere(p) {
+  if (!p.settings.flow) return [];
+  const [here, done] = [releases(p), released(p)];
+  return git(p.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/remotes").split("\n")
+    .map((ref) => ({ ref, branch: ref.replace(/^[^/]+\//, "") }))
+    .filter(({ branch }, i, all) => kind(p, branch) === "release" && !here.includes(branch) && !done.includes(branch.slice(8)) && all.findIndex((o) => o.branch === branch) === i)
+    .sort((a, b) => compare(a.branch.slice(8), b.branch.slice(8)));
+}
+
 /** The branches that tasks are merged into. */
 export const targets = (p) => [p.settings.main, ...releases(p)];
 
