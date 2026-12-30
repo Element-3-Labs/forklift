@@ -2,6 +2,20 @@
 
 What changed in each version of forklift, for those who use it. The newest is first.
 
+## 0.4.0 (2026-12-30)
+
+### Added
+
+- **`forklift take` names the other open tasks**, with their commit messages and the files they change, so that two agents don't start the same request under two names.
+- **A stopped check, landing or publish names the programs it started that still run**, such as a test server that keeps its port. `forklift status` lists them, and `forklift clean --programs` stops them once you agree.
+- **The demo is paused for tests that can't run beside it**, and starts again after them on the same data: name these tasks in `"pause"` of `"demo"`. `forklift demo --pause` does it by hand.
+- `forklift doctor` warns when a workflow deploys a folder that git ignores and that no step of the same job builds.
+
+### Fixed
+
+- `forklift give` no longer refuses because of an agent's shell that only stands in the worktree: it waits a moment for it, or says that it runs nothing.
+- A run that is stopped ends at once, also when a program that it started keeps its output open.
+
 ## 0.3.0 (2026-12-30)
 
 ### Added

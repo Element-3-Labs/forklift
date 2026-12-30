@@ -18,15 +18,20 @@ const smallDebug = (toml) => {
 
 const DEPLOYS = /^\s*(environment:|deploy[\w-]*:\s*$)|^\s*-?\s*(run|uses|name):.*\bdeploy\b(?!\/)|\b(wrangler|vercel|netlify|fly|kubectl|firebase)\b.*\b(deploy|apply)\b/im;
 
-/** Whether each job that deploys first runs a step that fails unless the commit is on main, or waits for a job that does. */
-function provesMain(body, main) {
+/** The jobs of a workflow, as text, each from its name on. */
+function jobsOf(body) {
   const all = /^jobs:[^\S\n]*\n([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(body)?.[1] ?? "";
   const indent = /^\s+/.exec(all)?.[0].replace(/\n/g, "");
-  if (!indent) return false;
-  const jobs = all.split(new RegExp(`^${indent}(?=[\\w-]+:\\s*$)`, "m")).filter((j) => j.trim());
+  return indent ? all.split(new RegExp(`^${indent}(?=[\\w-]+:\\s*$)`, "m")).filter((j) => j.trim()) : [];
+}
+const stepsOf = (job) => (/^\s*steps:\s*\n([\s\S]*)/m.exec(job)?.[1] ?? "").split(/^\s*- (?=(?:name|uses|run|id|env|with|if|shell|working-directory):)/m).slice(1);
+
+/** Whether each job that deploys first runs a step that fails unless the commit is on main, or waits for a job that does. */
+function provesMain(body, main) {
+  const jobs = jobsOf(body);
   const proof = new RegExp(`git merge-base --is-ancestor\\s+["']?(\\$\\{?GITHUB_SHA\\}?|HEAD|\\$\\{\\{\\s*github\\.sha\\s*\\}\\})["']?\\s+["']?(refs/remotes/)?origin/${main}["']?(?![\\w/.-])[^\\S\\n]*(\\|\\|[\\s\\S]*\\bexit [1-9]|\\n|$)`);
   const proves = (job) => {
-    const steps = (/^\s*steps:\s*\n([\s\S]*)/m.exec(job)?.[1] ?? "").split(/^\s*- (?=(?:name|uses|run|id|env|with|if|shell|working-directory):)/m).slice(1);
+    const steps = stepsOf(job);
     const first = steps.findIndex((s) => /^\s*(?:- )?run:/m.test(s));
     const step = steps[first] ?? "";
     return proof.test(step) && !/^\s*(if|continue-on-error):/m.test(step) && !steps.slice(0, first).some((s) => DEPLOYS.test(s));
@@ -36,6 +41,36 @@ function provesMain(body, main) {
   const waits = (job) => !/always\(\)/.test(job) && proven.some((n) => new RegExp(`^\\s*needs:(?:[^\\n]*|(?:\\s*\\n\\s*- [\\w-]+)*\\s*\\n\\s*- )\\b${n}(?![\\w-])`, "m").test(job));
   const deploying = jobs.filter((j) => DEPLOYS.test(j));
   return deploying.length > 0 && deploying.every((j) => proven.includes(nameOf(j)) || waits(j));
+}
+
+// Where a step says which folder it sends: an option or an input, or the word after the command of Cloudflare or Surge.
+const SENDS = [
+  /\bpages (?:deploy|publish)\s+(?!-)["']?([\w./-]+)/g,
+  /\bsurge\s+(?!-)["']?([\w./-]+)/g,
+  /--(?:dir|assets|public)[= ]["']?([\w./-]+)/g,
+  /^\s*(?:publish_dir|publish-dir|folder|local-dir|path):\s*["']?([\w./-]+)["']?\s*$/gm,
+];
+const UPLOADS = /\buses:.*(upload-pages-artifact|gh-pages|pages-action|wrangler-action)/;
+const MAKES = /\b(build|generate|export|compile|bundle|make|webpack|hugo|jekyll|eleventy)\b|\bdownload-artifact\b/i;
+
+/**
+ * The folders that a job of this workflow deploys, that git doesn't have (`ignored(folder)`) and that no step before it makes. Read as
+ * text: a step makes something when it says so (`npm run build`), or brings what another job made.
+ */
+export function deploysUnmade(text, ignored) {
+  const body = text.split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s#\s.*$/, "")).join("\n");
+  const missing = jobsOf(body).flatMap((job) => {
+    const steps = stepsOf(job).map((step) => step.replace(/^\s*name:.*$/m, "")); // what a step is called makes nothing
+    return steps.flatMap((step, i) => {
+      if (!DEPLOYS.test(step) && !UPLOADS.test(step)) return [];
+      const sent = SENDS.flatMap((r) => [...step.matchAll(r)]);
+      // One step may do both, and the folder itself may be called "build".
+      const own = sent.reduce((left, [words]) => left.replace(words, ""), step);
+      if ([...steps.slice(0, i), own].some((s) => MAKES.test(s))) return [];
+      return sent.map(([, f]) => f.replace(/^\.\/|\/$/g, "")).filter((f) => f && f !== "." && ignored(f));
+    });
+  });
+  return [...new Set(missing)];
 }
 
 /**
@@ -103,6 +138,10 @@ export function doctor(p) {
     const flows = files.filter((f) => /^\.github\/workflows\/.*\.ya?ml$/.test(f)).map((f) => [f, text(f)]);
     const loose = flows.map(([f, t]) => [f, deploysOther(t, settings.main)]).filter(([, why]) => why);
     say(loose.length === 0, "Only main is deployed", "ci", `Add the condition of the guide to what deploys, or its first step, which checks the commit: ${loose.map(([f, why]) => `${f} ${why}`).join("; ")}. Read them first: this only looks at the text.`);
+    // The folder needn't be there now: git answers by name, also for what is only ignored as a folder ("dist/").
+    const absent = (f) => (tryGit(root, "check-ignore", "-q", f) !== null || tryGit(root, "check-ignore", "-q", `${f}/x`) !== null) && !files.some((g) => g === f || g.startsWith(`${f}/`));
+    const unmade = flows.map(([f, t]) => [f, deploysUnmade(t, absent)]).filter(([, folders]) => folders.length > 0);
+    if (flows.length > 0) say(unmade.length === 0, "What is deployed is built in the same job", "ci", `Git ignores what these deploy, and no step before it seems to build it, so a server doesn't have it: ${unmade.map(([f, folders]) => `${f} deploys ${folders.join(", ")}`).join("; ")}. Add the build to that job. Tests that build may do so in another folder. Read them first: this only looks at the text.`);
     if (flows.length > 0) say(flows.some(([, t]) => /github\.(head_ref|base_ref)|GITHUB_(HEAD|BASE)_REF/.test(t)), "The server refuses pull requests between the wrong branches", "ci", "Add the job of the guide that checks their names.");
     const names = git(p.root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split("\n").filter((b) => !kind(p, b));
     say(names.length === 0, "Branches have the names that are used here", "branches", `Ask the person what to do with ${names.join(", ")}: git branch -m <old> feature/<name>, or forklift branches drop <name>.`);

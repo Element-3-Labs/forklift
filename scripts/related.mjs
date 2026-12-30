@@ -20,7 +20,7 @@ export const ABOUT = {
   events: ["learn", "reporting", "stats", "times"],
   guide: ["hook", "init", "rules", "update"],
   demo: ["demo", "demo-pause", "tasks"],
-  doctor: ["doctor", "chosen-tests", "demo"],
+  doctor: ["deploys-unmade", "doctor", "chosen-tests", "demo"],
   hook: ["release", "rules"],
   init: ["doctor", "hook", "rules", "update"],
   land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],

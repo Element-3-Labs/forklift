@@ -108,10 +108,10 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 
 | Command | What it does |
 | --- | --- |
-| `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder |
+| `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder, and names the other open tasks with what they change |
 | `check` | Runs the project's checks. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
-| `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--stop`: stops it and removes what it made) |
+| `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--pause`: stops it and keeps its data, `--stop`: stops it and removes what it made) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
 | `done` | Says whether the task can end or waits for the person, and what is left (`--no-demo="<why>"`: when the demo would show nothing of the change) |
@@ -614,7 +614,8 @@ at the same address.
   "run": "node scripts/demo.mjs",
   "url": "http://localhost:$FORKLIFT_PORT",
   "clean": "node scripts/demo.mjs --clean",
-  "wait": 300
+  "wait": 300,
+  "pause": ["browser"]
 }
 ```
 
@@ -626,6 +627,9 @@ at the same address.
 - **Start again on the data that is there**, so that the person finds what they did between two tries.
 - **`clean` removes only what `run` made**: this worktree's database and folder, by their own names. It must refuse anything else, and pass when there is nothing to
   remove. forklift never runs it in the main checkout.
+- **`pause` names the tasks that can't run beside the demo** in the same folder, such as browser tests when the development server refuses a second one there.
+  `check` stops the demo while they run and starts it again on the same data; the person's address doesn't answer meanwhile. Before such a command that you run
+  yourself: `forklift demo --pause`, then `forklift demo`. Leave out the tests that have ports and folders of their own.
 - **Only on this computer**: listen on `localhost`. Another device or the internet is for the person to ask.
 
 A static site needs one line: `"run": "npx vite --port $FORKLIFT_PORT --strictPort"`. A mobile or desktop application often has a web version that shows most changes.
@@ -1366,6 +1370,9 @@ jobs:
 ```
 
 With that as the first command of the job that deploys, or of one that it `needs`, `forklift doctor` accepts any way of starting it.
+
+**Build in the job that deploys**, or bring what another job built: a server only has what git holds, and tests may build in a folder of their own. `forklift doctor`
+warns when a job deploys a folder that git ignores and none of its steps builds it.
 
 A workflow started by hand (`workflow_dispatch`) can be started on any branch: give its job a condition too, such as `if: github.ref == 'refs/heads/main'`.
 
