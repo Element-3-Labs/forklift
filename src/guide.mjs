@@ -1,18 +1,18 @@
-// The guidelines, readable from any project: `forklift guide <topic>`. They are sections of the README, the only
+// The guidelines, readable from any project: `forklift guide <topic>`. They are sections of DOCUMENTATION.md, the only
 // documentation: a line `<!-- guide: topic -->` stands above each.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Refused } from "./project.mjs";
 
-const README = join(dirname(fileURLToPath(import.meta.url)), "..", "README.md");
+const SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "DOCUMENTATION.md");
 
 /** The sections by topic, in their order. */
 function sections() {
   const found = new Map();
   let topic = null;
   let code = false;
-  for (const l of readFileSync(README, "utf8").split("\n")) {
+  for (const l of readFileSync(SOURCE, "utf8").split("\n")) {
     const mark = !code && /^<!-- guide: ([\w-]+) -->$/.exec(l);
     if (l.startsWith("```")) code = !code;
     if (mark) found.set((topic = mark[1]), []);

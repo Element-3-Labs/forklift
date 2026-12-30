@@ -4,7 +4,7 @@
   "places": 2,
   "install": [{ "when": ["site/package-lock.json"], "run": "npm ci --prefix site --prefer-offline --no-audit --no-fund" }],
   "tasks": {
-    "site": { "run": "npm test --prefix site", "inputs": ["site", "README.md", "CHANGELOG.md", "package.json", "bin", "src"], "tools": ["node -v"] },
+    "site": { "run": "npm test --prefix site", "inputs": ["site", "README.md", "DOCUMENTATION.md", "CHANGELOG.md", "package.json", "bin", "src"], "tools": ["node -v"] },
     "related": { "run": "npm run test:related", "heavy": true },
     "test": { "run": "npm test", "inputs": ["."], "tools": ["node -v"], "heavy": true }
   },

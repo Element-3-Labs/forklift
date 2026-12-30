@@ -1,4 +1,4 @@
-// Makes site/dist: the files of site/src as they are, and /docs from the README, the only documentation: a page for
+// Makes site/dist: the files of site/src as they are, and /docs from DOCUMENTATION.md, the only documentation: a page for
 // each of its sections, in the groups of its own table of contents. /changelog comes from CHANGELOG.md.
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,28 +9,28 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const DIST = join(here, "dist");
 
 const escape = (t) => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-/** The anchor of a title: the rule that the README's own links follow (test/guide.test.mjs). */
+/** The anchor of a title: the rule that DOCUMENTATION.md's own links follow (test/guide.test.mjs). */
 const anchor = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-");
 const TABLE = /^## Contents\n\n((?:\|.*\n)+)\n/m;
 
-/** The README without its logo, its own table of contents and the marks of the guides. */
-const plain = (readme) =>
-  readme
+/** DOCUMENTATION.md without its logo, its own table of contents and the marks of the guides. */
+const plain = (source) =>
+  source
     .replace(/^<h1[\s\S]*?<\/h1>\n/, "")
     .replace(TABLE, "")
     .replace(/^<!-- guide: [\w-]+ -->\n/gm, "");
 
 /**
- * The README as pages: `{ groups: [{ name, pages }], pages }`. A page is `{ path, title, label, parts, text }`: `label` is
+ * DOCUMENTATION.md as pages: `{ groups: [{ name, pages }], pages }`. A page is `{ path, title, label, parts, text }`: `label` is
  * its short name in the menu, `parts` are its `{ id, title, small }`: the `small` ones only show in a search. The first page is what comes before the sections.
  */
-export function docs(readme) {
+export function docs(source) {
   const pages = [];
   const first = { path: "/docs/", title: "Documentation", label: "Overview", id: "", parts: [], lines: [] };
   let page = first;
   let topic = null;
   let code = false;
-  for (const line of readme.replace(/^<h1[\s\S]*?<\/h1>\n/, "").replace(TABLE, "").split("\n")) {
+  for (const line of source.replace(/^<h1[\s\S]*?<\/h1>\n/, "").replace(TABLE, "").split("\n")) {
     const mark = !code && /^<!-- guide: ([\w-]+) -->$/.exec(line);
     if (mark) {
       topic = mark[1];
@@ -51,7 +51,7 @@ export function docs(readme) {
   }
 
   const groups = [{ name: null, pages: [first] }];
-  for (const [, name, links] of readme.match(TABLE)[1].matchAll(/^\| (.+?) \| (.+) \|$/gm)) {
+  for (const [, name, links] of source.match(TABLE)[1].matchAll(/^\| (.+?) \| (.+) \|$/gm)) {
     const listed = [...links.matchAll(/\[([^\]]+)\]\(#([^)]+)\)/g)].flatMap(([, label, id]) => {
       const p = pages.find((o) => o.id === id);
       return p ? [Object.assign(p, { label })] : [];
@@ -60,9 +60,9 @@ export function docs(readme) {
   }
   const all = groups.flatMap((g) => g.pages);
   const missing = pages.filter((p) => !all.includes(p));
-  if (missing.length > 0) throw new Error(`Not in the README's table of contents: ${missing.map((p) => p.title).join(", ")}`);
+  if (missing.length > 0) throw new Error(`Not in DOCUMENTATION.md's table of contents: ${missing.map((p) => p.title).join(", ")}`);
 
-  // A link to a section of the README goes to the page that holds it.
+  // A link to a section of DOCUMENTATION.md goes to the page that holds it.
   const places = new Map(all.flatMap((p) => [[p.id, p.path], ...p.parts.map((s) => [s.id, `${p.path}#${s.id}`])]));
   const marked = new Marked({
     renderer: {
@@ -136,15 +136,15 @@ const about = (p) => {
 export function build(to = DIST) {
   rmSync(to, { recursive: true, force: true });
   cpSync(join(here, "src"), to, { recursive: true });
-  const readme = readFileSync(join(here, "../README.md"), "utf8");
+  const source = readFileSync(join(here, "../DOCUMENTATION.md"), "utf8");
   // For the agents that look for it: the documentation as text.
-  writeFileSync(join(to, "llms.txt"), `# forklift\n\n${plain(readme).trim()}\n`);
+  writeFileSync(join(to, "llms.txt"), `# forklift\n\n${plain(source).trim()}\n`);
 
   const { version } = JSON.parse(readFileSync(join(here, "../package.json"), "utf8"));
   for (const f of readdirSync(to).filter((f) => f.endsWith(".html"))) writeFileSync(join(to, f), readFileSync(join(to, f), "utf8").replaceAll("{{version}}", version));
   const template = readFileSync(join(to, "docs.html"), "utf8");
   rmSync(join(to, "docs.html"));
-  const { groups, pages } = docs(readme);
+  const { groups, pages } = docs(source);
   pages.forEach((p, i) => {
     const [before, after] = [pages[i - 1], pages[i + 1]];
     const values = {

@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Static HTML, CSS and a little JavaScript, without a framework. `build.mjs` makes `/docs` from the README and `/changelog` from `CHANGELOG.md`.
+Static HTML, CSS and a little JavaScript, without a framework. `build.mjs` makes `/docs` from `DOCUMENTATION.md` and `/changelog` from `CHANGELOG.md`.
 
 ## Users
 
@@ -26,7 +26,7 @@ Worktrees that stay, one queue for the whole computer, and merges in turn that o
 
 - macOS and Linux, Node 22 or later, git 2.39 or later, `lsof`. No other dependency. Any technology.
 - Commands and output shown on the site are those of the tool.
-- The README is the only documentation. The site never repeats it by hand.
+- `DOCUMENTATION.md` is the only documentation. The site never repeats it by hand. The README only says what forklift is, how to install it, and leads here.
 
 ## Brand Commitments
 
@@ -36,7 +36,7 @@ Worktrees that stay, one queue for the whole computer, and merges in turn that o
 
 ## Evidence on Hand
 
-The README, the tool's output, and `forklift stats` of forklift's own repository. There are no testimonials, customers or benchmarks: never invent them.
+`DOCUMENTATION.md`, the tool's output, and `forklift stats` of forklift's own repository. There are no testimonials, customers or benchmarks: never invent them.
 
 ## Product Principles
 

@@ -9,7 +9,7 @@ Guidelines for a fast, safe workflow, and the `forklift` command that enforces t
 
 The command is `<skill-base-dir>/bin/forklift.mjs`, run with `node` from inside the user's project (or `forklift`, when it is
 installed). `<skill-base-dir>` is the folder of this file. The documentation is
-`<skill-base-dir>/README.md`, and `forklift guide <topic>` prints one section of it.
+`<skill-base-dir>/DOCUMENTATION.md`, and `forklift guide <topic>` prints one section of it.
 
 Read `forklift guide principles` first, once per session. Then only the guides that the request needs.
 

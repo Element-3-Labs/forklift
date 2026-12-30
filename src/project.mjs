@@ -77,7 +77,7 @@ const DEFAULTS = {
 /** Reads the settings of the checkout at `root`. */
 export function settings(root) {
   const file = join(root, "forklift.json");
-  if (!existsSync(file)) throw new Refused(`No forklift.json in ${root}: write one first (see the README).`);
+  if (!existsSync(file)) throw new Refused(`No forklift.json in ${root}: write one first (see forklift guide settings).`);
   let own;
   try {
     own = JSON.parse(readFileSync(file, "utf8"));

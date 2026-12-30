@@ -1,4 +1,4 @@
-// Shows the site on this computer: node serve.mjs [--port=4321]. A change in src or the README shows at the next reload.
+// Shows the site on this computer: node serve.mjs [--port=4321]. A change in src or DOCUMENTATION.md shows at the next reload.
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";

@@ -32,6 +32,12 @@ test("every link inside the site goes to a file and an anchor that exist", () =>
   }
 });
 
+test("the README leads to pages of the site that exist", () => {
+  const links = [...readFileSync(join(here, "../README.md"), "utf8").matchAll(/https:\/\/forklift\.element3labs\.com\/([\w/-]*)/g)].map((m) => m[1]);
+  assert.ok(links.length >= 5);
+  for (const to of links) assert.ok(existsSync(join(DIST, to, to === "install" ? "" : "index.html")), to);
+});
+
 test("every command shown is one of the tool, with its options", () => {
   const help = spawnSync(process.execPath, [join(here, "../bin/forklift.mjs"), "help"], { encoding: "utf8" }).stdout;
   const shown = [...read("index.html").matchAll(/<code>([^<]*)<\/code>/g)].flatMap((m) => m[1].split("\n")).filter((l) => l.startsWith("forklift "));
@@ -43,13 +49,13 @@ test("every command shown is one of the tool, with its options", () => {
   }
 });
 
-test("the documentation holds the whole README, a page for each section", () => {
-  const readme = readFileSync(join(here, "../README.md"), "utf8");
-  const { groups, pages: all } = docs(readme);
-  const titles = readme.replace(/^```[\s\S]*?^```$/gm, "").match(/^#{2,4} .+$/gm).filter((t) => t !== "## Contents");
+test("the documentation is whole, a page for each section", () => {
+  const source = readFileSync(join(here, "../DOCUMENTATION.md"), "utf8");
+  const { groups, pages: all } = docs(source);
+  const titles = source.replace(/^```[\s\S]*?^```$/gm, "").match(/^#{2,4} .+$/gm).filter((t) => t !== "## Contents");
   assert.equal(all.length, titles.filter((t) => t.startsWith("## ")).length + 1);
   assert.equal(all.reduce((n, p) => n + [...p.text.matchAll(/<h[23] /g)].length, 0), titles.filter((t) => !t.startsWith("## ")).length);
-  assert.equal(all.reduce((n, p) => n + p.text.split("<pre ").length - 1, 0), readme.match(/^ *```/gm).length / 2);
+  assert.equal(all.reduce((n, p) => n + p.text.split("<pre ").length - 1, 0), source.match(/^ *```/gm).length / 2);
   assert.equal(new Set(all.map((p) => p.path)).size, all.length);
   assert.deepEqual(groups.flatMap((g) => g.pages), all);
   for (const p of all) assert.doesNotMatch(p.text, /<!-- |<img/, p.title);
@@ -72,7 +78,7 @@ test("every page shows the version of package.json, and leads to what it changed
 });
 
 test("on each page the menu shows that page alone as the current one, with its parts", () => {
-  for (const p of docs(readFileSync(join(here, "../README.md"), "utf8")).pages) {
+  for (const p of docs(readFileSync(join(here, "../DOCUMENTATION.md"), "utf8")).pages) {
     const html = read(join(p.path.slice(1), "index.html"));
     assert.deepEqual([...html.matchAll(/<a href="([^"]+)" aria-current="page"/g)].map((m) => m[1]), [p.path]);
     for (const s of p.parts) assert.ok(html.includes(`id="${s.id}"`), `${p.path}#${s.id}`);
