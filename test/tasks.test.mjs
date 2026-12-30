@@ -77,3 +77,14 @@ test("light tasks run together, and only what failed is shown", (t) => {
   assert.match(r.stderr, /── b\nwrong-b[\s\S]*✗ b failed/);
   assert.doesNotMatch(r.stdout + r.stderr, /fine-a|never/);
 });
+
+test("a run that had no test left to do doesn't say how long the next takes", (t) => {
+  const p = setup(t, { tasks: { some: { run: 'test -e none || echo "test one ... ok"' } }, check: ["some"] });
+  const known = () => JSON.parse(readFileSync(join(p.root, ".git/forklift/times/some.json"), "utf8"));
+  ok(p.w(p.root, "check"));
+  const first = known();
+  assert.equal(first.tests, 1);
+  writeFileSync(join(p.root, "none"), "");
+  ok(p.w(p.root, "check"));
+  assert.deepEqual(known(), first);
+});

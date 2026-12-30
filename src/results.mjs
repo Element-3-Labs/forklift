@@ -150,7 +150,7 @@ export async function runTask(project, name, at, { last = false, output, of } = 
     const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news });
     const ok = code === 0;
     const seconds = (Date.now() - began) / 1000;
-    if (ok) writeJson(times, { seconds, tests });
+    if (ok && telling(before, tests)) writeJson(times, { seconds, tests });
     // The same code may pass once and fail once: that is known by its tree.
     const tree = tests || !ok ? treeOf(at) : undefined;
     note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named });
@@ -197,7 +197,7 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
     const inside = process.env.FORKLIFT_RUN;
     const { code, tests, named } = inside ? { code: await shell(words, { cwd: process.cwd(), env }) } : await followed(words, { cwd: process.cwd(), env, news });
     const took = (Date.now() - began) / 1000;
-    if (code === 0) writeJson(times, { seconds: took, tests });
+    if (code === 0 && telling(before, tests)) writeJson(times, { seconds: took, tests });
     if (!inside) note(project, { kind: "task", name, where: basename(here), ok: code === 0, seconds: took, waited: (began - asked) / 1000, tests, ...named });
     if (!inside && took >= 10) console.error(`${name} ${code === 0 ? "took" : "failed after"} ${lasted(took)}${code === 0 ? usually(took, before?.seconds) : ""}.`);
     return code;
@@ -235,6 +235,9 @@ export function stepsOf(names, tasks) {
   }
   return steps;
 }
+
+/** Whether a run says how long the next may take: not one that ran no test because they had all passed. */
+const telling = (before, tests) => tests > 0 || !(before?.tests > 0);
 
 /** The usual time, when this one is far from it: both long enough to matter. */
 const usually = (seconds, usual) => (usual && Math.max(seconds, usual) >= 10 && (seconds > usual * 1.5 || seconds < usual / 1.5) ? `, last time ${lasted(usual)}` : "");
