@@ -23,7 +23,7 @@ export const ABOUT = {
   hook: ["release", "rules"],
   init: ["doctor", "hook", "rules", "update"],
   land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync"],
-  lanes: ["clean", "follow-in-the-way", "land", "prepare", "remove", "reporting"],
+  lanes: ["clean", "follow-in-the-way", "land", "learn", "prepare", "remove", "reporting"],
   presets: ["init", "land", "reuse"],
   programs: ["lanes", "remove"],
   progress: ["follow", "reporting", "stats"],

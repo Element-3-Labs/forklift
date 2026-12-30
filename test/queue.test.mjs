@@ -29,7 +29,8 @@ test("a script takes a place in the queue, and gives it back however it ends", a
   assert.match(inside.stdout, /inside/, "never waits for itself");
   refused(p.w(p.root, "queue", "echo"), /forklift queue \[/);
 
-  const c = spawn(process.execPath, [BIN, "queue", "--", "sleep", "3"], { cwd: p.root, env: p.env, stdio: "ignore" });
+  // Until it is killed: a time of its own could end before a busy computer has looked.
+  const c = spawn(process.execPath, [BIN, "queue", "--", "sh", "-c", `while test -d "${p.base}"; do sleep 0.1; done`], { cwd: p.root, env: p.env, stdio: "ignore" });
   await until(() => /1 of 1 places/.test(p.w(p.root, "status").stdout));
   await new Promise((r) => {
     c.on("exit", r);
