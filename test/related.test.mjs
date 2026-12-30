@@ -12,6 +12,7 @@ test("a change asks for the tests about it, and never for all of them", () => {
   assert.deepEqual(names("src/space.mjs"), ["clean", "space"]);
   assert.deepEqual(names("test/queue.test.mjs"), ["queue"]);
   assert.deepEqual(names("README.md"), ["guide"]);
+  assert.deepEqual(names("site/src/index.html"), ["guide"]);
   assert.deepEqual(names("SKILL.md", "assets/forklift-logo.png"), []);
   assert.ok(names("src/release.mjs").includes("release-publish"));
   for (const f of ["bin/forklift.mjs", "test/helpers.mjs", "new/thing.txt"]) assert.deepEqual(names(f), [...GUARDS].sort(), f);

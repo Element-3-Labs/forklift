@@ -48,7 +48,7 @@ export function related(changed, all) {
       const own = [...all.filter((t) => t === name || t.startsWith(`${name}-`)), ...(ABOUT[name] ?? [])];
       if (own.length === 0) unknown.push(file);
       add(own.length > 0 ? own : GUARDS, file);
-    } else if (file === "README.md") add(["guide"], file); // the guides are parts of it
+    } else if (file === "README.md" || file.startsWith("site/")) add(["guide"], file); // the guides are parts of it; the site has tests of its own
     else if (/\.md$|^assets\/|^\.github\/|^\.claude\/|^\.gitignore$/.test(file)) continue;
     else {
       if (!/^(bin\/forklift\.mjs|test\/helpers\.mjs|package\.json|forklift\.json|scripts\/related\.mjs)$/.test(file)) unknown.push(file);
