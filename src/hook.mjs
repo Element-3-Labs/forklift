@@ -9,9 +9,12 @@ import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
 import { line, running } from "./progress.mjs";
+import { carried } from "./shell.mjs";
 
 const SILENCE = 30_000;
-const LONG = /(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land|full|run|queue|release\s+(?:publish|sync))\b/;
+// `--help` runs nothing, unless it belongs to the command after ` -- `.
+const HELP = String.raw`(?!(?:(?!\s--\s)[^;&|\n)])*\s(?:--help|-h)(?=[\s;&|)"']|$))`;
+const LONG = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land|full|run|queue|release\s+(?:publish|sync))\b${HELP}`);
 
 /** The end of a file, which may be very long. */
 function tail(file, size = 256 << 10) {
@@ -64,14 +67,17 @@ function deny(reason, input) {
 }
 
 // What only the person decides.
-const GATED = /(?:^|[\s;&|(/"'])forklift(?:\.mjs)?["']?\s+(land|release\s+publish|deploy)\b([^;&|\n)]*)/g;
+const GATED = new RegExp(String.raw`(?:^|[\s;&|(/"'])forklift(?:\.mjs)?["']?\s+(land|release\s+publish|deploy)\b${HELP}([^;&|\n)]*)`, "g");
 const bare = (word) => word?.replace(/^["']|["']$/g, "");
+
+/** The last `part` of what `m` found, as it was written: `m` comes from the command without the text it only carries. */
+const written = (input, m, part) => input.tool_input.command.slice(m.index + m[0].length - part.length, m.index + m[0].length);
 
 /** The folder that a command works in: the last one it goes to before `at`. */
 function folderOf(input, at) {
   let dir = input.cwd;
-  for (const m of input.tool_input.command.slice(0, at).matchAll(/(?:^|[\s;&|(])cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)/g)) {
-    const next = resolve(dir, bare(m[1]));
+  for (const m of carried(input.tool_input.command).slice(0, at).matchAll(/(?:^|[\s;&|(])cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)/g)) {
+    const next = resolve(dir, bare(written(input, m, m[1])));
     if (existsSync(next)) dir = next;
   }
   return dir;
@@ -96,13 +102,14 @@ const ask = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", pe
 /** The question that Claude Code asks the person before a merge, a release or a deploy, or null. */
 function gate(input) {
   const asked = [];
-  for (const m of input.tool_input.command.matchAll(GATED)) {
+  for (const m of carried(input.tool_input.command).matchAll(GATED)) {
+    const words = written(input, m, m[2]);
     const what = m[1].replace(/\s+/g, " ");
     try {
       const p = project(folderOf(input, m.index + 1));
-      if (p.settings.flow) asked.push(describe(p, what, m[2].trim().split(/\s+/).filter(Boolean).map(bare)));
+      if (p.settings.flow) asked.push(describe(p, what, words.trim().split(/\s+/).filter(Boolean).map(bare)));
     } catch {
-      asked.push(`Run forklift ${what}${m[2]}?`); // never let through because something can't be read
+      asked.push(`Run forklift ${what}${words}?`); // never let through because something can't be read
     }
   }
   return asked.length > 0 ? ask(asked.join("\n")) : null;
@@ -110,8 +117,9 @@ function gate(input) {
 
 /** Keeps the agent from working in main, a release or deployed code with git itself. */
 function guard(input) {
-  for (const m of input.tool_input.command.matchAll(/(?:^|[\s;&|(])git((?:\s+-[cC]\s+(?:"[^"]+"|'[^']+'|\S+))*)\s+(commit|merge|push)\b([^;&|\n]*)/g)) {
-    const at = bare(/-C\s+("[^"]+"|'[^']+'|\S+)/.exec(m[1])?.[1]);
+  for (const m of carried(input.tool_input.command).matchAll(/(?:^|[\s;&|(])git((?:\s+-[cC]\s+(?:"[^"]+"|'[^']+'|\S+))*)\s+(commit|merge|push)(?![\w-])([^;&|\n]*)/g)) {
+    const before = input.tool_input.command.slice(m.index, m.index + m[0].length - m[3].length);
+    const at = bare(/\s-C\s+("[^"]+"|'[^']+'|\S+)/.exec(before)?.[1]);
     const from = folderOf(input, m.index + 1);
     let p;
     try {
@@ -126,7 +134,7 @@ function guard(input) {
       const words = m[3].trim().split(/\s+/).map(bare);
       const to = words.filter((w) => !w.startsWith("-")).slice(1).map((w) => w.replace(/^\+/, "").split(":").at(-1).replace(/^refs\/heads\//, ""));
       if (to.some((b) => kind(p, b) === "env")) return deny("What is deployed only comes from the main branch: `forklift deploy <name>`, once the person agreed.", input);
-      if (shared || words.some((w) => /^--(all|mirror|tags|follow-tags|delete)$/.test(w)) || to.some((b) => ["main", "release"].includes(kind(p, b)) || /^(refs\/tags\/)?v\d/.test(b))) return ask(`Push to the server: git push${m[3]}?`);
+      if (shared || words.some((w) => /^--(all|mirror|tags|follow-tags|delete)$/.test(w)) || to.some((b) => ["main", "release"].includes(kind(p, b)) || /^(refs\/tags\/)?v\d/.test(b))) return ask(`Push to the server: git push${written(input, m, m[3])}?`);
       continue;
     }
     // `--abort` and the like leave a merge; the first commit of forklift's own files has nowhere else to go.
@@ -138,8 +146,8 @@ function guard(input) {
 
 export function hook(input, now = Date.now()) {
   const event = input.hook_event_name;
-  const command = input.tool_input?.command ?? "";
   if (event === "PreToolUse" && input.tool_name === "Bash") {
+    const command = carried(input.tool_input?.command ?? "");
     if (/\bgit\b[^;&|\n]*\bworktree\s+(remove|add|move)\b/.test(command) && !/forklift/.test(command))
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))

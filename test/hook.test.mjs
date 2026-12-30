@@ -43,3 +43,20 @@ test("the hook keeps worktrees, long commands, silence and the last line right",
   const r = p.run(p.root, "sh", "-c", `echo nonsense | "${process.execPath}" "${join(import.meta.dirname, "../bin/forklift.mjs")}" hook`);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
 });
+
+test("the hook judges what a command runs, not the text it carries, and lets help and reading pass", (t) => {
+  const p = setup(t, { flow: true });
+  const says = (command, cwd = p.root) => hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd })?.hookSpecificOutput.permissionDecision;
+  for (const c of [
+    "cat > notes.md <<'EOF'\nforklift release sync\ngit commit -m x\nEOF", 'forklift trouble "the hook refused git merge a"', 'echo "a; forklift land" > x',
+    "git merge-tree --write-tree main side", "git merge-base main side", "forklift land --help", "forklift release publish --help", "forklift queue --help",
+  ]) assert.equal(says(c), undefined, c);
+  for (const c of ["git commit -m 'a b'", "git merge side", "forklift check", "forklift queue -- npm test --help", 'echo "a b"; forklift land', 'bash -c "cd x; forklift land"'])
+    assert.equal(says(c), "deny", c);
+  // Folders in quotes, with a space.
+  const dir = join(p.base, "with space");
+  p.git(p.root, "worktree", "add", "-q", "-b", "fix/a", dir);
+  assert.equal(says(`cd "${dir}" && git commit -m "a b"`), undefined);
+  assert.equal(says(`git -C "${p.root}" commit -m "a b"`, dir), "deny");
+  assert.equal(says(`git commit -m "like git -C ${p.root}"`, dir), undefined);
+});
