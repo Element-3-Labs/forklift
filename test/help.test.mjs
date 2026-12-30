@@ -11,7 +11,8 @@ test("each command explains itself, and runs nothing", (t) => {
   assert.match(help("check", "--help"), /^check /);
   assert.match(help("queue", "--help"), /^queue -- <command>/);
   assert.equal(p.runs(), "", "no check ran");
-  assert.equal(help("queue", "--", "echo", "--help"), "--help", "that one is for the command");
+  // Not `echo`, which has a help of its own on Linux.
+  assert.equal(help("queue", "--", "sh", "-c", 'echo "$1"', "x", "--help"), "--help", "that one is for the command");
   const all = help("help");
   assert.equal(help("help", "--help"), all);
   for (const [, command] of all.matchAll(/^ {2}(?!help)([a-z]+)\b/gm)) assert.match(help(command, "--help"), new RegExp(`^${command}\\b`), command);

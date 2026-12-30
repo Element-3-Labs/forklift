@@ -156,15 +156,17 @@ function guard(input) {
 
 export function hook(input, now = Date.now()) {
   const event = input.hook_event_name;
-  if (event === "PreToolUse" && input.tool_name === "Bash") {
+  if (event === "PreToolUse" && ["Bash", "Monitor"].includes(input.tool_name)) {
+    // What Monitor runs is heard, and blocks nothing.
+    const apart = input.tool_name === "Monitor" || input.tool_input?.run_in_background;
     const command = carried(input.tool_input?.command ?? "");
     if (/\bgit\b[^;&|\n]*\bworktree\s+(remove|add|move)\b/.test(command) && !/forklift/.test(command))
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
-    if (LONG.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
+    if (LONG.test(command) && !apart && !/&\s*$/.test(command))
       return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it shows the person how far it is every 25 seconds, so don't repeat its lines.", input);
     if (WATCH.test(command))
       return deny("`gh run watch` doesn't say when a job waits too long for a machine. Use `forklift wait <run>`, with the Monitor tool: it follows the run, and tells you when to look for another way.", input);
-    if (WAIT.test(command) && !input.tool_input.run_in_background && !/&\s*$/.test(command))
+    if (WAIT.test(command) && !apart && !/&\s*$/.test(command))
       return deny("This can take long, and nobody would hear it. Run `forklift wait` with the Monitor tool: its lines reach the person and you, and you go on working meanwhile.", input);
     return guard(input) ?? gate(input);
   }

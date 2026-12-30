@@ -136,7 +136,8 @@ const alsoSaid = (text) => {
   return outside.split("\n").flatMap((l, i) => (/`forklift [a-z]+/.test(l) ? [i + 1] : []));
 };
 
-const HOOKED = { SessionStart: "startup|resume|clear|compact", PreToolUse: "Bash", PostToolUse: "", Notification: "", Stop: undefined };
+// Monitor by its name: a hook for Bash alone hears of it too, but as "Bash", and can't tell them apart.
+const HOOKED = { SessionStart: "startup|resume|clear|compact", PreToolUse: "Bash|Monitor", PostToolUse: "", Notification: "", Stop: undefined };
 // Nothing happens where forklift isn't installed.
 const HOOK = "command -v forklift >/dev/null 2>&1 && forklift hook || true";
 

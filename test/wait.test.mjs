@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { hook } from "../src/hook.mjs";
+import { withHooks } from "../src/init.mjs";
 import { look, patience, tooLong } from "../src/wait.mjs";
 import { ok, refused, setup, until } from "./helpers.mjs";
 
@@ -79,4 +80,14 @@ test("the hook leads from gh run watch to forklift wait, which doesn't block the
   assert.match(bash("git status; gh run watch 7", { run_in_background: true }), /forklift wait <run>/);
   assert.match(bash("forklift wait 7"), /Monitor/);
   for (const c of [["forklift wait 7", { run_in_background: true }], ["forklift wait --help"], ["gh run view 7"], ['echo "gh run watch"']]) assert.equal(bash(...c), undefined, c[0]);
+});
+
+test("the hook lets the Monitor tool run what takes long, and still guards it", (t) => {
+  const p = setup(t, { flow: true });
+  const monitor = (command) => hook({ hook_event_name: "PreToolUse", tool_name: "Monitor", tool_input: { command, description: "x", timeout_ms: 1000 }, cwd: p.root })?.hookSpecificOutput.permissionDecision;
+  for (const c of ["forklift wait 7", "forklift wait 7 2>&1", "forklift follow", "forklift check"]) assert.equal(monitor(c), undefined, c);
+  assert.equal(monitor("gh run watch 7"), "deny");
+  assert.equal(monitor("git push origin main"), "ask");
+  // Listening to Bash alone, Claude Code calls Monitor "Bash" too, without what tells them apart.
+  assert.match("Monitor", new RegExp(`^(${withHooks({}).hooks.PreToolUse[0].matcher})$`));
 });
