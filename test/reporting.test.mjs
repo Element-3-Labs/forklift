@@ -28,7 +28,7 @@ test("a task is only done when nothing would be lost", (t) => {
   assert.match(said().stdout, /not committed:\n\?\? new\.txt/);
   assert.doesNotMatch(said().stdout, /TASK COMPLETED|WAITING/);
   p.commit(dir, "new.txt", "x");
-  assert.match(said().stdout, /1 commits of a are not in main[\s\S]*\*\*WAITING FOR MERGE\*\*/);
+  assert.match(said().stdout, /1 commits of a are not in main[\s\S]*🙋 \*\*WAITING FOR MERGE\*\*/);
   ok(p.w(dir, "land"));
   assert.match(said().stdout, /a still has its worktree: forklift give/);
   ok(p.w(dir, "give"));

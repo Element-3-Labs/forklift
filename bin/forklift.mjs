@@ -423,7 +423,7 @@ Only once they agreed: forklift land --to=<branch>. Leave the worktree and the d
       }
       if (u.left.length > 0) {
         console.log(`Not finished:\n${u.left.map((l) => `- ${l}`).join("\n")}`);
-        if (u.waiting) console.log("\nIf something blocks the merge, say what, and end with:\n**WAITING FOR MERGE**");
+        if (u.waiting) console.log("\nIf something blocks the merge, say what, and end with:\n🙋 **WAITING FOR MERGE**");
         process.exitCode = 1;
         return;
       }

@@ -43,6 +43,8 @@ test("the person is told what happened, with an icon for each kind", async (t) =
   await next("needed 🦺 [project] 🙋 Needs you: a: Which one do you want?");
   stop("The search works\n\n**WAITING FOR MERGE**");
   await next("blocked 🦺 [project] ⏸️ Waiting for merge: a: The search works");
+  stop("The search works\n\n🙋 **WAITING FOR MERGE**");
+  await next("blocked 🦺 [project] ⏸️ Waiting for merge: a: The search works");
   stop("🦺 a · 🙋 **WAITING FOR VALIDATION**\n\nThe search works\n\n🦺 a · 🙋 **WAITING FOR VALIDATION**");
   await next("validate 🦺 [project] 👀 To validate: a: The search works");
   stop("🦺 a · **WAITING FOR VALIDATION**\n\nThe search works\n\n🦺 a · **WAITING FOR VALIDATION**");

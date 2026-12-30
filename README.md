@@ -793,7 +793,7 @@ sound can wait.
 | 🔀 | `merged` | A branch is merged | yes |
 | ⛔ | `refused` | A merge is refused: conflict, failed check | alert |
 | 👀 | `validate` | A task is ready: try it, and say where to merge it (hooks) | alert |
-| ⏸️ | `blocked` | The agent ends with `**WAITING FOR MERGE**` (hooks) | alert |
+| ⏸️ | `blocked` | The agent ends with `🙋 **WAITING FOR MERGE**` (hooks) | alert |
 | 🙋 | `needed` | The agent asks something, or waits for a permission (hooks) | alert |
 | 🚧 | `taken` | A task can't start: every worktree is taken | alert |
 | 💾 | `low` | The disk runs low: an agent will ask what to clean | alert |
@@ -829,7 +829,7 @@ still runs or steps are left, and says which. Then it prints the lines that end 
 | --- | --- |
 | `🙋 **WAITING FOR VALIDATION**` | The work is ready to be tried, and is merged once the person agrees: say how to try it, and ask where to merge it |
 | `**MERGED SUCCESSFULLY**` | The branch landed, after its checks |
-| `**WAITING FOR MERGE**` | The work is ready but something blocks it: say what, and what is needed |
+| `🙋 **WAITING FOR MERGE**` | The work is ready but something blocks it: say what, and what is needed |
 | `**TASK COMPLETED**` | Always the last line. Nothing is lost if the session is closed now |
 
 The person closes the session on `**TASK COMPLETED**`. The command can't know everything: never write it while something that was
@@ -946,7 +946,7 @@ shared module.
 - For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
   line it prints.
 - To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
-  `**TASK COMPLETED**`. If the merge is blocked: `**WAITING FOR MERGE**`, with what blocks it.
+  `**TASK COMPLETED**`. If the merge is blocked: `🙋 **WAITING FOR MERGE**`, with what blocks it.
 - The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
   to them is open.
 ```
