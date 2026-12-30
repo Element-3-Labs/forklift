@@ -59,8 +59,49 @@ export async function update(p, name, options) {
   return commit ? `${branch} has everything of ${p.settings.main}, and is at ${commit.slice(0, 8)}.` : `${branch} had everything of ${p.settings.main} already.`;
 }
 
-/** Publishes the release on this computer: main moves to it, and a tag is made. Returns what to say. */
-export async function publish(p, name, options) {
+/** Where `ref` is on the server, and its commits that none of `ours` has. */
+function onServer(p, remote, ref, ...ours) {
+  const at = git(p.root, "ls-remote", remote, ref).split("\t")[0];
+  if (at) git(p.root, "fetch", "-q", "--no-tags", remote, ref);
+  return { at, lost: at ? git(p.root, "log", "--oneline", at, "--not", ...ours) : "" };
+}
+
+function envOf(p, name) {
+  const short = name?.replace(/^env\//, "");
+  if (!short || tryGit(p.root, "check-ref-format", "--branch", `env/${short}`) === null) throw new Refused("Name where to deploy, such as: forklift deploy production");
+  return { short, env: `env/${short}` };
+}
+
+/** Refuses, before anything moves, what the server would refuse once main has moved. */
+function checkServer(p, remote, branch, tag, to) {
+  const { main } = p.settings;
+  if (!remote) throw new Refused("This repository has no server to push to (git remote): forklift release publish, without --push.");
+  const env = to !== undefined && envOf(p, to).env;
+  try {
+    const there = onServer(p, remote, `refs/heads/${main}`, main, branch);
+    if (there.lost) throw new Refused(`${main} has commits on ${remote} that are not here:\n${there.lost}\nNothing was published. Bring them here first: ${openAt(p.root, main) ? "git pull --ff-only" : `git fetch ${remote} ${main}:${main}`}`);
+    if (git(p.root, "ls-remote", remote, `refs/tags/${tag}`)) throw new Refused(`The tag ${tag} exists on ${remote} already. Nothing was published.`);
+    const { lost } = env ? onServer(p, remote, `refs/heads/${env}`, main, branch) : {};
+    if (lost) throw new Refused(`${env} has commits that neither ${main} nor ${branch} has, and would lose them:\n${lost}\nNothing was published. Bring what matters into ${branch} with a fix/*. If the person agrees to lose them, publish with --push alone, then: forklift deploy ${to} --force`);
+  } catch (e) {
+    if (e instanceof Refused) throw e;
+    throw new Refused(`${remote} doesn't answer, so nothing was published:\n${String(e.stderr || e.message).trim()}`);
+  }
+}
+
+/** What to ask the person once a release is out. */
+function whatNext(p) {
+  const open = releases(p);
+  return open.length > 0
+    ? `Next, ask the person whether to go on in ${open.join(" or ")}, and with which task. If yes: forklift release sync <version>, forklift release open <version>, then forklift take <branch>.`
+    : `Next, ask the person whether to start a new release now, which version (${nextVersions(p).join(", ")} or another), and with which task. If yes: forklift release new <version>, then forklift take <branch>.`;
+}
+
+/**
+ * Publishes the release: main moves to it, and a tag is made. `push`: both also go to the server, and `to` is where main
+ * is then deployed. Returns what to say, and what `failed` once the release was published.
+ */
+export async function publish(p, name, { push = false, to, ...options } = {}) {
   const { main } = p.settings;
   const branch = which(p, name);
   const version = branch.slice("release/".length);
@@ -68,10 +109,21 @@ export async function publish(p, name, options) {
   if (tryGit(p.root, "rev-parse", "--verify", "-q", `refs/tags/${tag}`) !== null) throw new Refused(`The tag ${tag} exists already.`);
   const open = openAt(p.root, branch);
   if (open && open !== p.root) throw new Refused(`${branch} is open in ${open}: leave it there first.`);
+  const remote = remoteOf(p);
+  if (push) checkServer(p, remote, branch, tag, to);
   const commit = await promote(p, branch, options);
   const said = [`${branch} is published: ${main} is at ${commit.slice(0, 8)}, with the tag ${tag}.`];
   git(p.root, "tag", "-a", tag, "-m", tag, commit);
   if (open) git(p.root, "switch", "-q", main); // the same files
+  let failed = null;
+  if (push) {
+    try {
+      git(p.root, "push", "-q", "--atomic", remote, `${commit}:refs/heads/${main}`, `refs/tags/${tag}`);
+      said.push(`${main} and ${tag} are pushed to ${remote}.`);
+    } catch (e) {
+      failed = `${main} and ${tag} are NOT pushed${to ? `, and nothing is deployed` : ""}:\n${String(e.stderr || e.message).trim()}\nRepair the cause, then: git push --atomic ${remote} ${main} ${tag}${to ? `, and forklift deploy ${to}` : ""}`;
+    }
+  }
   const there = removeBranch(p, branch)(); // all of it is in main
   if (there) said.push(there);
   let own;
@@ -79,18 +131,24 @@ export async function publish(p, name, options) {
     own = JSON.parse(git(p.root, "show", `${commit}:package.json`)).version;
   } catch {}
   if (own && own !== version) said.push(`Careful: package.json says version ${own}, not ${version}.`);
-  const remote = remoteOf(p);
-  if (remote) said.push(`${main} and the tag are not pushed. Ask the person, then: git push ${remote} ${main} ${tag}`);
-  return { said: said.join("\n"), branch };
+  if (remote && !push) said.push(`${main} and the tag are not pushed. Ask the person, then: git push ${remote} ${main} ${tag}`);
+  if (to && !failed) {
+    try {
+      said.push(deploy(p, to));
+    } catch (e) {
+      failed = `${main} is pushed, but NOT deployed to ${to}:\n${String(e.stderr || e.message).trim()}`;
+    }
+  }
+  if (failed) said.push(failed);
+  else if (push || !remote) said.push(whatNext(p)); // not while the push is still to be decided
+  return { said: said.join("\n"), branch, failed };
 }
 
 /** Puts main on `env/<name>` on the server, which deploys it. `force`: also when commits there are not in main. */
 export function deploy(p, name, { force = false } = {}) {
   flowOnly(p);
   const { main } = p.settings;
-  const short = name?.replace(/^env\//, "");
-  const branch = `env/${short}`;
-  if (!short || tryGit(p.root, "check-ref-format", "--branch", branch) === null) throw new Refused("Name where to deploy, such as: forklift deploy production");
+  const { short, env: branch } = envOf(p, name);
   const remote = remoteOf(p);
   if (!remote) throw new Refused("This repository has no server to push to (git remote).");
   const ref = `refs/heads/${branch}`;

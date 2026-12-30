@@ -3,7 +3,7 @@
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { kind, releases, releasesElsewhere, serverOf, targets } from "./branches.mjs";
+import { kind, releases, releasesElsewhere, remoteOf, serverOf, targets } from "./branches.mjs";
 import { demoName, demoOf } from "./demo.mjs";
 import { rules } from "./guide.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
@@ -96,8 +96,11 @@ function describe(p, what, words) {
   if (what === "deploy") return `Deploy ${main} (${git(p.root, "log", "-1", "--format=%h %s", main)}) to env/${words.find((w) => !w.startsWith("-"))?.replace(/^env\//, "") ?? "?"}${words.includes("--force") ? ", also over commits that are only there" : ""}?`;
   const after = (branch) => (serverOf(p, branch) ? `. ${branch} is then removed, also on ${serverOf(p, branch)}` : "");
   if (what !== "land") {
-    const release = words[0] ? `release/${words[0].replace(/^release\//, "")}` : targets(p).slice(1).join(", ");
-    return `Publish ${release} into ${main}?${after(release).slice(1)}`;
+    const named = words.find((w) => !w.startsWith("-"));
+    const release = named ? `release/${named.replace(/^release\//, "")}` : targets(p).slice(1).join(", ");
+    const env = words.find((w) => w.startsWith("--deploy="))?.slice(9).replace(/^env\//, "");
+    const more = [...(env || words.includes("--push") ? [`push ${main} and the tag to ${remoteOf(p) ?? "the server"}`] : []), ...(env ? [`deploy to env/${env}`] : [])];
+    return `Publish ${release} into ${main}${more.map((m) => `, ${m}`).join("")}?${after(release).slice(1)}`;
   }
   const to = words.find((w) => w.startsWith("--to="))?.slice(5) ?? "?";
   const branch = git(p.here, "branch", "--show-current");

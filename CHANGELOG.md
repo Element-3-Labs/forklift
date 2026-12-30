@@ -6,6 +6,9 @@ What changed in each version of forklift, for those who use it. The newest is fi
 
 ### Added
 
+- **"Deploy the release" is all you say.** The agent merges it into main, tags it, pushes it and deploys it without asking at each step, then asks whether to start the next release, and with which task.
+- `forklift release publish --push` also pushes main and the tag, and `--deploy=<name>` then deploys too. What the server would refuse is looked at first, so that nothing is published halfway.
+- `forklift release` says where main is deployed.
 - **`forklift take` names the other open tasks**, with their commit messages and the files they change, so that two agents don't start the same request under two names.
 - **A stopped check, landing or publish names the programs it started that still run**, such as a test server that keeps its port. `forklift status` lists them, and `forklift clean --programs` stops them once you agree.
 - **The demo is paused for tests that can't run beside it**, and starts again after them on the same data: name these tasks in `"pause"` of `"demo"`. `forklift demo --pause` does it by hand.

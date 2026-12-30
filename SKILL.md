@@ -22,7 +22,7 @@ Read `forklift guide principles` first, once per session. Then only the guides t
 | `audit` | `forklift guide audit` |
 | `speed` | `forklift stats` and `forklift guide speed`, then the guide that it points to |
 | `task` | Only for a request that changes files: to start a service or answer a question, take no worktree and no branch. `forklift rules` and `forklift guide branches`: take a worktree, work, check, show it, land once the person agreed, give back. `forklift guide reporting`: what to tell the person meanwhile |
-| `release` | `forklift guide branches`: create, update, publish or deploy, each once the person agreed |
+| `release` | `forklift guide branches`: create, update, publish or deploy, each once the person agreed. A request to deploy a release covers main, the push and the deployment; then ask about the next release |
 | `ideas` | `forklift guide learning`, then `forklift ideas`: show them, build in forklift's own repository those that the person chooses |
 | `move` | `forklift guide transfer`: export what git doesn't hold, or import it on the other computer. Never read or print a password |
 | `guide <topic>` | Read it and apply it to this project |

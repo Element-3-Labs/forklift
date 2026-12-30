@@ -87,7 +87,7 @@ forklift land --to=release/1.2.0
 forklift give
 ```
 
-And when the release is ready: `forklift release publish`. See [branches](#branches-releases-and-deploys).
+And when the release is ready: `forklift release publish --deploy=production` puts it in main, on the server and online. See [branches](#branches-releases-and-deploys).
 
 ## Commands
 
@@ -120,11 +120,11 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 
 | Command | What it does |
 | --- | --- |
-| `release` | The open releases, the branches of tasks, and what the person should decide about |
+| `release` | The open releases, the branches of tasks, where main is deployed, and what the person should decide about |
 | `release new <version>` | Creates `release/<version>` from main, and opens it in the main checkout |
 | `release open [version]` | Opens a release in the main checkout, also one that is only on the server |
 | `release sync [version]` | Brings main into the release, checked |
-| `release publish [version]` | Brings main in, runs every check, moves main to the release, tags it, and removes its branch, also on the server. Doesn't push main |
+| `release publish [version]` | Brings main in, runs every check, moves main to the release, tags it, and removes its branch, also on the server. `--push`: main and the tag go to the server too. `--deploy=<name>`: main is then also deployed to `env/<name>` |
 | `deploy <name>` | Puts main on `env/<name>` on the server, by force (`--force`: also over commits that main doesn't have) |
 | `branches` | The same list as `release` |
 | `branches drop <name>...` | Removes these branches, after saving their commits |
@@ -610,8 +610,25 @@ Other agents only have the rule.
   `forklift release sync` does it at once. On a conflict nothing changes, and it says how to solve it in a `fix/*`.
 - A fix started from a release can go to main alone: only its own commits are taken.
 - `forklift release publish` brings main in, runs everything (`full`) on that commit, moves main to it, makes the tag `v1.2.0`, opens main again and removes
-  the release's branch, here and on the server. Set the version in the project's own files in a task before. It doesn't push main: ask the person, then push
+  the release's branch, here and on the server. Set the version in the project's own files in a task before. Alone, it doesn't push main: ask the person, then push
   main and the tag at once, since the server no longer has the release.
+- `forklift release publish --push` also pushes main and the tag, together. `--deploy=production` does that too, then deploys. What the server would refuse
+  is looked at first: when main has commits there that aren't here, the tag exists, or the deployment would lose commits, nothing is published.
+  When the push or the deployment fails all the same, it says how far it went and how to go on, and ends with an error.
+
+#### When the person asks to deploy a release
+
+That request is the agreement to all of it: main, the tag, the push and the deployment. The agent doesn't ask again before each. In Claude Code, one
+permission prompt names everything that will happen.
+
+1. Look at `forklift release`: which release is meant, which tasks are not in it, and where main is deployed. Tell the person which tasks stay out. Ask only
+   when several releases, or several places to deploy to, are possible.
+2. The version and the changelog in the project's files must be those of the release. When they aren't, correct them first, in a task that is merged into it.
+3. `forklift release publish <version> --deploy=<name>`, or `--push` when the project has no `env/*`. When the full checks fail, nothing moved: say what
+   failed, and repair it in a `fix/*`.
+4. When the deployment runs on the server, follow it (`forklift wait <run>`), and see that what is online is the new version.
+5. Say what is out: the version, where, and what is in it. Then **ask whether to start the next release now**, with the versions that the
+   command proposes, and with which task. If yes: `forklift release new <version>`, then `forklift take <branch>` for that task.
 
 ### Deploying
 
@@ -1158,7 +1175,7 @@ shared module.
   address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open (a library, a
   command): run it yourself, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
 - Take ports and a database name from `forklift env` when you start servers by hand.
-- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
+- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data, unless that is what they asked for.
 - Whoever makes a key or a file outside git that the project needs, or a secret of its workflows, says so in `transfer` of `forklift.json` in the same change
   (`forklift guide transfer`). Never print a key, nor the password of an export.
 - When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole
@@ -1204,8 +1221,13 @@ shared module.
   and ask them to try again at the same address. They agree: `land` stops the demo and removes what it made.
 - Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
   other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
-- When they ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
-- Deploy only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
+- When they ask to deploy a release (or to ship it, put it online), that is their agreement to all of it: do everything without asking again, with
+  `forklift release publish <version> --deploy=<name>`, or `--push` when nothing is under "Deployed" in `forklift release`. Before it, set the version and the
+  changelog in a task if they lack, and say which open tasks stay out. After it, see that the new version is online (`forklift guide branches`).
+- When they only ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
+- Once a release is out, ask them whether to start the next one now: propose the versions that the command prints, and ask for its first task. If
+  yes: `forklift release new <version>`, then `forklift take <branch>` for that task.
+- Without a release, deploy main only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
 - When forklift lists branches to clean, ask them what to do with each. Remove only what they choose.
 ```
 
@@ -1606,7 +1628,7 @@ Ideas are in `~/.config/forklift` (`FORKLIFT_CONFIG` moves it), never in the rep
 | Finished results, and the list of projects | `~/.cache/forklift` (`FORKLIFT_CACHE` moves it), which can be deleted at any time |
 | Ideas and the development mode | `~/.config/forklift` (`FORKLIFT_CONFIG` moves it) |
 
-Nothing is sent anywhere, and `forklift` only pushes for `forklift deploy`, and to remove merged branches from the server.
+Nothing is sent anywhere, and `forklift` only pushes for `forklift deploy` and `forklift release publish --push` or `--deploy`, and to remove merged branches from the server.
 
 ## Working on forklift
 

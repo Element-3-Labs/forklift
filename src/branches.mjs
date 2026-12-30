@@ -226,8 +226,12 @@ export function list(p) {
   });
   const own = tasks(p).map((b) => `  ${b.name}: ${b.merged ? "merged" : `${b.commits} commits to merge`}${b.used ? ", in use" : ""}`);
   const ask = toDecide(p);
+  const remote = remoteOf(p);
+  // As git last saw them on the server.
+  const envs = remote ? git(p.root, "for-each-ref", "--format=  %(refname:lstrip=3): at %(objectname:short) %(subject)", `refs/remotes/${remote}/env/`) : "";
   return [
     "Releases", ...(open.length > 0 ? open : ["  none is open"]), "", "Tasks", ...(own.length > 0 ? own : ["  none"]),
+    ...(envs ? ["", "Deployed", envs] : []),
     ...(ask.length > 0 ? ["", "For the person to decide", ...ask.map((l) => `  ${l}`), "", "forklift branches drop <name>... removes local ones, after saving their commits (forklift rescue)."] : []),
   ].join("\n");
 }
