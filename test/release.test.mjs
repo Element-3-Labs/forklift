@@ -37,7 +37,8 @@ test("a session that starts on main asks about the open releases, also those on 
   const p = setup(t, { flow: true });
   const starts = (cwd = p.root) => hook({ hook_event_name: "SessionStart", source: "startup", cwd });
   const on = () => p.git(p.root, "branch", "--show-current");
-  assert.equal(starts(), null, "nothing to ask");
+  const asks = (cwd) => starts(cwd).systemMessage !== undefined;
+  assert.equal(asks(), false, "nothing to ask");
   const server = join(p.base, "server.git");
   p.git(p.base, "init", "-q", "--bare", server);
   p.git(p.root, "remote", "add", "origin", server);
@@ -46,11 +47,11 @@ test("a session that starts on main asks about the open releases, also those on 
   p.git(p.root, "branch", "release/1.0.0");
   assert.match(starts().systemMessage, /open: release\/1\.0\.0, release\/2\.0\.0$/);
   assert.match(starts().hookSpecificOutput.additionalContext, /ask the person whether to open one of them/);
-  assert.equal(starts(ok(p.w(p.root, "take", "fix/a"))), null, "not in a worktree");
+  assert.equal(asks(ok(p.w(p.root, "take", "fix/a"))), false, "not in a worktree");
   refused(p.w(p.root, "release", "open"), /Name one of these/);
   ok(p.w(p.root, "release", "open", "2.0.0"));
   assert.equal(on(), "release/2.0.0");
-  assert.equal(starts(), null, "on a release already");
+  assert.equal(asks(), false, "on a release already");
   p.commit(p.root, "src.txt", "changed");
   p.git(p.root, "switch", "-q", "main");
   writeFileSync(join(p.root, "src.txt"), "being edited");

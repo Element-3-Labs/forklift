@@ -13,7 +13,7 @@ import { git, openAt, readJson, Refused, tryGit, worktrees, writeJson } from "./
 import { note } from "./events.mjs";
 import { notify } from "./notify.mjs";
 import { programsIn } from "./programs.mjs";
-import { announce, forget, overall, stepsIn } from "./progress.mjs";
+import { announce, forget, overall, running, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
 import { hashOf, runTasks, shell } from "./results.mjs";
 import { save as keepWork } from "./rescue.mjs";
@@ -57,12 +57,18 @@ export function ensure(p, name) {
   if (!existsSync(join(dir, ".git"))) {
     if (existsSync(dir)) throw new Refused(`${dir} exists but is not a worktree: move it away first.`);
     git(p.root, "worktree", "add", "--detach", dir, working(p));
-    save(p, name, { installed: {}, branch: null });
+    save(p, name, { installed: {}, branch: null, ready: null });
   }
   return realpathSync(dir);
 }
 
-/** Stops the preparation of a lane that someone needs now. It runs in a group of its own. */
+/** Whether the lane is being updated in the background: nobody else touches it meanwhile. */
+const updating = (p, name) => {
+  const { warming } = laneState(p, name);
+  return Boolean(warming) && alive(warming); // the number 0 is always alive
+};
+
+/** Stops the update of a lane. It runs in a group of its own. */
 async function stopWarming(p, name) {
   const { warming } = laneState(p, name);
   if (!warming) return;
@@ -75,29 +81,65 @@ async function stopWarming(p, name) {
   save(p, name, { warming: null });
 }
 
-/** Starts to prepare a lane in the background, for whoever takes it next. */
-export function startWarming(p, name) {
-  if (p.settings.prepare.length === 0 || process.env.CI) return;
-  const child = spawn(process.execPath, [process.argv[1], "warm", name], { cwd: p.root, detached: true, stdio: "ignore" });
-  child.unref();
+const tipOf = (p) => git(p.root, "rev-parse", `refs/heads/${working(p)}`);
+const isReady = (p, name, tip = tipOf(p)) => laneState(p, name).ready === tip;
+const usable = (dir) => !dirty(dir) && git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads") !== "";
+
+/** The free lane that the next task gets, if one is made already: a ready one, otherwise the one given back last. */
+function nextLane(p) {
+  const tip = tipOf(p);
+  return names(p)
+    .filter((n) => !laneState(p, n).branch && existsSync(join(laneFolder(p, n), ".git")) && usable(laneFolder(p, n)))
+    .sort((a, b) => isReady(p, b, tip) - isReady(p, a, tip) || (laneState(p, b).givenAt ?? 0) - (laneState(p, a).givenAt ?? 0))[0];
 }
 
-/** Puts the free lane `name` on main, and runs the tasks of `prepare` there when nobody else needs the computer. */
+/** Starts to update the next lane in the background, for whoever takes it. Only that one: more would build the same several times. Returns what to say. */
+export function startWarming(p) {
+  if (process.env.CI || process.env.FORKLIFT_REFRESH === "off") return "";
+  const name = nextLane(p);
+  const tip = tipOf(p);
+  if (!name || isReady(p, name, tip) || laneState(p, name).unready === tip) return "";
+  const child = spawn(process.execPath, [process.argv[1], "warm"], { cwd: p.root, detached: true, stdio: "ignore" });
+  child.unref();
+  return `${name} is being updated to ${working(p)} in the background, for the next task.`;
+}
+
+/**
+ * Puts the next free lane, or `name`, on the release or main, installs, and runs the tasks of `prepare` there when nobody else needs the
+ * computer. Again when that branch moved meanwhile. It is locked until then. False when a task fails or there is nothing to update.
+ */
 export async function warm(p, name) {
-  if (!names(p).includes(name) || !existsSync(join(laneFolder(p, name), ".git"))) throw new Refused(`${name} is not a worktree of this project.`);
-  const dir = realpathSync(laneFolder(p, name));
-  const free = await only(p);
+  if (name && (!names(p).includes(name) || !existsSync(join(laneFolder(p, name), ".git")))) throw new Refused(`${name} is not a worktree of this project.`);
+  let dir;
+  let tip;
+  /** Whether there is something to do in `lane`, which is then on the newest commit. */
+  const begin = async (lane) => {
+    const free = await only(p);
+    try {
+      if (names(p).some((n) => laneState(p, n).warming !== process.pid && updating(p, n))) return false; // that one goes on until it is up to date
+      name = lane ?? nextLane(p);
+      if (!name || laneState(p, name).branch) return false;
+      dir = realpathSync(laneFolder(p, name));
+      tip = tipOf(p);
+      if (isReady(p, name, tip) || !usable(dir)) return false;
+      git(dir, "switch", "-q", "--detach", tip);
+      save(p, name, { warming: process.pid, ready: null, unready: null });
+      return true;
+    } finally {
+      free();
+    }
+  };
+  if (!(await begin(name))) return false;
   try {
-    const s = laneState(p, name);
-    if (s.branch || (s.warming && s.warming !== process.pid && alive(s.warming)) || dirty(dir)) return false;
-    save(p, name, { warming: process.pid });
-    if (git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) git(dir, "switch", "-q", "--detach", working(p));
-  } finally {
-    free();
-  }
-  try {
-    await install(p, name, dir);
-    return (await runTasks(p, p.settings.prepare, dir, { last: true })) === null;
+    do {
+      await install(p, name, dir);
+      if ((await runTasks(p, p.settings.prepare, dir, { last: true })) !== null) {
+        save(p, name, { unready: tip });
+        return false;
+      }
+      save(p, name, { ready: tip });
+    } while (await begin(name));
+    return true;
   } finally {
     if (laneState(p, name).warming === process.pid) save(p, name, { warming: null });
   }
@@ -116,37 +158,54 @@ export async function take(p, branch, { from } = {}) {
   const base = exists ? null : baseOf(p, branch, from);
   let name;
   let dir;
-  const free = await only(p);
-  try {
-    const used = openAt(p.root, branch);
-    if (used) throw new Refused(`${branch} is already open in ${used}.`);
-    const open = names(p).filter((n) => !laneState(p, n).branch);
-    // The one given back last has the freshest builds; a new one is made when none is left.
-    const at = (n) => (existsSync(laneFolder(p, n)) ? (laneState(p, n).givenAt ?? 0) : -1);
-    const warming = (n) => alive(laneState(p, n).warming ?? 0);
-    const problems = [];
-    for (const n of open.sort((a, b) => warming(a) - warming(b) || at(b) - at(a))) {
-      const d = ensure(p, n);
-      if (laneState(p, n).warming) await stopWarming(p, n);
-      // Someone worked in it without taking it: that work is not ours to touch.
-      if (dirty(d)) problems.push(`${n}: has uncommitted work, though nobody took it`);
-      else if (!git(d, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads")) problems.push(`${n}: has commits that no branch holds`);
-      else {
-        name = n;
-        dir = d;
-        break;
+  for (let told = false; !name; ) {
+    let wait;
+    const free = await only(p);
+    try {
+      const used = openAt(p.root, branch);
+      if (used) throw new Refused(`${branch} is already open in ${used}.`);
+      const tip = tipOf(p);
+      // A ready one, then the one being updated, then the one given back last, which has the freshest builds. A new one is made when none is left.
+      const rank = (n) => (updating(p, n) ? 1 : isReady(p, n, tip) ? 2 : 0);
+      const at = (n) => (existsSync(laneFolder(p, n)) ? (laneState(p, n).givenAt ?? 0) : -1);
+      const problems = [];
+      for (const n of names(p).filter((n) => !laneState(p, n).branch).sort((a, b) => rank(b) - rank(a) || at(b) - at(a))) {
+        const d = ensure(p, n);
+        if (updating(p, n)) {
+          // While its build still waits for a place, there is nothing to wait for: the task builds what it needs itself.
+          if (!running(p).some((r) => r.at === d && r.waiting)) {
+            wait = n;
+            break;
+          }
+          await stopWarming(p, n);
+        }
+        // Someone worked in it without taking it: that work is not ours to touch.
+        if (dirty(d)) problems.push(`${n}: has uncommitted work, though nobody took it`);
+        else if (!usable(d)) problems.push(`${n}: has commits that no branch holds`);
+        else {
+          name = n;
+          dir = d;
+          break;
+        }
       }
+      if (!name && !wait) {
+        notify(p, "taken", `${branch} can't start: no worktree is free (${p.settings.worktrees} in all)`, { once: 10 });
+        throw new Refused([`No free worktree (${p.settings.worktrees} in all).`, ...problems, ...describe(p)].join("\n  "));
+      }
+      if (name) {
+        console.error(`${name} ${isReady(p, name, tip) ? "is ready" : "is brought up to date"}, for ${branch}${base ? `, from ${base}` : ""}.`);
+        if (exists) git(dir, "switch", "-q", branch);
+        else git(dir, "switch", "-q", "--no-track", "-c", branch, base);
+        save(p, name, { branch, base, takenAt: Date.now(), last: null, asked: null, warming: null, ready: null, unready: null });
+        forget(p, name);
+      }
+    } finally {
+      free();
     }
-    if (!name) {
-      notify(p, "taken", `${branch} can't start: no worktree is free (${p.settings.worktrees} in all)`, { once: 10 });
-      throw new Refused([`No free worktree (${p.settings.worktrees} in all).`, ...problems, ...describe(p)].join("\n  "));
-    }
-    if (exists) git(dir, "switch", "-q", branch);
-    else git(dir, "switch", "-q", "--no-track", "-c", branch, base);
-    save(p, name, { branch, takenAt: Date.now(), last: null, asked: null });
-    forget(p, name);
-  } finally {
-    free();
+    if (!wait) continue;
+    if (!told) console.error(`${wait} is being updated for the next task: waiting until it is ready.`);
+    told = true;
+    await sleep(300);
   }
   await install(p, name, dir);
   return dir;
@@ -195,13 +254,17 @@ const ago = (t) => {
 
 /** A line for each lane: what it is used for, and what looks forgotten. */
 export function describe(p) {
+  const on = working(p);
+  const tip = tipOf(p);
   return names(p).map((n) => {
     const dir = laneFolder(p, n);
     if (!existsSync(join(dir, ".git"))) return `${n}  not made yet`;
     const s = laneState(p, n);
-    if (!s.branch) return `${n}  free${dirty(dir) ? ", but has uncommitted work" : ""}`;
+    if (!s.branch) return `${n}  free${dirty(dir) ? ", but has uncommitted work" : updating(p, n) ? `, being updated to ${on} for the next task` : isReady(p, n, tip) ? ", ready for the next task" : s.unready === tip ? `, but its preparation failed on ${on}: forklift warm ${n} shows why` : ", brought up to date when it is taken"}`;
     const head = git(dir, "rev-parse", "HEAD");
     const commits = ownCommits(p, head);
+    const base = s.base && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${s.base}`) ? s.base : s.branch.startsWith("fix/") ? p.settings.main : on;
+    const late = Number(git(dir, "rev-list", "--count", `HEAD..${base}`));
     const demo = demoOf(p, n);
     const asks = `${commits > 0 && s.asked === head ? "; WAITS FOR YOUR VALIDATION" : ""}${demo ? `; demo: ${demo.url}` : ""}`;
     const changes = dirty(dir).split("\n").filter(Boolean).length;
@@ -209,7 +272,7 @@ export function describe(p) {
     const old = Date.now() - touched > 24 * 3600_000 ? `; nothing for ${ago(touched)}, maybe forgotten` : "";
     const steps = stepsIn(p, n);
     const far = steps ? `; ${overall(steps)}%, step ${steps.at + 1} of ${steps.steps.length}: ${steps.steps[steps.at]}` : "";
-    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${far}${asks}${old}`;
+    return `${n}  ${s.branch}, for ${ago(s.takenAt)}: ${commits} commits to land, ${changes} files not committed${late > 0 ? `, ${late} behind ${base}` : ""}${far}${asks}${old}`;
   });
 }
 
@@ -224,7 +287,7 @@ export function emptyIn(dir, folders, { look = false } = {}) {
 /** The lanes that nobody has and where nothing runs, the one given back first in front. */
 export const freeLanes = (p) =>
   [...names(p), FULL]
-    .filter((n) => existsSync(laneFolder(p, n)) && !laneState(p, n).branch && programsIn(realpathSync(laneFolder(p, n))).length === 0)
+    .filter((n) => existsSync(laneFolder(p, n)) && !laneState(p, n).branch && !updating(p, n) && programsIn(realpathSync(laneFolder(p, n))).length === 0)
     .sort((a, b) => (laneState(p, a).givenAt ?? 0) - (laneState(p, b).givenAt ?? 0));
 
 /** Empties the build folders of the lanes nobody has, the oldest first, until `enough()`. */
@@ -234,7 +297,7 @@ export function empty(p, enough) {
     if (enough()) break;
     const dir = realpathSync(laneFolder(p, n));
     removed.push(...emptyIn(dir, p.settings.warm).map((w) => `${n}/${w}`));
-    save(p, n, { installed: {} });
+    save(p, n, { installed: {}, ready: null });
   }
   return removed;
 }
@@ -252,6 +315,8 @@ export async function removeAll(p) {
       const programs = programsIn(dir);
       const why = branch
         ? `${branch} is in progress there`
+        : updating(p, n)
+          ? "it is being updated for the next task"
         : dirty(dir)
           ? "it has uncommitted work"
           : !git(dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads") && n !== LANDING
@@ -266,7 +331,7 @@ export async function removeAll(p) {
         continue;
       }
       git(p.root, "worktree", "remove", "--force", dir); // --force: for the ignored files, all looked at above
-      save(p, n, { installed: {}, branch: null });
+      save(p, n, { installed: {}, branch: null, ready: null });
       removed.push(n);
     }
   } finally {
@@ -288,8 +353,9 @@ export async function remove(p, which, { ignored = false } = {}) {
   if (process.cwd() === dir || process.cwd().startsWith(`${dir}/`)) throw new Refused(`You are in ${name}: leave it first.`);
   const free = await only(p);
   try {
-    const running = programsIn(realpathSync(dir));
-    if (running.length > 0) throw new Refused(`Still running in ${name}: ${running.join(", ")}. Stop them first.`);
+    if (dir === laneFolder(p, name)) await stopWarming(p, name);
+    const programs = programsIn(realpathSync(dir));
+    if (programs.length > 0) throw new Refused(`Still running in ${name}: ${programs.join(", ")}. Stop them first.`);
     // Git doesn't know these, so they can't be saved: only what is known to be made again goes without asking.
     const again = [...p.settings.warm, ...Object.values(p.settings.tasks).flatMap((t) => t.outputs ?? [])];
     const lost = git(dir, "status", "--porcelain", "--ignored").split("\n").filter((l) => l.startsWith("!! ")).map((l) => l.slice(3).replace(/\/$/, ""))
@@ -299,7 +365,7 @@ export async function remove(p, which, { ignored = false } = {}) {
     const id = keepWork(p, dir, name);
     git(p.root, "worktree", "remove", "--force", dir); // saved just above
     if (dir === laneFolder(p, name)) {
-      save(p, name, { installed: {}, branch: null });
+      save(p, name, { installed: {}, branch: null, ready: null });
       forget(p, name);
     }
     return { name, id, branch };

@@ -1,8 +1,8 @@
 // `forklift init`: reads what a project is made of, and writes the least that it needs. What exists already
 // is kept. The first time, it also removes what earlier ways of working left (tidy.mjs).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { rules } from "./guide.mjs";
+import { pointer } from "./guide.mjs";
 import { git, project, readJson, Refused, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
 
@@ -102,15 +102,40 @@ function folderOf(root) {
   return existsSync(join(root, claude)) || tryGit(root, "check-ignore", "-q", `${claude}/x`) !== null ? ".claude/worktrees" : ".worktrees";
 }
 
-/** Puts the rules in the file that the agents read, in place of those of an earlier `init`. */
-export function withRules(text, rules) {
-  const block = `${BEGIN}\n${rules}\n${END}`;
-  const [from, to] = [text.indexOf(BEGIN), text.indexOf(END)];
-  if (from >= 0 && to > from) return text.slice(0, from) + block + text.slice(to + END.length);
-  return `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${block}\n`;
+// Also as an earlier name of forklift wrote it.
+const BLOCK = /<!-- (forklift|worklane): begin\b[^\n]*-->[\s\S]*?<!-- \1: end -->/g;
+
+/** Puts `block` in a file that agents read, in place of what an earlier version wrote there, once. Null: takes it out. */
+export function withRules(text, block) {
+  const whole = block && `${BEGIN}\n${block}\n${END}`;
+  let there = false;
+  const out = text.replace(BLOCK, () => {
+    if (there || !whole) return "\0";
+    there = true;
+    return whole;
+  }).replace(/\n*\0\n*/g, "\n\n");
+  if (there || !whole) return out === text ? text : `${out.trim()}\n`;
+  return `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${whole}\n`;
 }
 
-const HOOKED = { SessionStart: "startup", PreToolUse: "Bash", PostToolUse: "", Notification: "", Stop: undefined };
+/** The files that agents read, and whether the text goes there: not in one that only brings the other in. */
+function readByAgents(root) {
+  const all = ["AGENTS.md", "CLAUDE.md"].filter((f) => existsSync(join(root, f)));
+  const files = all.length > 1 ? all.filter((f) => !lstatSync(join(root, f)).isSymbolicLink()) : all;
+  if (files.length === 0) return [{ file: "AGENTS.md", before: "", wanted: true }];
+  return files.map((file) => {
+    const before = readFileSync(join(root, file), "utf8");
+    return { file, before, wanted: !(files.length > 1 && file === "CLAUDE.md" && /^\s*@(\.\/)?AGENTS\.md\s*$/m.test(before)) };
+  });
+}
+
+/** The lines of the project's own text that also speak of forklift's commands. */
+const alsoSaid = (text) => {
+  const outside = text.replace(BLOCK, (b) => b.replace(/[^\n]/g, ""));
+  return outside.split("\n").flatMap((l, i) => (/`forklift [a-z]+/.test(l) ? [i + 1] : []));
+};
+
+const HOOKED = { SessionStart: "startup|resume|clear|compact", PreToolUse: "Bash", PostToolUse: "", Notification: "", Stop: undefined };
 // Nothing happens where forklift isn't installed.
 const HOOK = "command -v forklift >/dev/null 2>&1 && forklift hook || true";
 
@@ -120,7 +145,12 @@ export function withHooks(settings) {
   out.hooks ??= {};
   for (const [event, matcher] of Object.entries(HOOKED)) {
     const list = (out.hooks[event] ??= []);
-    if (list.some((g) => g.hooks?.some((h) => h.command === HOOK))) continue;
+    const mine = list.find((g) => g.hooks?.some((h) => h.command === HOOK));
+    if (mine) {
+      // An earlier version asked for less. Not when a hook of the project's own stands beside it.
+      if (matcher !== undefined && mine.hooks.length === 1) mine.matcher = matcher;
+      continue;
+    }
     list.push({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command: HOOK, timeout: 20 }] });
   }
   return out;
@@ -130,10 +160,13 @@ export function withHooks(settings) {
 export function copies(root, { hooks = true, flow = true } = {}) {
   const files = [];
   const notes = [];
-  const target = ["AGENTS.md", "CLAUDE.md"].find((f) => existsSync(join(root, f))) ?? "AGENTS.md";
-  const before = existsSync(join(root, target)) ? readFileSync(join(root, target), "utf8") : "";
-  const text = withRules(before, rules({ flow }));
-  if (text !== before) files.push({ file: target, text, what: "the rules for agents" });
+  for (const { file, before, wanted } of readByAgents(root)) {
+    const text = withRules(before, wanted ? pointer({ flow }) : null);
+    if (text === before) continue;
+    files.push({ file, text, what: "where the agents find the rules" });
+    const own = alsoSaid(text);
+    if (own.length > 0) notes.push(`${file}: the project's own text also speaks of forklift's commands (line ${own.join(", ")}). Read it: what repeats \`forklift rules\` can go, what says something else is to be decided`);
+  }
   if (hooks) {
     const file = ".claude/settings.json";
     const now = existsSync(join(root, file)) ? readJson(join(root, file)) : {};

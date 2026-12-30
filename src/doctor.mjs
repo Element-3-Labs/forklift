@@ -70,7 +70,7 @@ export function doctor(p) {
   const secrets = files.filter((f) => /(^|\/)(\.env(\.(local|production|development))?|.*\.pem|id_rsa|credentials\.json)$/.test(f));
   say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
   const rules = ["AGENTS.md", "CLAUDE.md"].map(text).join("\n");
-  say(/forklift land/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it adds the rules to AGENTS.md or CLAUDE.md.");
+  say(/forklift (rules|land)/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it says in AGENTS.md or CLAUDE.md where the rules are.");
   const stale = copies(root, settings).files.map((f) => f.file);
   say(stale.length === 0, "The rules and hooks are those of this version of forklift", "agent-rules", `forklift update ${JSON.stringify(p.root)} refreshes ${stale.join(", ")}.`);
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));

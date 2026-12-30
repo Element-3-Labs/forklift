@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { rules } from "../src/guide.mjs";
+import { hook } from "../src/hook.mjs";
+import { withHooks } from "../src/init.mjs";
+import { BIN, ok, setup } from "./helpers.mjs";
+
+const block = (name, text) => `<!-- ${name}: begin (${name} init writes this part again) -->\n${text}\n<!-- ${name}: end -->`;
+
+test("the rules are printed by forklift, and given to a session that starts or was summarized", (t) => {
+  const p = setup(t);
+  const printed = ok(p.plain(p.root, process.execPath, BIN, "rules"));
+  assert.equal(printed, rules({ flow: false }));
+  assert.match(printed, /forklift take[\s\S]*Telling the person/);
+  assert.doesNotMatch(printed, /Branches: nothing is merged/);
+  assert.match(rules(), /Branches: nothing is merged/);
+  for (const source of ["startup", "resume", "compact"])
+    assert.ok(hook({ hook_event_name: "SessionStart", source, cwd: p.root }).hookSpecificOutput.additionalContext.includes(printed), source);
+  const old = withHooks({});
+  old.hooks.SessionStart[0].matcher = "startup";
+  assert.equal(withHooks(old).hooks.SessionStart[0].matcher, "startup|resume|clear|compact");
+});
+
+test("update puts the pointer in place of the copied rules, once in what each agent reads, and keeps the project's own text", (t) => {
+  const p = setup(t);
+  const read = (f) => readFileSync(join(p.root, f), "utf8");
+  const update = (files) => {
+    for (const [f, text] of Object.entries(files)) writeFileSync(join(p.root, f), text);
+    return ok(p.w(p.root, "update", p.root));
+  };
+  const old = block("forklift", "## Working with others\n\n- Old rule.");
+  const said = update({ "AGENTS.md": `# Mine\n\n- Land with \`forklift land\` alone.\n\n${old}\n\n## Style\n\n${block("worklane", "older")}\n`, "CLAUDE.md": `@AGENTS.md\n\n${old}\n` });
+  const agents = read("AGENTS.md");
+  assert.match(agents, /^# Mine\n\n- Land with `forklift land` alone\.\n\n<!-- forklift: begin[\s\S]*`forklift rules`[\s\S]*forklift: end -->\n\n## Style\n$/);
+  assert.doesNotMatch(agents, /Old rule|worklane|older/);
+  assert.doesNotMatch(agents, /before the person agrees/, "this project has no releases");
+  assert.equal(read("CLAUDE.md"), "@AGENTS.md\n", "it brings the other in");
+  assert.match(said, /AGENTS\.md: the project's own text also speaks of forklift's commands \(line 3\)/);
+  assert.match(ok(p.w(p.root, "update", p.root)), /up to date$/);
+
+  update({ "CLAUDE.md": "# Apart\n" });
+  assert.match(read("CLAUDE.md"), /^# Apart\n\n<!-- forklift: begin[\s\S]*`forklift rules`/, "read by itself, so it says it too");
+  assert.ok(existsSync(join(p.root, "AGENTS.md")));
+});

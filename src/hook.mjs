@@ -4,11 +4,13 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { kind, releases, releasesElsewhere, serverOf, targets } from "./branches.mjs";
+import { rules } from "./guide.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
 import { line, running } from "./progress.mjs";
+import { SIGNED, sign } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
 const SILENCE = 30_000;
@@ -156,24 +158,24 @@ export function hook(input, now = Date.now()) {
   }
   if (event === "SessionStart") {
     const p = project(input.cwd);
-    // Only in the project's own folder: a worktree has the branch of its task.
-    if (p.here !== p.root || git(p.root, "branch", "--show-current") !== p.settings.main) return null;
-    const open = [...releases(p), ...releasesElsewhere(p).map((r) => r.branch)];
-    if (open.length === 0) return null;
+    // Also after a summary of the conversation, which may have lost them.
+    const parts = [`These are the rules of this project, as \`forklift rules\` prints them:\n\n${rules(p.settings)}`];
+    // Only in the project's own folder, when a session begins: a worktree has the branch of its task.
+    const begins = [undefined, "startup"].includes(input.source) && p.settings.flow && p.here === p.root && git(p.root, "branch", "--show-current") === p.settings.main;
+    const open = begins ? [...releases(p), ...releasesElsewhere(p).map((r) => r.branch)] : [];
     const names = open.join(", ");
+    if (open.length > 0)
+      parts.push(`The main checkout is on ${p.settings.main}, and there is ${names}. In your first answer, before other work, ask the person whether to open ${open.length > 1 ? "one of them" : "it"} there, and wait for the answer. If yes: forklift release open <version>. If no, stay on ${p.settings.main} and don't ask again in this session.`);
     return {
-      systemMessage: `This folder is on ${p.settings.main}, and ${open.length > 1 ? "releases are" : "a release is"} open: ${names}`,
-      hookSpecificOutput: {
-        hookEventName: "SessionStart",
-        additionalContext: `The main checkout is on ${p.settings.main}, and there is ${names}. In your first answer, before other work, ask the person whether to open ${open.length > 1 ? "one of them" : "it"} there, and wait for the answer. If yes: forklift release open <version>. If no, stay on ${p.settings.main} and don't ask again in this session.`,
-      },
+      ...(open.length > 0 ? { systemMessage: `This folder is on ${p.settings.main}, and ${open.length > 1 ? "releases are" : "a release is"} open: ${names}` } : {}),
+      hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: parts.join("\n\n") },
     };
   }
   if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
     const { said, asked } = lastSaid(input.transcript_path);
     const since = now - Math.max(said?.at ?? 0, asked);
     if (since < SILENCE || !(said || asked)) return null;
-    const lines = running(project(input.cwd)).map((r) => line(r));
+    const lines = running(project(input.cwd)).map((r) => sign(line(r), r.branch));
     return {
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
@@ -189,7 +191,7 @@ export function hook(input, now = Date.now()) {
     return null;
   }
   if (event === "Stop") {
-    const text = input.last_assistant_message ?? lastSaid(input.transcript_path).said?.text ?? "";
+    const text = (input.last_assistant_message ?? lastSaid(input.transcript_path).said?.text ?? "").split("\n").map((l) => l.replace(SIGNED, "")).join("\n");
     // The line itself, not a sentence about it.
     const ends = (words) => new RegExp(`^\\s*\\*\\*${words}\\*\\*\\s*$`, "m").test(text);
     const p = project(input.cwd);

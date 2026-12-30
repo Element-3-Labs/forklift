@@ -8,7 +8,7 @@ import { contains, dropBranches, keepClean, list, releases, working } from "../s
 import { demoOf, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { note, stats } from "../src/events.mjs";
-import { guide } from "../src/guide.mjs";
+import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
 import { placeOf, project, Refused, tryGit } from "../src/project.mjs";
@@ -19,6 +19,7 @@ import { estimate, line, overallLine, place, running, setSteps, step, stepsIn } 
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
+import { sign, signConsole } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { notInLane, queued, runTasks } from "../src/results.mjs";
@@ -28,9 +29,10 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   init               sets this project up: forklift.json, .gitignore, rules for the agents, reminders for
                      Claude Code (--no-hooks: without those). The first time it also removes the old
                      worktrees, after saving their work, and the builds (--clean: again; --keep: never)
-  update [folder]... refreshes the rules and hooks copied into every project that uses forklift here, or into
+  update [folder]... refreshes what is copied into every project (where the rules are, the hooks) that uses forklift here, or into
                      these, also the projects inside a folder (--commit: and commits them)
   doctor             compares this project with the guidelines, and says what to do
+  rules              the rules for agents in this project, always those of this version
   guide [topic]      the guidelines (forklift guide: the list)
   help [command]     this list, or its part about one command; <command> --help says the same, and runs nothing
 
@@ -91,11 +93,29 @@ const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--see
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
+/** The branch that this command is about: the one to take, or the one of the folder. */
+function branchHere(cwd = process.cwd()) {
+  if (command === "take" && rest[0] && !rest[0].startsWith("-")) return rest[0];
+  try {
+    const p = project(cwd);
+    const { branch, last } = p.here === p.root ? {} : laneState(p, basename(p.here));
+    return tryGit(p.here, "branch", "--show-current") || branch || last?.branch || basename(p.here);
+  } catch {
+    return tryGit(cwd, "branch", "--show-current") || "forklift";
+  }
+}
+
+/** What the hook answers, signed like the rest: the person reads it too. */
+const signed = (value, cwd, key = "") =>
+  typeof value === "string" ? (/^(reason|systemMessage|permissionDecisionReason|additionalContext)$/.test(key) ? sign(value, branchHere(cwd)) : value) : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, signed(v, cwd, k)]));
+
 async function main() {
   const mine = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
   const about = command === "help" && rest[0] && !rest[0].startsWith("-") ? rest[0] : command !== "help" && mine.some((a) => ["--help", "-h"].includes(a)) ? command : undefined;
   if (about && helpOf(about)) return console.log(helpOf(about));
   if (about) throw new Refused(`No help about "${about}": forklift help lists the commands.`);
+  // Not the documents, nor what programs read.
+  if (command && !["help", "--help", "-h", "guide", "rules", "hook", "env"].includes(command)) signConsole(branchHere(), { once: ["status", "doctor"].includes(command) });
   if (command === "queue") {
     const cut = rest.indexOf("--");
     const words = cut < 0 ? [] : rest.slice(cut + 1);
@@ -113,8 +133,9 @@ async function main() {
     try {
       const parts = [];
       for await (const d of process.stdin) parts.push(d);
-      const answer = hook(JSON.parse(Buffer.concat(parts).toString()));
-      if (answer) console.log(JSON.stringify(answer));
+      const input = JSON.parse(Buffer.concat(parts).toString());
+      const answer = hook(input);
+      if (answer) console.log(JSON.stringify(signed(answer, input.cwd)));
     } catch (e) {
       // Not what isn't JSON, or a project without forklift.
       if (!(e instanceof SyntaxError || e instanceof Refused)) trouble(process.cwd(), "crash", e?.stack ?? e, command);
@@ -127,6 +148,7 @@ async function main() {
   const words = rest.filter((a) => !a.startsWith("-"));
   const valueOf = (flag) => rest.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) || undefined;
   if (command === "guide") return console.log(guide(words[0]));
+  if (command === "rules") return console.log(rules(project().settings));
   if (command === "dev") {
     if (words.length > 1 || !["on", "off", undefined].includes(words[0])) throw new Refused("forklift dev [on|off]");
     if (words[0]) setDeveloping(words[0] === "on");
@@ -163,6 +185,11 @@ async function main() {
     if (removed.length > 0) console.error(`Disk short: emptied ${removed.join(", ")}. ${Math.round(freeGb())} GB free.`);
     return removed;
   };
+  /** The next worktree is made ready each time that the branch tasks start from may have moved. */
+  const refresh = () => {
+    const said = startWarming(p);
+    if (said) console.log(said);
+  };
   const roomy = () => freeGb() >= p.settings.keepFree;
   switch (command) {
     case "take": {
@@ -171,13 +198,13 @@ async function main() {
       const dir = await take(p, words[0], { from: valueOf("--from") });
       note(p, { kind: "take", seconds: (Date.now() - start) / 1000 });
       if (developing()) console.error('Forklift is developed here: when something gets in your way that it could prevent, note it at once: forklift trouble "<what>"');
-      return console.log(dir);
+      return void process.stdout.write(`${dir}\n`); // as it is: cd "$(forklift take …)"
     }
     case "give": {
       const name = words[0] ?? laneAt(p, p.here);
       const r = await give(p, name, { keep: has("--keep") });
-      startWarming(p, name);
-      return console.log(`${name} is free.${r.kept ? ` The branch ${r.branch} keeps its commits.` : ""}${r.there && ` ${r.there}`}`);
+      console.log(`${name} is free.${r.kept ? ` The branch ${r.branch} keeps its commits.` : ""}${r.there && ` ${r.there}`}`);
+      return refresh();
     }
     case "check":
     case "run": {
@@ -208,7 +235,7 @@ async function main() {
         for (const b of releases(p).filter((b) => !contains(p, b, to))) console.log(`${b} does not have it yet. A fix of ${to} goes there too: forklift release sync ${b.slice(8)}`);
       if (!r.same) console.log(`Work went on in this worktree meanwhile: rebase it on ${to} before going on.`);
       else if (await stopDemo(p, basename(p.here))) console.log("The demo is stopped.");
-      return;
+      return refresh();
     }
     case "demo": {
       if (has("--stop")) return console.log((await stopDemo(p, p.here === p.root ? "main" : basename(p.here))) ? "The demo is stopped." : "No demo runs here.");
@@ -220,9 +247,9 @@ async function main() {
       const [what, name] = words;
       if (!what) return console.log(list(p));
       if (!["new", "open", "sync", "publish"].includes(what) || words.length > 2) throw new Refused("forklift release [new <version> | open [version] | sync [version] | publish [version]]");
-      if (what === "new") return console.log(create(p, name));
-      if (what === "open") return console.log(open(p, name));
-      if (what === "sync") return console.log(await syncRelease(p, name, { wait: inTurn }));
+      if (what === "new") return console.log(create(p, name)), refresh();
+      if (what === "open") return console.log(open(p, name)), refresh();
+      if (what === "sync") return console.log(await syncRelease(p, name, { wait: inTurn })), refresh();
       let r;
       try {
         r = await publish(p, name, { wait: inTurn });
@@ -231,7 +258,8 @@ async function main() {
         throw e;
       }
       notify(p, "merged", `${r.branch} is published into ${p.settings.main}`);
-      return console.log(r.said);
+      console.log(r.said);
+      return refresh();
     }
     case "deploy":
       if (words.length > 1) throw new Refused("forklift deploy <name>");
@@ -283,11 +311,11 @@ async function main() {
       const seen = new Map();
       for (let at = 0; ; await sleep(500)) {
         const now = here();
-        for (const [id, name] of seen) if (!now.some((r) => r.id === id)) {
-          console.log(`${name}: ended`);
+        for (const [id, { name, branch }] of seen) if (!now.some((r) => r.id === id)) {
+          console.log(sign(`${name}: ended`, branch));
           seen.delete(id);
         }
-        for (const r of now) seen.set(r.id, r.name);
+        for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch ?? undefined });
         if (now.length === 0) {
           // The next task of the same command starts at once.
           await sleep(1500);
@@ -296,7 +324,7 @@ async function main() {
         }
         if (Date.now() - at < 25_000) continue;
         at = Date.now();
-        console.log(now.map((r) => line(r)).join("\n"));
+        console.log(now.map((r) => sign(line(r), r.branch ?? undefined)).join("\n"));
       }
     }
     case "watch": {
@@ -308,7 +336,7 @@ async function main() {
           const full = Math.round((e.percent ?? 0) / 5);
           return `${"█".repeat(full)}${"░".repeat(20 - full)} ${String(e.percent ?? 0).padStart(3)}%  ${place(r)}  ${r.name}${e.said ? `  ${e.said}` : ""}${e.left ? `  ${e.left} left` : ""}`;
         });
-        process.stdout.write(`\x1b[H\x1b[2J${basename(p.root)}\n\n${lanes}\n\n${now.join("\n") || "Nothing runs."}\n\nCtrl-C to leave\n`);
+        process.stdout.write(`\x1b[H\x1b[2J${sign(basename(p.root))}\n\n${lanes}\n\n${now.join("\n") || "Nothing runs."}\n\nCtrl-C to leave\n`);
         await sleep(2000);
       }
     }
@@ -318,7 +346,7 @@ async function main() {
       const on = working(p);
       const f = lastFull(p, on);
       const under = busy(join(p.state, "full")).working.length > 0 ? "under way; before: " : "";
-      console.log(describe(p).join("\n"));
+      console.log(`${basename(p.root)}\n${describe(p).join("\n")}`);
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       for (const r of running(p)) console.log(`         ${place(r)}: ${line(r).replaceAll("*", "").replaceAll("__", "")}`);
       console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
@@ -352,7 +380,7 @@ async function main() {
       const all = running(p);
       const mine = has("--all") || p.here === p.root ? all : all.filter((r) => r.from === p.here || r.at === p.here);
       const steps = stepsIn(p, basename(p.here));
-      for (const r of mine) console.log(`${line(r)}${mine.some((o) => o.at !== r.at) ? ` [${place(r)}]` : ""}`);
+      for (const r of mine) console.log(sign(`${line(r)}${mine.some((o) => o.at !== r.at) ? ` [${place(r)}]` : ""}`, r.branch ?? undefined));
       if (mine.length === 0) console.log("Nothing runs here.");
       if (steps && p.here !== p.root) console.log(overallLine(steps));
       return;

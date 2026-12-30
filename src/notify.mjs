@@ -36,7 +36,7 @@ export function notify(p, kind, text, { once = 0 } = {}) {
   const wanted = p.settings.notify;
   if (how === "off" || (!how && process.env.CI) || (!how && wanted === false) || wanted?.[kind] === false) return;
   const { icon, says, sound = "" } = KINDS[kind];
-  const title = `[${basename(p.root)}] ${icon} ${says}`;
+  const title = `🦺 [${basename(p.root)}] ${icon} ${says}`;
   const words = how
     ? [how, title, text, kind]
     : process.platform === "darwin"

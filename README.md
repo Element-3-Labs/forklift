@@ -92,8 +92,9 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `init --clean` | Cleans again, in a project that is set up already |
 | `init --keep` | Sets up without cleaning |
 | `init --no-hooks` | Sets up without the hooks for Claude Code |
-| `update [folder]...` | Refreshes the rules and hooks copied into every project, or into these (`--commit`: and commits them) |
+| `update [folder]...` | Refreshes what is copied into every project (where the rules are, the hooks), or into these (`--commit`: and commits them) |
 | `doctor` | Compares the project with the guidelines, and says what to do |
+| `rules` | Prints the rules for agents in this project, always those of the installed version |
 | `guide [topic]` | The list of guides, or one of them |
 
 **A task**
@@ -267,11 +268,15 @@ person, then run `forklift init --clean` until nothing is kept. Decide with them
 
 ### When forklift itself is updated
 
-The command, the guides and what the hooks do are the same for every project at once. The rules for agents and the list of hooks
-are copied into each: `forklift status` and `forklift doctor` say when they are of another version.
+The command, the guides and what the hooks do are the same for every project at once. So are the rules for agents, which `forklift rules` prints.
+Only a short text that says so, and the list of hooks, are copied into each: `forklift status` and `forklift doctor` say when they are of another version.
 
 `forklift update` refreshes them in the main checkout of every project where forklift was used on this computer; name folders to
-choose. It touches nothing else, and leaves alone a project whose main checkout is on another branch than main or a release. Look at the changes and
+choose. In `AGENTS.md` and `CLAUDE.md` it puts the short text in place of the whole rules that earlier versions copied, removes second copies, and leaves
+it out of a file that only imports or links to the other. The project's own text stays as it is: the lines there that also speak of forklift's commands
+are named, since they may repeat the rules, or say something else. Read them, and remove what no longer holds.
+
+It touches nothing else, and leaves alone a project whose main checkout is on another branch than main or a release. Look at the changes and
 commit them, or let `forklift update --commit` commit those files, and only those. Then start new sessions, which read them.
 
 ### A project that has its own queue or its own memory of tests
@@ -322,7 +327,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `cores` | Variables that limit the processors of a build |
 | `checkEnv` | Variables of the tasks in `landing` and `full` only, where nobody edits. Rust gets `{ "CARGO_INCREMENTAL": "0" }`; what you write here wins |
 | `builds` | Builds that a new lane starts from, copied from the closest one: `kind` (`cargo`) and the folder it is `at` |
-| `prepare` | Tasks that make a worktree ready once it is given back |
+| `prepare` | Tasks that make the next free worktree ready in the background, after each merge and each `give` ([worktrees](#permanent-worktrees)) |
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
 | `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see [reporting](#telling-the-person-where-the-work-is) for their names) |
 | `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
@@ -408,8 +413,20 @@ npm run dev -- --port "$FORKLIFT_PORT"
 
 ### Ready before it is needed
 
-`"prepare": ["build"]` names tasks to run in a worktree that was just given back, once on the newest main branch, at the end of the
-queue. The next task then starts with its build done. Whoever needs the worktree meanwhile gets it at once.
+The next task should start on the newest code, with its packages installed and its build done, not spend its first minutes on them.
+
+- **When:** after each merge, each change of release and each `give`, forklift updates the free worktree that the next task will get: the newest
+  release or main, the install commands whose files changed, then the tasks that `"prepare": ["build"]` names. In the background, and after
+  everyone else's work in the queue.
+- **Only that one.** Updating every free worktree would build the same code several times. The others are brought up to date when they are taken.
+- **It is locked meanwhile.** A new task takes a worktree that is ready, or else waits for the one being updated, rather than start in one
+  that is half done. While its build only waits for a place in the queue, the task takes it at once and builds what it needs.
+- **When the branch moves again meanwhile**, the update goes on until it is on the newest commit.
+- **What to prepare:** the slowest thing that every task needs, built with the same command and options as the daily work. Otherwise it is built twice.
+- **A task in progress is never changed under its author.** `forklift status` says how many commits it is behind. Bring them in between two
+  steps, with the work committed, when they touch the same files or bring something that the task needs. Landing does it in any case.
+
+`forklift status` says which worktree is ready, being updated, or could not be prepared. `FORKLIFT_REFRESH=off` turns it off for a person.
 
 ### Removing one
 
@@ -721,13 +738,18 @@ moving, who waits, and which session can be closed.
 
 - Every message holds a progress line until the task is done, from the first one: also while reading and writing code.
 - Never stay silent for more than about 30 seconds. Start anything longer in the background, and report while it runs.
+- **Say what happens, not only how far it is.** After each command, one line for the person: what it did, and what comes next. A worktree is ready or
+  being updated, a merge waits for another, these tests were chosen and those skipped, this one failed and why. Say it when it happens, also
+  when it changes nothing for them: silence looks the same as a fault.
+- **What forklift says begins with 🦺 and the branch**, so that the person sees whose words these are, and about which task. Pass such lines on as they
+  are, and begin your own progress lines in the same way. Left out: what programs read (the folder that `take` prints, `env`), `help` and `guide`.
 - `forklift progress` gives the line for `check`, `run`, `land`, `full` and what went through `forklift queue`. Copy it as it is.
 
 ```
-**PROGRESS 62%** - browser (5 of 5): 275 of 445 tests - __about 4 min left__
+🦺 feature/search · **PROGRESS 62%** - browser (5 of 5): 275 of 445 tests - __about 4 min left__
 ```
 
-- For work that no command measures, write the line yourself: `**PROGRESS n%** - <step in a few words>`. Name what takes time
+- For work that no command measures, write the line yourself: `🦺 <branch> · **PROGRESS n%** - <step in a few words>`. Name what takes time
   now, not the whole task. Base `n` on what can be counted: files, tests, pages done out of all.
 - Give the time left only with a basis, such as the pace so far or an earlier run. Otherwise leave it out.
 - Never write 100% while something is left: say that the step is done, and go on.
@@ -747,7 +769,7 @@ An agent that waits for a command says nothing, and one that works may forget to
 
 #### Notifications
 
-The title is `[project]`, an icon and what happened, such as `[shop] 🔀 Merged`; the text begins with the task. Those that need the person sound like an alert; those without a
+The title is 🦺, `[project]`, an icon and what happened, such as `🦺 [shop] 🔀 Merged`; the text begins with the task. Those that need the person sound like an alert; those without a
 sound can wait.
 
 | Icon | Name | When | Sound |
@@ -781,7 +803,7 @@ forklift step        # the next one
 Each prints the line to show when a step starts or ends, not every 30 seconds. Without a worktree, write it yourself:
 
 ```
-**OVERALL 35%** - step 2 of 4: Server
+🦺 feature/search · **OVERALL 35%** - step 2 of 4: Server
 ```
 
 ### At the end
@@ -841,8 +863,24 @@ At the end it reports what changed, what ran and its result, what was skipped an
 <!-- guide: agent-rules -->
 ## The rules for agents
 
-`forklift init` puts this in the project's `AGENTS.md` or `CLAUDE.md`, and `forklift update` refreshes it. Don't edit it there: write the
-project's own rules around it. The second part is left out with `"flow": false`.
+The rules stay here, and a project only says where they are. A rule that changes then holds in every project at once, without a copy that gets
+old. `forklift init` puts this in the project's `AGENTS.md` or `CLAUDE.md`. Don't edit it there: write the project's own rules around it.
+
+```markdown
+## Working with others in this repository
+
+This project uses `forklift`: permanent worktrees, one build queue, merges in turn. **Run `forklift rules` before anything else, and follow what it
+prints**, unless the conversation holds it already. These hold in any case, also where forklift is not installed:
+
+- Work in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
+- Merge only with `forklift land`, never by hand.
+- Nothing is merged before the person agrees.
+- Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
+- Never run the whole test suite in a worktree: only the tests about your change, and those that failed.
+```
+
+`forklift rules` prints what follows, for any agent. In Claude Code the hook puts it in the conversation when a session starts, is resumed, or
+was summarized, so nobody has to remember it. With `"flow": false` the second part is left out, and so is the agreement before a merge above.
 
 ```markdown
 ## Working with others in this repository
@@ -860,6 +898,8 @@ shared module.
   failure, repair in your worktree and land again.
 - Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
   server. If the work must wait, commit it and run `forklift give --keep`.
+- `take` may wait for a worktree that is being updated: let it, and say so. When `forklift status` says that yours is behind, bring the
+  newer commits in between two steps, once your work is committed, if they touch the same files or you need them.
 - If a command waits for its turn, let it wait. Start other builds and slow tests with
   `forklift queue -- <command>`, unless the project's own command does it.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
@@ -876,9 +916,11 @@ shared module.
 
 `forklift guide reporting` has the details.
 
-- Put a line `**PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
+- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
   about 30 seconds: run `check`, `land`, `full` and other long commands in the background,
   follow them with `forklift follow` (Monitor tool in Claude Code), and pass on each line it prints.
+- Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
+  comes next. Pass on the lines that begin with 🦺 as they are.
 - For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
   line it prints.
 - To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
@@ -1296,5 +1338,6 @@ Nothing is sent anywhere, and `forklift` only pushes for `forklift deploy`, and 
 `npm test`, on macOS and Linux at every push. Nothing here may name a project that uses it: that belongs in the project's `forklift.json`.
 
 This page is the only documentation. The line `<!-- guide: topic -->` above a section makes it a guide for `forklift guide`. `forklift init`
-copies the block in [the rules for agents](#the-rules-for-agents) into projects: after changing it, run `forklift update`.
+copies the first block in [the rules for agents](#the-rules-for-agents) into projects: after changing that one, run `forklift update`. The others are
+read from here each time.
 `SKILL.md` only tells an agent which guide to read.

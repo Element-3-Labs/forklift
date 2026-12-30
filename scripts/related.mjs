@@ -18,9 +18,10 @@ export const GUARDS = ["help", "lanes", "land", "tasks"];
 export const ABOUT = {
   branches: ["merged-branches", "merged-branches-server", "release", "release-publish", "release-sync"],
   events: ["stats", "learn"],
-  guide: ["init", "update"],
+  guide: ["hook", "init", "rules", "update"],
   doctor: ["doctor", "chosen-tests"],
-  init: ["doctor", "hook", "update"],
+  hook: ["release", "rules"],
+  init: ["doctor", "hook", "rules", "update"],
   land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync"],
   lanes: ["clean", "follow-in-the-way", "land", "prepare", "remove", "reporting"],
   presets: ["init", "land", "reuse"],
@@ -30,6 +31,7 @@ export const ABOUT = {
   queue: ["land-together", "tasks"],
   rescue: ["branches", "remove"],
   results: ["chosen-tests", "full", "prepare", "queue", "stats", "tasks"],
+  say: ["reporting", "follow", "hook"],
   shell: ["hook"],
   space: ["clean"],
 };

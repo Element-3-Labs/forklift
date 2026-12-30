@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readJson, Refused, writeJson } from "./project.mjs";
 import { alive } from "./queue.mjs";
+import { aboutNow } from "./say.mjs";
 
 // What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
 // several: the number it captures), `percent` is their own percentage.
@@ -71,7 +72,7 @@ const folder = (p) => join(p.state, "progress");
 export function announce(p, name, at, first = {}) {
   mkdirSync(folder(p), { recursive: true });
   const file = join(folder(p), `run-${process.pid}-${name.replace(/[^\w-]+/g, "_").slice(0, 60)}.json`);
-  const state = { pid: process.pid, name, at, from: p.here, run: process.env.FORKLIFT_RUN ?? null, startedAt: Date.now(), ...first };
+  const state = { pid: process.pid, name, at, from: p.here, branch: aboutNow(), run: process.env.FORKLIFT_RUN ?? null, startedAt: Date.now(), ...first };
   let written = 0;
   let later;
   const write = () => {

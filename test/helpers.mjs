@@ -16,10 +16,16 @@ export function setup(t, more = {}) {
   const log = join(base, "runs");
   writeFileSync(log, "");
   const env = {
-    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", LOG: log,
+    ...process.env, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", FORKLIFT_REFRESH: "off", LOG: log,
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
   };
-  const run = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
+  const plain = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
+  /** Without the sign at the start of what forklift says: say.test looks at that. */
+  const unsigned = (text) => text.replace(/🦺 \S+ · /gu, "");
+  const run = (...args) => {
+    const r = plain(...args);
+    return { ...r, stdout: unsigned(r.stdout ?? ""), stderr: unsigned(r.stderr ?? "") };
+  };
   const git = (cwd, ...args) => {
     const r = run(cwd, "git", ...args);
     assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
@@ -31,7 +37,7 @@ export function setup(t, more = {}) {
       const c = spawn(process.execPath, [BIN, ...args], { cwd, env });
       let out = "";
       for (const s of [c.stdout, c.stderr]) s.on("data", (d) => { out += d; });
-      c.on("close", (status) => resolve({ status, out }));
+      c.on("close", (status) => resolve({ status, out: unsigned(out) }));
     });
   const commit = (cwd, file, text) => {
     writeFileSync(join(cwd, file), text);
@@ -56,7 +62,7 @@ export function setup(t, more = {}) {
     check: ["check"], ...more,
   }));
   commit(root, "src.txt", "one");
-  return { base, root, env, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
+  return { base, root, env, plain, run, git, w, start, commit, server, runs: () => readFileSync(log, "utf8"), lane: (n) => join(root, ".worktrees", n) };
 }
 /** A repository with these files, committed. */
 export function repo(t, files) {
