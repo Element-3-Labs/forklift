@@ -374,6 +374,17 @@ The tasks and the checks are read in the worktree where you are, so a branch tha
 apart from the bundler, which doesn't check types. `vitest --changed` and `jest --findRelatedTests` choose unit tests by
 imports. A project with Turborepo or Nx keeps it, as a task without `inputs`: it has its own cache.
 
+Make type checks incremental, so that they keep what they found for the next time:
+
+```sh
+tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc.tsbuildinfo
+```
+
+The file stays in its worktree and out of git. Each `tsconfig` needs its own file, and one with `"composite": true` is incremental already.
+In one project a check without any change went from 39 s of processor time to 6 s. An edit gains less. In an app of 73k lines, where a whole check took
+26 s, it took 4 s after an edit that changes nothing for the other files, but 18-19 s after the first edit of a file or a new export, and as long as
+a whole check after a commit of 12 files.
+
 **Vite, Vue, React.** `node_modules/.vite` stays in its lane. Share `dist` through `outputs`.
 
 **Next.** `.next` stays in its lane. To share the finished build, leave `.next/cache` out of `outputs`. Two development servers can't
@@ -385,6 +396,20 @@ run in one folder: one for each lane, each on its own port.
 **Rust.** `target` stays in its lane, with its incremental cache: `rustc` ignores one that comes from another folder.
 Always build the whole workspace with the same options: with `-p`, Cargo picks other features and compiles the libraries
 again. Put integration tests in one program (`tests/it/main.rs`). Keep debug info out: see [small builds](#the-disk-what-to-share-and-what-not).
+
+Optimize the libraries that make tests slow, also in debug builds. For SQLite, in the `Cargo.toml` of the workspace:
+
+```toml
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+```
+
+In one project, five tests that each open a migrated database went from 13-15 s to 4-6 s in total, run one at a time. The price is one compile
+of that library, and of what depends on it, in each worktree.
+
+Don't build test programs without tests. `cargo nextest list --list-type binaries-only` names every program, `cargo nextest list` only the tests: a
+program that is missing there has none. When it is a binary, set `test = false` in its `[[bin]]`. Integration tests still get
+it through `CARGO_BIN_EXE_<name>`, built from the current code. The gain is small: about 3 s of linking at each edit in one project, partly beside other work.
 
 **Go.** Its build cache is shared and safe between folders already. Only limit what runs at once.
 
@@ -522,6 +547,9 @@ run takes.
 - Each test makes its own data, and passes alone, in any order, next to any other.
 - Helpers stay small. One that belongs to a feature stays with its tests: when a shared helper changes, every test that uses it runs.
 - Make a slow preparation once, then copy it: a database from a template, a repository, a signed-in session.
+- **A slow test may be running unoptimized libraries.** When even a trivial test that uses a database, hashing or images takes about a second,
+  look at how that library is compiled in debug builds. Optimize that library only, not the project's own code: see Rust in
+  [technologies](#notes-for-each-technology).
 - Wait for an event or a condition, never for a fixed time. Make retry delays and polling configurable, and short in tests.
 - Fix the clock and what is random. Don't call services outside the computer: replace them where the project calls them.
 
@@ -1145,6 +1173,8 @@ shared module.
    - What do [principles](#the-principles) 1 to 6 miss here?
 3. Report in three groups: **what can lose work or let in a fault**, **what wastes the most time** (measured), **what can wait**.
    For each: what you saw, where, and the guide that applies.
+   End with **what was tried and didn't help**, with its figures, so that nobody tries it again. For example: "the project's own crate at
+   `opt-level = 1` in optimized builds: 439 s of processor time instead of 461 s after the same 33-line commit, not kept".
 4. Repair only what the person asks for, one change for each merge.
 
 <!-- guide: speed -->
@@ -1158,6 +1188,8 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 3. **What is built?** Change one line and count what is compiled, in the detailed output. Do it twice: the second time without a
    change must build nothing.
 4. **What is tested?** Look at what a small change runs, and at the ten slowest tests.
+5. **Which builds does a normal task need?** List them all (debug, optimized, lint, tests, browser tests), and time each after a small
+   change. In one project the debug build took about 35 s after an edit, but the browser tests waited 6 min for an optimized server.
 
 | What you see | Look at |
 | --- | --- |
@@ -1170,12 +1202,18 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 | A small change runs most tests | [choosing-tests](#running-only-the-tests-that-a-change-can-break) |
 | Tests wait for fixed times, or share data | [writing-tests](#writing-tests-that-can-run-alone) |
 | One test takes most of the time | [writing-tests](#writing-tests-that-can-run-alone) |
+| Even a trivial test takes about a second | [writing-tests](#writing-tests-that-can-run-alone): unoptimized libraries |
 | Branches are tested again and again before a merge | [merging](#merging-in-turn) |
 
 One example of what this finds: a full run compiled for 16 minutes and tested for 3. Faster tests would have changed nothing.
 
 Compare before and after with the same change, twice each, with nothing else running. Processor time (`time`) varies less than
 elapsed time on a busy computer. Keep a change only if it helps.
+
+**Judge a gain with real changes.** One changed line shows what is compiled, not what a setting saves. Before keeping one, replay a small
+and a large commit of the project's history, with and without it. In one project, incremental compilation of an optimized Rust build cut a
+rebuild from 6 min to 25 s after one unused variable was added. After a real commit of 33 lines it still took almost 2 min, and after one of
+12 files it saved almost nothing: 741 s of processor time instead of 781 s.
 
 ### Where the time went
 
