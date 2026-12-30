@@ -1,6 +1,6 @@
 // Makes site/dist: the files of site/src as they are, and /docs from the README, the only documentation: a page for
 // each of its sections, in the groups of its own table of contents. /changelog comes from CHANGELOG.md.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
@@ -136,6 +136,8 @@ const about = (p) => {
 export function build(to = DIST) {
   rmSync(to, { recursive: true, force: true });
   cpSync(join(here, "src"), to, { recursive: true });
+  const { version } = JSON.parse(readFileSync(join(here, "../package.json"), "utf8"));
+  for (const f of readdirSync(to).filter((f) => f.endsWith(".html"))) writeFileSync(join(to, f), readFileSync(join(to, f), "utf8").replaceAll("{{version}}", version));
   const readme = readFileSync(join(here, "../README.md"), "utf8");
   // For the agents that look for it: the documentation as text.
   writeFileSync(join(to, "llms.txt"), `# forklift\n\n${plain(readme).trim()}\n`);

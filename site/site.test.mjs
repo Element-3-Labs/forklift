@@ -63,6 +63,14 @@ test("the changelog has the version of package.json first, and shows every versi
   assert.throws(() => changelog("## Next\n"), /is not "## 1\.2\.0/);
 });
 
+test("every page shows the version of package.json, and leads to what it changed", () => {
+  const { version } = JSON.parse(readFileSync(join(here, "../package.json"), "utf8"));
+  for (const page of pages) {
+    assert.ok(read(page).includes(`href="/changelog/#v${version}"`), page);
+    assert.doesNotMatch(read(page), /\{\{\w+\}\}/, page);
+  }
+});
+
 test("on each page the menu shows that page alone as the current one, with its parts", () => {
   for (const p of docs(readFileSync(join(here, "../README.md"), "utf8")).pages) {
     const html = read(join(p.path.slice(1), "index.html"));

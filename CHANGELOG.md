@@ -10,7 +10,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - `forklift demo --restart` starts the demo again on the same data, between two tries.
 - A demo also works for a change made in the main checkout, and the notification holds its address.
 - `forklift done --no-demo="<why>"`, for a change that the demo doesn't show.
-- This changelog, also on the website.
+- This changelog, also on the website, where every page shows the current version.
 
 ### Changed
 
