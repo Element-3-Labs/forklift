@@ -177,7 +177,7 @@ async function main() {
   }
   if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--no-hooks") ? false : has("--hooks") || undefined, clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
-    const found = doctor(project());
+    const found = doctor(asHere(project()));
     for (const f of found) console.log(`${f.ok ? "✓" : f.advice ? "!" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.advice ? "Advice about speed. " : ""}${f.todo}\n    forklift guide ${f.guide}`}`);
     if (fails(found)) process.exitCode = 1;
     return;

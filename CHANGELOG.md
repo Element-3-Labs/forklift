@@ -21,6 +21,8 @@ What changed in each version of forklift, for those who use it. The newest is fi
 
 - `forklift give` no longer refuses because of an agent's shell that only stands in the worktree: it waits a moment for it, or says that it runs nothing.
 - A run that is stopped ends at once, also when a program that it started keeps its output open.
+- `forklift doctor` no longer asks for a lock file when the `package.json` at the root has no dependencies.
+- In a worktree, `forklift doctor` goes by the `forklift.json` of its branch, as `check` and `land` do: what you decide there counts at once.
 
 ## 0.3.0 (2026-12-30)
 

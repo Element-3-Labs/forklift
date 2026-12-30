@@ -12,6 +12,17 @@ import { speedAdvice } from "./speed.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
 
+/** Whether the package.json at the root has something to install: only then is there a lock file to commit. */
+function installs(root) {
+  if (existsSync(join(root, "pnpm-workspace.yaml"))) return true;
+  try {
+    const about = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "workspaces"].some((k) => Object.keys(about[k] ?? {}).length > 0);
+  } catch {
+    return true; // it can't be read: ask rather than stay silent
+  }
+}
+
 /** Whether [profile.dev] of this Cargo.toml leaves out most of the debug info. */
 const smallDebug = (toml) => {
   const dev = toml.split(/^\s*(?=\[)/m).find((part) => /^\[profile\.dev\]/.test(part)) ?? "";
@@ -128,7 +139,7 @@ export function doctor(p) {
   const shown = settings.warm.filter((w) => tryGit(root, "check-ignore", "-q", w) === null && tryGit(root, "check-ignore", "-q", `${w}/x`) === null);
   say(shown.length === 0, "Build folders are ignored by git", "caches", `Add to .gitignore: ${shown.join(", ")}`);
   const locks = files.filter((f) => LOCKS.includes(f));
-  if (files.includes("package.json")) say(locks.length === 1, "One lock file for the JavaScript packages, in git", "dependencies", locks.length === 0 ? "Commit the lock file." : `Keep the one of the package manager in use: ${locks.join(", ")}`);
+  if (files.includes("package.json") && (locks.length > 0 || installs(root))) say(locks.length === 1, "One lock file for the JavaScript packages, in git", "dependencies", locks.length === 0 ? "Commit the lock file." : `Keep the one of the package manager in use: ${locks.join(", ")}`);
   const secrets = files.filter((f) => /(^|\/)(\.env(\.(local|production|development))?|.*\.pem|id_rsa|credentials\.json)$/.test(f));
   say(secrets.length === 0, "No secrets in git", "safety", `Take them out, and change what they held: ${secrets.join(", ")}`);
   const theirs = takeover(root, settings);

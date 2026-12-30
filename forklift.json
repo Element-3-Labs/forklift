@@ -10,5 +10,12 @@
   },
   "check": ["site", "related"],
   "full": ["site", "test"],
-  "demo": { "run": "node site/serve.mjs --port=$FORKLIFT_PORT" }
+  "demo": { "run": "node site/serve.mjs --port=$FORKLIFT_PORT" },
+  "transfer": {
+    "skip": ["~/.tauri"],
+    "secrets": {
+      "CLOUDFLARE_API_TOKEN": "made again in the Cloudflare dashboard, under API tokens, with the permission Cloudflare Pages: Edit on the account that has the Pages project forklift-site",
+      "CLOUDFLARE_ACCOUNT_ID": "copied from the Cloudflare dashboard: the ID of the account that has the Pages project forklift-site"
+    }
+  }
 }

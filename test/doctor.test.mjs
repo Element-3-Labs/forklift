@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ok, repo } from "./helpers.mjs";
+import { ok, repo, setup } from "./helpers.mjs";
 
 test("doctor names what is missing, with its guide", (t) => {
   const p = repo(t, { "package.json": {}, ".env": "KEY=1" });
@@ -35,4 +35,33 @@ test("doctor asks for Rust builds with little debug info", (t) => {
     writeFileSync(join(p.root, "server/Cargo.toml"), `[profile.dev]\nopt-level = 0\ndebug = ${value} # why\n\n[profile.release]\ndebug = false\n`);
     assert.ok(about().startsWith(sign), value);
   }
+});
+
+test("doctor asks for a lock file only where there is something to install", (t) => {
+  const p = repo(t, { "package.json": {}, "site/package.json": { devDependencies: { x: "1" } }, "site/package-lock.json": "{}" });
+  ok(p.w(p.root, "init"));
+  const about = () => p.w(p.root, "doctor").stdout.match(/. One lock file.*(\n {4}.*)?/)?.[0];
+  const has = (json) => writeFileSync(join(p.root, "package.json"), JSON.stringify(json));
+  assert.equal(about(), undefined, "nothing to install at the root");
+  has({ dependencies: {}, scripts: { test: "x" } });
+  assert.equal(about(), undefined, "an empty list is nothing");
+  for (const json of [{ dependencies: { x: "1" } }, { devDependencies: { x: "1" } }, { workspaces: ["packages/*"] }]) {
+    has(json);
+    assert.match(about(), /^✗[\s\S]*Commit the lock file/, JSON.stringify(json));
+  }
+  p.commit(p.root, "package-lock.json", "{}");
+  assert.match(about(), /^✓/);
+  has({});
+  p.commit(p.root, "yarn.lock", "");
+  assert.match(about(), /^✗[\s\S]*Keep the one/, "two are one too many, whatever is to be installed");
+});
+
+test("doctor judges a worktree by the settings of its own branch", (t) => {
+  const p = setup(t);
+  const dir = ok(p.w(p.root, "take", "feature/x"));
+  const about = (at) => p.w(at, "doctor").stdout.match(/. There are checks before a merge/)?.[0];
+  assert.match(about(dir), /^✓/);
+  writeFileSync(join(dir, "forklift.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "forklift.json"), "utf8")), check: [] }));
+  assert.match(about(dir), /^✗/, "what the branch brings counts before it is merged");
+  assert.match(about(p.root), /^✓/);
 });

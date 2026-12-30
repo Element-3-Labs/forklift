@@ -1,3 +1,11 @@
+## Documentation
+
+Make sure to update the documentation when new features are integrated or updated.
+
+## Website
+
+Make sure to update the website when new features are integrated or updated.
+
 <!-- forklift: begin (forklift init writes this part again) -->
 ## Working with others in this repository
 

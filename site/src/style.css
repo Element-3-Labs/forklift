@@ -135,6 +135,10 @@ figcaption { margin-top: 2rem; color: var(--quiet); max-width: 38em; font-size: 
 .rescue span { color: var(--quiet); }
 .rescue ul { margin-top: 1rem; }
 .gone li { text-decoration: line-through; }
+/* Not on its way to main: in ink. */
+.move { grid-template-columns: 1fr 6.5rem 1fr; }
+.move p { color: var(--quiet); text-align: center; }
+.move .line { margin-bottom: .5rem; background: var(--ink); }
 
 .stats dl { display: grid; gap: 1.5rem; }
 .stats dt { color: var(--quiet); }
@@ -250,6 +254,8 @@ th, td { text-align: left; vertical-align: top; padding: .6rem 1.25rem .6rem 0; 
   .place li { padding-inline: .35rem; font-size: .75rem; }
   .rescue { grid-template-columns: 1fr; }
   .rescue .line { width: 5px; height: 2.5rem; margin-inline: 1.25rem; background: linear-gradient(var(--hot), var(--warm)); }
+  .move p { display: flex; align-items: center; }
+  .move .line { margin-block: 0; background: var(--ink); }
   .start .copy pre { padding: 3rem 0 1.25rem; }
   .install pre { font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 3.25rem; }
   .text .copy pre { padding-top: 2.75rem; padding-right: 1.25rem; }

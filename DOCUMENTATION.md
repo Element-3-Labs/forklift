@@ -100,7 +100,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `init --keep` | Sets up without cleaning |
 | `init --no-hooks` | Sets up without the hooks for Claude Code |
 | `update [folder]...` | Refreshes what is copied into every project (where the rules are, the hooks), or into these (`--commit`: and commits them) |
-| `doctor` | Compares the project with the guidelines, and says what to do. `✗` is to be repaired; `!` is advice about speed, and doesn't make the command fail |
+| `doctor` | Compares the project with the guidelines, and says what to do. `✗` is to be repaired; `!` is advice about speed, and doesn't make the command fail. In a worktree, the settings are those of its branch |
 | `rules` | Prints the rules for agents in this project, always those of the installed version |
 | `guide [topic]` | The list of guides, or one of them |
 
@@ -1463,7 +1463,7 @@ that changed alone doesn't, and two small changes in a row are compared with the
 <!-- guide: dependencies -->
 ## Dependencies
 
-- Lock files are in git, one for each package manager. Installing never changes them (`--frozen-lockfile`, `npm ci`, `--locked`).
+- Lock files are in git, one for each package manager; a `package.json` without dependencies needs none. Installing never changes them (`--frozen-lockfile`, `npm ci`, `--locked`).
 - Look every week for updates and security notices. Security first, as soon as it shows.
 - Small updates together in one commit; each major version alone, after reading its changes.
 - Hold a version back only with the reason written in the commit.
