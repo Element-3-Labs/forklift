@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { alive } from "./queue.mjs";
 
 const ps = (what, pid) => {
@@ -38,13 +39,24 @@ export function programs(dir) {
   return found;
 }
 
+const SHELL = /^-?(ba|z|da|k|fi)?sh$/;
+
+/** Every process and the one that started it: `[pid, parent]`. */
+function family() {
+  try {
+    return execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+  } catch {
+    return [];
+  }
+}
+
 /** Those of `found` that only look: `forklift follow`, which ends by itself, and the shells it was started from. */
 function looking(found) {
   const by = new Map(found.map((f) => [f.pid, f]));
   const pids = new Set();
   for (const { pid } of found.filter((f) => /^node/.test(f.command) && /\bforklift(\.mjs)? follow$/.test(ps("command", f.pid)))) {
     pids.add(pid);
-    for (let up = Number(ps("ppid", pid)); /^-?(ba|z|da|k|fi)?sh$/.test(by.get(up)?.command); up = Number(ps("ppid", up))) pids.add(up);
+    for (let up = Number(ps("ppid", pid)); SHELL.test(by.get(up)?.command); up = Number(ps("ppid", up))) pids.add(up);
   }
   return pids;
 }
@@ -59,6 +71,24 @@ export function programsIn(dir) {
   const idle = looking(found);
   execFileSync("sleep", ["0.3"]);
   return found.filter((f) => !idle.has(f.pid) && alive(f.pid)).map((f) => `${f.command} (${f.pid})`);
+}
+
+/**
+ * What is in the way of giving `dir` back: `{ running, idle }`, as lists of names. The shell of an agent's tool, or of the script that
+ * called this, often ends a moment later: shells get `patience` for that. One that then runs nothing only stands there (`idle`).
+ */
+export async function inTheWay(dir, { patience = 2000 } = {}) {
+  const busy = new Set();
+  for (const from = Date.now(); ; ) {
+    const names = programsIn(dir);
+    const pids = names.map((n) => Number(/\((\d+)\)$/.exec(n)[1]));
+    const shells = names.map((n) => SHELL.test(n.replace(/ \(\d+\)$/, "")));
+    // A script between two of its commands has no child for a moment: seen with one once is enough.
+    for (const [, parent] of family()) busy.add(parent);
+    if (shells.includes(false) || names.length === 0) return { running: names, idle: [] };
+    if (Date.now() - from >= patience) return { running: names.filter((_, i) => busy.has(pids[i])), idle: names.filter((_, i) => !busy.has(pids[i])) };
+    await sleep(100);
+  }
 }
 
 /** Programs that still run from a worktree that was removed: `{ pid, command, cwd, from, since }`. */

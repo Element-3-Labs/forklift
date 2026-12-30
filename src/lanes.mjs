@@ -12,7 +12,7 @@ import { MADE } from "./presets.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, worktrees, writeJson } from "./project.mjs";
 import { note } from "./events.mjs";
 import { notify } from "./notify.mjs";
-import { programsIn } from "./programs.mjs";
+import { inTheWay, programsIn } from "./programs.mjs";
 import { announce, forget, overall, running, stepsIn } from "./progress.mjs";
 import { alive, busy, turn } from "./queue.mjs";
 import { hashOf, runTasks, shell, stoppedBy } from "./results.mjs";
@@ -237,8 +237,9 @@ export async function give(p, name, { keep = false } = {}) {
       throw new Refused(`${branch || name} has commits that are not in ${targets(p).join(" or ")}: land it, or give it back with --keep, which leaves the branch.`);
     const demo = await endDemo(p, name);
     if (demo) console.error(demo);
-    const programs = programsIn(dir);
-    if (programs.length > 0) throw new Refused(`Still running in ${name}: ${programs.join(", ")}. Stop what you started there first.`);
+    const { running, idle } = await inTheWay(dir);
+    if (running.length > 0) throw new Refused(`Still running in ${name}: ${running.join(", ")}. Stop what you started there first.`);
+    if (idle.length > 0) console.error(`${idle.join(", ")} only stands in ${name} and runs nothing: left as it is.`);
     if (branch) {
       git(dir, "switch", "-q", "--detach");
       if (merged) there = removeBranch(p, branch); // its commits are in main or a release: checked just above
