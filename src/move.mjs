@@ -186,7 +186,8 @@ export async function exportTo(p, target, { passwordFile } = {}) {
     pack?.clean();
   }
 
-  const not = g.skipped.filter((s) => s.why === "skip" || s.why === "likely" || s.why === "output").map((s) => s.path);
+  const left = [...new Set(g.skipped.filter((s) => s.why !== "sure").map((s) => s.path))];
+  const not = left.filter((s) => !left.some((o) => s.startsWith(`${o}/`)));
   const said = [`${file} (${mb(lstatSync(file).size)}) holds all of this, read again and compared:`];
   if (g.files.length > 0) said.push("", "In the project", summary(g.files));
   if (g.home.length > 0) said.push("", "In the home folder", summary(g.home, 2));

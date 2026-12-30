@@ -95,6 +95,16 @@ test("a key in a folder of builds, and a file only in a task's worktree, are not
   ok(p.look());
 });
 
+test("a folder of builds is known also when git ignores its files one by one", (t) => {
+  const p = start(t, { "package.json": "{}", "dist/index.html": "kept in git" });
+  writeFileSync(join(p.root, ".gitignore"), ".worktrees\n*.min.js\n*.p12\n");
+  p.git(p.root, "commit", "-qam", "ignore");
+  put(join(p.root, "dist/a/x.min.js"), "x");
+  assert.doesNotMatch(ok(p.look()), /min\.js/);
+  put(join(p.root, "dist/a/x.p12"), "x");
+  p.asks(/dist\/a\/x\.p12: looks like a key/);
+});
+
 test("what a tool wrote is known also when git ignores the tool's own file", (t) => {
   const p = start(t, { "mobile/App.swift": "x", "Podfile": "x" });
   put(join(p.root, "ios/Pods/x"), "x");

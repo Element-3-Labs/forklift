@@ -80,7 +80,7 @@ function ignored(p, dir, tracked) {
       skipped.push({ path, why });
       // A folder named `build` or `dist` may hold more than builds.
       if (why === "likely" || why === "output")
-        for (const f of s.isDirectory() ? filesIn(at, (x) => basename(x) === "node_modules") : [])
+        for (const f of filesIn(at, (x) => basename(x) === "node_modules"))
           if (KEYLIKE.test(basename(f.path)) && !skip(slashed(relative(dir, f.path))) && !/(^|\/)debug\.keystore$|(^|\/)(intermediates|_deps|deps|fixtures|testdata)\//.test(slashed(f.path)))
             asks.push({ what: slashed(relative(dir, f.path)), why: "looks like a key, in a folder of builds", todo: "keep" });
       return [];

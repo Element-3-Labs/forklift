@@ -73,11 +73,18 @@ export function madeBy(files, inside = () => []) {
       for (const b of t.beside) next.get(dir).add(b);
     }
   const beside = [...next].flatMap(([dir, all]) => [...all].map((b) => ({ dir, is: glob(b) })));
-  return (path) => {
+  /** Git may ignore each file of such a folder rather than the folder. */
+  return (whole) => {
+    const parts = whole.split("/");
+    let found = null;
+    for (let i = 1; i <= parts.length && found !== "sure"; i++) found = one(parts.slice(0, i).join("/")) ?? found;
+    return found;
+  };
+  function one(path) {
     if (MADE.test(path) || /(^|\/)\.cache$|\.(log|pid|sock)$/.test(path) || names.some((n) => n.test(path))) return "sure";
     if (beside.some(({ dir, is }) => path.startsWith(dir) && is.test(path.slice(dir.length)))) return "likely";
     const cut = path.lastIndexOf("/");
     const mine = named.filter((n) => n.is.test(path.slice(cut + 1)));
     return mine.length > 0 && inside(path.slice(0, Math.max(cut, 0))).some((f) => mine.some((n) => n.when.test(f))) ? "likely" : null;
-  };
+  }
 }
