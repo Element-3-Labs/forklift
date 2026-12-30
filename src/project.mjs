@@ -9,6 +9,8 @@ import { BUILDS, withPresets } from "./presets.mjs";
 
 /** An error that says what to do: shown without its stack. */
 export class Refused extends Error {}
+/** Something was stopped before it ended: neither passed nor failed. */
+export class Stopped extends Refused {}
 
 export function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
@@ -94,6 +96,21 @@ export function settings(root) {
   for (const b of all.builds)
     if (!BUILDS[b.kind]) throw new Refused(`${file}: "builds" has the kind "${b.kind}": there are ${Object.keys(BUILDS).join(", ")}.`);
   return all;
+}
+
+/** What an edit of forklift.json in the main checkout, not committed, changes in what decides about branches; or nothing. */
+export function editedRules(p) {
+  const last = tryGit(p.root, "show", "HEAD:forklift.json");
+  if (last === null) return "";
+  let own;
+  try {
+    own = JSON.parse(last);
+  } catch {
+    return "";
+  }
+  const other = ["flow", "main"].filter((k) => p.settings[k] !== (own[k] ?? DEFAULTS[k]));
+  const each = other.map((k) => `"${k}" is ${JSON.stringify(p.settings[k])} in ${join(p.root, "forklift.json")}, and ${JSON.stringify(own[k] ?? DEFAULTS[k])} in its last commit`);
+  return each.length > 0 ? `\n${each.join("; ")}: that edit is not committed. Ask whose it is before changing it.` : "";
 }
 
 /** Where what can be made again is kept, for every project. */

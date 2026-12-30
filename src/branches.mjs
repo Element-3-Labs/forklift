@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { laneState } from "./lanes.mjs";
-import { git, openAt, readJson, Refused, tryGit, writeJson } from "./project.mjs";
+import { editedRules, git, openAt, readJson, Refused, tryGit, writeJson } from "./project.mjs";
 import { keepBranch } from "./rescue.mjs";
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -56,13 +56,16 @@ export const ownCommits = (p, commit) => Number(git(p.root, "rev-list", "--count
 
 const NAMES = "feature/<name> or fix/<name>";
 
+/** A refusal by the rules for branches. When they come from an edit that nobody committed, it says so: elsewhere they are others. */
+const refusal = (p, why) => new Refused(`${why}${editedRules(p)}`);
+
 /** Refuses a name that a task can't have. */
 export function checkName(p, name) {
   const k = kind(p, name);
   if (!p.settings.flow || k === "feature" || k === "fix") return;
   const why = k ? `${name} is not the branch of a task` : `"${name}" is not a name for a branch here`;
   const there = !k && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${name}`) !== null;
-  throw new Refused(`${why}: use ${NAMES}.${there ? ` To rename it: git branch -m ${name} feature/${name.replace(/^.*\//, "")}` : ""}`);
+  throw refusal(p, `${why}: use ${NAMES}.${there ? ` To rename it: git branch -m ${name} feature/${name.replace(/^.*\//, "")}` : ""}`);
 }
 
 /** The next versions to propose, after the last one released or prepared. */
@@ -85,15 +88,15 @@ const askForRelease = (p) =>
 export function baseOf(p, branch, from) {
   const { main, flow } = p.settings;
   if (!flow) {
-    if (from) throw new Refused(`--from needs "flow" in forklift.json: every task starts from ${main} here.`);
+    if (from) throw refusal(p, `--from needs "flow" in forklift.json: every task starts from ${main} here.`);
     return main;
   }
   const open = releases(p);
   const feature = kind(p, branch) === "feature";
-  if (feature && open.length === 0) throw new Refused(askForRelease(p));
+  if (feature && open.length === 0) throw refusal(p, askForRelease(p));
   const can = feature ? open : [main, ...open];
-  if (from && !can.includes(from)) throw new Refused(`${branch} can't start from ${from}: there is ${can.join(", ")}.`);
-  if (feature && !from && open.length > 1) throw new Refused(`Several releases are open: ask the person for which one it is, then add --from=<release>. There are ${open.join(", ")}.`);
+  if (from && !can.includes(from)) throw refusal(p, `${branch} can't start from ${from}: there is ${can.join(", ")}.`);
+  if (feature && !from && open.length > 1) throw refusal(p, `Several releases are open: ask the person for which one it is, then add --from=<release>. There are ${open.join(", ")}.`);
   return from ?? can[0];
 }
 
@@ -101,16 +104,16 @@ export function baseOf(p, branch, from) {
 export function checkMerge(p, branch, to) {
   const { main } = p.settings;
   if (!p.settings.flow) {
-    if (to && to !== main) throw new Refused(`Everything is merged into ${main} here ("flow" is off in forklift.json).`);
+    if (to && to !== main) throw refusal(p, `Everything is merged into ${main} here ("flow" is off in forklift.json).`);
     return;
   }
   checkName(p, branch);
   const feature = kind(p, branch) === "feature";
   const can = feature ? releases(p) : targets(p);
-  if (can.length === 0) throw new Refused(askForRelease(p));
+  if (can.length === 0) throw refusal(p, askForRelease(p));
   const how = `forklift land --to=<${can.join("|")}>`;
-  if (!to) throw new Refused(`Nothing is merged before the person has tried it and agreed. Show them the result (forklift demo), ask where to merge ${branch}, then: ${how}`);
-  if (!can.includes(to)) throw new Refused(`${branch} can't be merged into ${to}${feature && to === main ? `: ${main} only receives releases and fixes` : ""}. Ask the person, then: ${how}`);
+  if (!to) throw refusal(p, `Nothing is merged before the person has tried it and agreed. Show them the result (forklift demo), ask where to merge ${branch}, then: ${how}`);
+  if (!can.includes(to)) throw refusal(p, `${branch} can't be merged into ${to}${feature && to === main ? `: ${main} only receives releases and fixes` : ""}. Ask the person, then: ${how}`);
 }
 
 const DAY = 24 * 3600_000;

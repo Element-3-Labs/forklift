@@ -2,10 +2,10 @@
 // that run somewhere: always a commit of main, put there by `deploy`.
 import { compare, isVersion, nextVersions, released, releases, releasesElsewhere, remoteOf, removeBranch } from "./branches.mjs";
 import { promote, sync } from "./land.mjs";
-import { git, openAt, Refused, tryGit } from "./project.mjs";
+import { editedRules, git, openAt, Refused, tryGit } from "./project.mjs";
 
 function flowOnly(p) {
-  if (!p.settings.flow) throw new Refused('This project has no releases or env branches: "flow" is off in forklift.json.');
+  if (!p.settings.flow) throw new Refused(`This project has no releases or env branches: "flow" is off in forklift.json.${editedRules(p)}`);
 }
 
 /** The release that is meant: the one named, or the only one open. */

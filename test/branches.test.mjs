@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ok, refused, setup } from "./helpers.mjs";
@@ -54,4 +54,22 @@ test("another branch can't come in through a merge", (t) => {
   p.git(dir, "switch", "-q", "feature/b");
   p.git(dir, "merge", "-q", "--no-edit", "feature/side");
   refused(p.w(dir, "land", "--to=release/1.0.0"), /holds merge commits/);
+});
+
+test("a refusal that comes from an edit of the settings names it", (t) => {
+  const p = setup(t);
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.commit(dir, "a.txt", "a");
+  const file = join(p.root, "forklift.json");
+  const own = JSON.parse(readFileSync(file, "utf8"));
+  const edit = /"flow" is true in .*forklift\.json, and false in its last commit: that edit is not committed/;
+  writeFileSync(file, JSON.stringify({ ...own, flow: true }));
+  refused(p.w(dir, "land"), edit);
+  refused(p.w(p.root, "take", "b"), edit);
+  p.git(p.root, "commit", "-qam", "flow");
+  const r = p.w(dir, "land");
+  refused(r, /not a name for a branch here/);
+  assert.doesNotMatch(r.stderr, /not committed/, "committed, it is the rule");
+  writeFileSync(file, JSON.stringify({ ...own, flow: true, places: 1 }));
+  assert.doesNotMatch(p.w(dir, "land").stderr, /not committed/, "another setting is not the reason");
 });
