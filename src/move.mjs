@@ -126,6 +126,8 @@ const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const summary = (files, depth = 1) => [...Map.groupBy(files, (f) => f.path.split("/").slice(0, f.path.startsWith("~/") ? depth + 1 : depth).join("/"))]
   .map(([name, all]) => `  ${name}${all.length > 1 || all[0].path !== name ? `/  ${many(all.length, "file")}` : ""}  ${mb(all.reduce((n, f) => n + f.size, 0))}`).join("\n");
 
+const moved = (paths) => new Refused(`Files changed while they were exported: ${paths.slice(0, 10).join(", ")}. Stop what writes them, then export again.`);
+
 /** Writes the file, reads it again, and compares. Returns what to say. */
 export async function exportTo(p, target, { passwordFile } = {}) {
   const { own } = p.settings.transfer;
@@ -170,18 +172,23 @@ export async function exportTo(p, target, { passwordFile } = {}) {
   try {
     await writeParcel(file, password, entries());
     const inside = await readParcel(file, password);
-    const sums = new Map(inside.filter((i) => i.about.path).map((i) => [`${i.about.kind} ${i.about.path}`, i.sha256]));
+    const packedAs = new Map(inside.filter((i) => i.about.path).map((i) => [`${i.about.kind} ${i.about.path}`, i]));
+    const same = async (f) => {
+      const { about, sha256 } = packedAs.get(`${f.kind} ${f.path}`) ?? {};
+      return (tryLink(f.at) ? readlinkSync(f.at) : undefined) === about?.link && sha256 === (await hashOf(f));
+    };
     const changed = [];
-    for (const f of packed) if (!existsSync(f.at) && !tryLink(f.at) || sums.get(`${f.kind} ${f.path}`) !== (await hashOf(f))) changed.push(f.path);
+    for (const f of packed) if (!existsSync(f.at) && !tryLink(f.at) || !(await same(f))) changed.push(f.path);
     const again = gather(p);
     const known = new Set(packed.map((f) => f.at));
     const later = [...again.files, ...again.home, ...again.memory].filter((f) => !known.has(f.at)).map((f) => f.path);
     if (changed.length + later.length + again.asks.length > 0)
-      throw new Refused(`Files changed while they were exported: ${[...changed, ...later, ...again.asks.map((a) => a.what)].slice(0, 10).join(", ")}. Stop what writes them, then export again.`);
+      throw moved([...changed, ...later, ...again.asks.map((a) => a.what)]);
     if (made) writeFileSync(secret, `${password}\n`, { mode: 0o600, flag: "wx" });
   } catch (e) {
     rmSync(file, { force: true });
-    throw e;
+    const gone = e.code === "ENOENT" && packed.find((f) => f.at === e.path);
+    throw gone ? moved([gone.path]) : e;
   } finally {
     pack?.clean();
   }
