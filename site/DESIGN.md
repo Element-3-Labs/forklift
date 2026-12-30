@@ -69,6 +69,7 @@ Square corners. Lines of 1.5px for frames, 3px for main, 5px for work. Rings of 
 ## Components
 
 - **Feature:** a title, one or two sentences, one command, one drawing.
+- **Documentation menu:** the groups of the README's table of contents. The current page is bold, its parts hang under it on a line, and the one being read is marked on that line in ink.
 - **Command:** `$` in `quiet`, then what is typed.
 - **Button:** ink on ground reversed, one for each group of actions. The other action is an underlined link.
 

@@ -1,0 +1,63 @@
+#!/bin/sh
+# Installs forklift, or brings it up to date:  curl -fsSL https://forklift.element3labs.com/install | sh
+# It puts a copy of the repository in ~/.local/share/forklift, and links to it: the command in ~/.local/bin, and the
+# skill in ~/.claude/skills when Claude Code is used here. It needs no administrator rights and changes nothing else.
+# FORKLIFT_HOME and FORKLIFT_BIN choose other folders.
+set -eu
+
+main() {
+  from="${FORKLIFT_REPOSITORY:-https://github.com/olivierbossel/forklift.git}"
+  home="${FORKLIFT_HOME:-$HOME/.local/share/forklift}"
+  bin="${FORKLIFT_BIN:-$HOME/.local/bin}"
+
+  case "$(uname -s)" in Darwin | Linux) ;; *) stop "forklift works on macOS and Linux." ;; esac
+  command -v git >/dev/null 2>&1 || stop "git is missing: install git 2.39 or later, then run this again."
+  command -v lsof >/dev/null 2>&1 || stop "lsof is missing: install it, then run this again."
+  command -v node >/dev/null 2>&1 || stop "Node is missing: install Node 22 or later (https://nodejs.org), then run this again."
+  [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || stop "Node $(node -v) is too old: forklift needs 22 or later."
+  git --version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 39)) }' || stop "$(git --version) is too old: forklift needs 2.39 or later."
+
+  # Everything is looked at before anything is written.
+  free "$bin/forklift" "$home/bin/forklift.mjs"
+  if [ -d "$HOME/.claude" ]; then free "$HOME/.claude/skills/forklift" "$home"; fi
+
+  if [ -d "$home/.git" ]; then
+    git -C "$home" pull --quiet --ff-only || stop "$home could not be brought up to date: see what git says above."
+  elif [ -e "$home" ]; then
+    stop "$home exists and is not a copy of forklift. Move it, or choose another folder with FORKLIFT_HOME."
+  else
+    mkdir -p "$(dirname "$home")"
+    git clone --quiet "$from" "$home" || stop "forklift could not be downloaded from $from."
+  fi
+
+  mkdir -p "$bin"
+  ln -sfn "$home/bin/forklift.mjs" "$bin/forklift"
+  echo "forklift is installed: $bin/forklift"
+  if [ -d "$HOME/.claude" ]; then
+    mkdir -p "$HOME/.claude/skills"
+    ln -sfn "$home" "$HOME/.claude/skills/forklift"
+    echo "Its skill for Claude Code too: /forklift"
+  fi
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) printf '\n%s is not in your PATH. Add this line to the settings of your shell (~/.zshrc or ~/.bashrc):\n  export PATH="%s:$PATH"\n' "$bin" "$bin" ;;
+  esac
+  printf '\nNext, in a project:\n  forklift init\n'
+}
+
+stop() {
+  echo "$1" >&2
+  exit 1
+}
+
+# Refuses when $1 is something else than a link to $2: it may be someone's own copy.
+free() {
+  if [ -L "$1" ]; then
+    [ "$(readlink "$1")" = "$2" ] || stop "$1 already leads to $(readlink "$1"), and is left as it is. Remove it to install this one."
+  elif [ -e "$1" ]; then
+    stop "$1 exists already, and is left as it is. Move it to install forklift."
+  fi
+}
+
+# At the end: a download that is cut runs nothing.
+main

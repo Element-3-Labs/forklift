@@ -18,7 +18,7 @@ Several people or AI agents on one computer, in one repository, without waiting 
 - **Numbers.** Where the time went, what was saved, which tests are slow or unstable.
 - **Guidelines** for new and existing projects, that agents can read.
 
-This page is the whole documentation. `forklift guide` lists its sections, and `forklift guide <topic>` prints one from any project.
+The command holds the whole documentation too: `forklift guide` lists its sections, and `forklift guide <topic>` prints one from any project.
 
 ## Contents
 
@@ -26,7 +26,7 @@ This page is the whole documentation. `forklift guide` lists its sections, and `
 | --- | --- |
 | Starting | [Install](#install) · [Start](#start) · [Commands](#commands) |
 | Setting up | [Starting a project](#starting-a-project) · [Bringing an existing project to these guidelines](#bringing-an-existing-project-to-these-guidelines) · [Settings](#the-settings-forkliftjson) · [Notes for each technology](#notes-for-each-technology) |
-| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
+| The daily work | [Permanent worktrees](#permanent-worktrees) · [What to test, and when](#what-to-test-and-when) · [Writing tests that can run alone](#writing-tests-that-can-run-alone) · [Branches, releases and deploys](#branches-releases-and-deploys) · [Merging in turn](#merging-in-turn) · [Sharing the computer](#sharing-the-computer) · [The disk: what to share, and what not](#the-disk-what-to-share-and-what-not) |
 | Working with agents | [Telling the person where the work is](#telling-the-person-where-the-work-is) (and [notifications](#notifications)) · [A project that agents work well in](#a-project-that-agents-work-well-in) · [The rules for agents](#the-rules-for-agents) |
 | Improving a project | [Auditing a project](#auditing-a-project) · [Finding why a workflow is slow](#finding-why-a-workflow-is-slow) · [Code that several people can change at once](#code-that-several-people-can-change-at-once) · [Running only the tests that a change can break](#running-only-the-tests-that-a-change-can-break) |
 | A clean project | [The principles](#the-principles) · [What must never happen](#what-must-never-happen) · [Dependencies](#dependencies) · [The checks on a server](#the-checks-on-a-server) |
@@ -36,22 +36,29 @@ A **lane** is one of the permanent worktrees: `lane-1`, `lane-2`... The **main c
 
 ## Install
 
-Node 22 or later, git 2.39 or later, `lsof`. No other dependency. macOS and Linux. From a copy of this repository:
+```sh
+curl -fsSL https://forklift.element3labs.com/install | sh
+```
+
+It needs Node 22 or later, git 2.39 or later and `lsof`, on macOS or Linux. No other dependency. Run it again to bring forklift up to date.
+
+It puts a copy of this repository in `~/.local/share/forklift` (`FORKLIFT_HOME` moves it), and links to it: the command in `~/.local/bin`
+(`FORKLIFT_BIN` moves it), and the skill in `~/.claude/skills` when Claude Code is used on the computer. It stops, and changes nothing, when
+something else is there already. To remove forklift, delete these.
+
+As a skill, Claude Code then has `/forklift setup`, `/forklift update`, `/forklift audit`, `/forklift speed`, `/forklift task`. The tool does what must be exact, such
+as whose turn it is; the skill does what needs judgment.
+
+### From your own copy
+
+To work on forklift itself, or for another agent that supports skills, link your copy of this repository instead. Its folder is the skill's folder.
 
 ```sh
 ln -s "$PWD/bin/forklift.mjs" ~/.local/bin/forklift
-```
-
-As a skill, for agents that support them (Claude Code and others): this repository is the skill's folder.
-
-```sh
 ln -s "$PWD" ~/.claude/skills/forklift
 ```
 
-Then `/forklift setup`, `/forklift update`, `/forklift audit`, `/forklift speed`, `/forklift task`. The tool does what must be exact, such
-as whose turn it is; the skill does what needs judgment.
-
-Both are links: a change to this repository's main checkout is at once the version that every project on the computer uses.
+A change to that copy's main checkout is at once the version that every project on the computer uses.
 
 ## Start
 

@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://forklift.element3labs.com/sitemap.xml
