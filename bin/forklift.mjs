@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { full, fullLog, land, lastFull } from "../src/land.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
-import { demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
+import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor } from "../src/doctor.mjs";
 import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
@@ -64,6 +64,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   follow             a progress line every 25 seconds until what runs here ends, which the person sees
   watch              the state of every worktree, live, in a terminal
   done               whether the task can end: nothing uncommitted, not merged, running or not given back
+                     (--no-demo="<why>": when the demo would show nothing of the change)
 
   remove <worktree>  removes any worktree, after saving what isn't committed (--ignored: also files git ignores)
   rescue             what was saved so; rescue <id> <branch> puts it on a branch, rescue <id> --drop forgets it
@@ -91,7 +92,7 @@ const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
 const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"] };
 // Options with a value.
-const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=" };
+const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=" };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -251,7 +252,7 @@ async function main() {
       return refresh();
     }
     case "demo": {
-      const at = p.here === p.root ? "main" : basename(p.here);
+      const at = demoName(p);
       if (has("--stop")) return console.log((await endDemo(p, at)) || "No demo runs here.");
       if (has("--restart")) await stopDemo(p, at);
       const d = await startDemo(p, p.here);
@@ -417,15 +418,40 @@ async function main() {
         if (branch && s.takenAt) console.error(`Show the person, above the last lines:\n\n${taskTimes(p, branch, s.takenAt, s.branch ? Date.now() : s.givenAt)}\n`);
       };
       for (const n of u.notes) console.log(`${n}\n`);
+      const why = valueOf("--no-demo");
+      const noDemo = () => {
+        console.log("Not finished:\n- the demo doesn't run: start it with forklift demo, and give the person its address");
+        console.error('Only when it would show nothing of the change: forklift done --no-demo="<why>".');
+        process.exitCode = 1;
+      };
+      if (p.here === p.root && p.settings.flow && p.settings.demo) {
+        const demo = demoOf(p, "main");
+        const changed = tryGit(p.root, "status", "--porcelain");
+        // Whose edits these are, git can't tell: the agent does.
+        if (changed && !why) {
+          if (!demo) {
+            noDemo();
+            return console.error('When these files are not yours: forklift done --no-demo="not my files".');
+          }
+          save(p, "main", { asked: true });
+          console.log("🙋 **WAITING FOR VALIDATION**");
+          return console.error(`
+Before that line: name the files that you changed, and say what changed and where to try it (${demo.url}, how to sign in, what to look at). Then ask whether to keep it.
+If they want changes: make them, then show the same address again. Once they agreed: forklift demo --stop, then bring the change in through a task (forklift take, forklift land): nothing is committed here by hand.
+When these files are not yours: forklift done --no-demo="not my files".`);
+        }
+        if (!changed && laneState(p, "main").asked) {
+          // Nothing is left to try. A demo that was started for something else stays.
+          save(p, "main", { asked: null });
+          const said = await endDemo(p, "main");
+          if (said) console.error(said);
+        }
+      }
       if (u.validate) {
         const lane = laneState(p, basename(p.here));
         const demo = demoOf(p, basename(p.here));
         // A task shown without its address is how the person ends up starting it themselves.
-        if (settings(p.here).demo && !demo) {
-          console.log("Not finished:\n- the demo doesn't run: start it with forklift demo, and give the person its address");
-          process.exitCode = 1;
-          return;
-        }
+        if (settings(p.here).demo && !demo && !why) return noDemo();
         const head = tryGit(p.here, "rev-parse", "HEAD");
         const open = releases(p);
         const { main } = p.settings;
@@ -436,7 +462,7 @@ async function main() {
         times();
         console.log("🙋 **WAITING FOR VALIDATION**");
         return console.error(`
-Before that line: say what changed, ${demo ? `where to try it (${demo.url}, how to sign in, what to look at)` : "what you saw when you ran it"} and what ran with its result.${demo ? "" : `\n${NONE}`}
+Before that line: say what changed, ${demo ? `where to try it (${demo.url}, how to sign in, what to look at)` : "what you saw when you ran it"} and what ran with its result.${demo ? "" : why ? `\nSay also that no demo runs, and why: ${why}` : `\n${NONE}`}
 Then ask where to merge it: ${where || "no release is open, so ask whether to create one"}.
 Only once they agreed: forklift land --to=<branch>. Until then the worktree and the demo stay as they are. If they want changes: make them, then show the same address again.`);
       }

@@ -17,6 +17,9 @@ function born(pid) {
   }
 }
 
+/** The name under which the demo of this checkout is kept. */
+export const demoName = (p) => (p.here === p.root ? "main" : basename(p.here));
+
 /** The demo that runs in the worktree `name`: `{ pid, url, log, born }`, or null. */
 export function demoOf(p, name) {
   const { demo } = laneState(p, name);

@@ -78,6 +78,42 @@ test("the demo keeps its data between two tries, and it goes once the person agr
   assert.ok(existsSync(join(p.root, "data")));
 });
 
+test("a change that the demo doesn't show is validated without it, for a reason", (t) => {
+  const p = setup(t, { flow: true, demo: { run: "exit 1" } });
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  const dir = ok(p.w(p.root, "take", "feature/a"));
+  p.commit(dir, "a.txt", "a");
+  assert.equal(p.w(dir, "done", "--no-demo=").status, 1, "a reason is needed");
+  const end = p.w(dir, "done", "--no-demo=only tests");
+  assert.equal(ok(end), "🙋 **WAITING FOR VALIDATION**");
+  assert.match(end.stderr, /no demo runs, and why: only tests/);
+});
+
+test("a change in the main checkout is shown too, and its demo stops once nothing is left to try", async (t) => {
+  const p = setup(t, { flow: true, demo: { run: "node server.cjs", url: "http://127.0.0.1:$FORKLIFT_PORT" } });
+  t.after(() => p.w(p.root, "demo", "--stop"));
+  p.commit(p.root, "server.cjs", SERVER);
+  const done = (...more) => p.w(p.root, "done", ...more);
+  assert.match(ok(done()), /TASK COMPLETED/, "nothing changed");
+  const url = ok(p.w(p.root, "demo")).split(" ")[1];
+  ok(done());
+  assert.ok(await answers(url), "started for something else");
+  ok(p.w(p.root, "demo", "--stop"));
+
+  writeFileSync(join(p.root, "src.txt"), "two");
+  assert.match(done().stdout, /src\.txt[\s\S]*the demo doesn't run/);
+  assert.match(ok(done("--no-demo=not my files")), /TASK COMPLETED/);
+  ok(p.w(p.root, "demo"));
+  const asks = done();
+  assert.match(ok(asks), /WAITING FOR VALIDATION/);
+  assert.doesNotMatch(asks.stdout, /COMPLETED/);
+  assert.ok(asks.stderr.includes(url));
+  assert.ok(await answers(url), "it waits for the answer");
+  p.git(p.root, "checkout", "-q", "src.txt");
+  assert.match(ok(done()), /TASK COMPLETED/);
+  assert.equal(await answers(url), null);
+});
+
 test("the hook asks the person before a merge, and refuses work by hand on shared branches", (t) => {
   const p = setup(t, { flow: true });
   ok(p.w(p.root, "release", "new", "1.0.0"));

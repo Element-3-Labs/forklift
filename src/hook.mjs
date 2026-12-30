@@ -4,6 +4,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { kind, releases, releasesElsewhere, serverOf, targets } from "./branches.mjs";
+import { demoName, demoOf } from "./demo.mjs";
 import { rules } from "./guide.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
@@ -201,7 +202,10 @@ export function hook(input, now = Date.now()) {
     const p = project(input.cwd);
     if (!ends("TASK COMPLETED")) {
       const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
-      if (ends("WAITING FOR VALIDATION")) notify(p, "validate", `${task(p)}${title(text) || "try it, and say where to merge it"}`);
+      if (ends("WAITING FOR VALIDATION")) {
+        const demo = demoOf(p, demoName(p));
+        notify(p, "validate", `${task(p)}${title(text) || "try it, and say where to merge it"}${demo ? ` - ${demo.url}` : ""}`);
+      }
       else if (ends("WAITING FOR MERGE")) notify(p, "blocked", `${task(p)}${title(text) || "say what to do next"}`);
       else if (last.endsWith("?")) notify(p, "needed", `${task(p)}${last.slice(-160)}`);
       return null;

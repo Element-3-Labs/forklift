@@ -114,7 +114,7 @@ And when the release is ready: `forklift release publish`. See [branches](#branc
 | `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--stop`: stops it and removes what it made) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
-| `done` | Says whether the task can end or waits for the person, and what is left |
+| `done` | Says whether the task can end or waits for the person, and what is left (`--no-demo="<why>"`: when the demo would show nothing of the change) |
 
 **Releases and branches**
 
@@ -626,6 +626,12 @@ at the same address.
 
 A static site needs one line: `"run": "npx vite --port $FORKLIFT_PORT --strictPort"`. A mobile or desktop application often has a web version that shows most changes.
 
+**In the main checkout** too: a quick change that is not committed there is shown before the session ends. `forklift done` asks for the demo, then for the
+person's answer. Once they agreed, `forklift demo --stop`, and the change goes in through a task.
+
+**Nothing of the change to see there** (tests, a tool, a text for developers) in a project that has a demo: `forklift done --no-demo="<why>"`. The agent gives the
+person that reason, and shows what it ran instead.
+
 **Nothing to open** (a library, a command line, a job): the agent runs it on a real example and shows what came out, before and after when it helps.
 
 <!-- guide: merging -->
@@ -835,7 +841,7 @@ sound can wait.
 | ✅ | `step` | A step of a task is done (`forklift step`) | no |
 | 🔀 | `merged` | A branch is merged | yes |
 | ⛔ | `refused` | A merge is refused: conflict, failed check | alert |
-| 👀 | `validate` | A task is ready: try it, and say where to merge it (hooks) | alert |
+| 👀 | `validate` | A task is ready: try it, and say where to merge it, with the address of its demo (hooks) | alert |
 | ⏸️ | `blocked` | The agent ends with `🙋 **WAITING FOR MERGE**` (hooks) | alert |
 | 🙋 | `needed` | The agent asks something, or waits for a permission (hooks) | alert |
 | 🚧 | `taken` | A task can't start: every worktree is taken | alert |
@@ -970,7 +976,7 @@ shared module.
   `git worktree remove --force`. `forklift rescue` brings saved work back.
 - The person never types a command to see a result. Start it yourself with `forklift demo`, open it to see that it works, and give them the
   address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open (a library, a
-  command): run it yourself, and show what came out.
+  command): run it yourself, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
 - Take ports and a database name from `forklift env` when you start servers by hand.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
 - When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole

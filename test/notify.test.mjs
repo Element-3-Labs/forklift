@@ -49,6 +49,12 @@ test("the person is told what happened, with an icon for each kind", async (t) =
   await next("validate 🦺 [project] 👀 To validate: a: The search works");
   stop("🦺 a · **WAITING FOR VALIDATION**\n\nThe search works\n\n🦺 a · **WAITING FOR VALIDATION**");
   await next("validate 🦺 [project] 👀 To validate: a: The search works");
+  const demo = { run: `node -e 'require("http").createServer((q, r) => r.end()).listen(process.env.FORKLIFT_PORT, "127.0.0.1")'`, url: "http://127.0.0.1:$FORKLIFT_PORT" };
+  writeFileSync(join(dir, "forklift.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "forklift.json"), "utf8")), demo }));
+  t.after(() => p.w(dir, "demo", "--stop"));
+  const [, url] = ok(p.w(dir, "demo")).split(" ");
+  stop("The search works\n\n🙋 **WAITING FOR VALIDATION**");
+  await next(`validate 🦺 [project] 👀 To validate: a: The search works - ${url}`);
   p.git(dir, "reset", "-q", "--hard", "main");
   ok(p.w(dir, "give"));
   stop("The search works\n\n**TASK COMPLETED**");
