@@ -1,6 +1,6 @@
 // The programs that run in a folder, and those left behind in worktrees that are gone.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readJson, writeJson } from "./project.mjs";
@@ -24,6 +24,53 @@ function named(pid, name) {
   }
 }
 
+/** This process, and those that started it. */
+export function ancestry() {
+  const all = new Set([process.pid]);
+  for (let pid = process.ppid; pid > 1; pid = Number(ps("ppid", pid))) all.add(pid);
+  return all;
+}
+
+/** Whether a process ended. One that nobody asked about since is still in the list. */
+export const ended = (pid, since) => born(pid) !== since || /^Z/.test(ps("stat", pid));
+
+/** The processes that write to `file`, without this one and those that started it. Null when nothing here can tell. */
+export function writers(file) {
+  let found = [];
+  if (process.platform === "linux") {
+    const to = realpathSync(file);
+    const writes = (pid, fd) => /^flags:\s+\d*[12]$/m.test(readFileSync(`/proc/${pid}/fdinfo/${fd}`, "utf8"));
+    found = readdirSync("/proc").filter((d) => /^\d+$/.test(d)).filter((pid) => {
+      try {
+        return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+          try {
+            return readlinkSync(`/proc/${pid}/fd/${fd}`) === to && writes(pid, fd);
+          } catch {
+            return false; // closed meanwhile
+          }
+        });
+      } catch {
+        return false; // gone, or of someone else
+      }
+    }).map(Number);
+  } else {
+    let out;
+    try {
+      out = execFileSync("lsof", ["-w", "-n", "-P", "-Fpa", "--", file], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    } catch (e) {
+      if (e.code === "ENOENT") return null;
+      out = String(e.stdout ?? ""); // it fails when it finds none
+    }
+    let pid;
+    for (const l of out.split("\n")) {
+      if (l[0] === "p") pid = Number(l.slice(1));
+      if (/^a[wu]/.test(l)) found.push(pid); // not those that only read, such as `tail -f`
+    }
+  }
+  const own = ancestry();
+  return [...new Set(found)].filter((pid) => !own.has(pid));
+}
+
 /** When a process started: its number alone may belong to another one later. */
 export function born(pid) {
   try {
@@ -41,8 +88,7 @@ export function programs(dir) {
   } catch (e) {
     out = String(e.stdout ?? "");
   }
-  const parents = new Set([process.pid]);
-  for (let pid = process.ppid; pid > 1; pid = Number(ps("ppid", pid))) parents.add(pid);
+  const parents = ancestry();
   const group = Number(ps("pgid", process.pid));
   const found = [];
   let pid;

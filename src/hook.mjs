@@ -1,7 +1,7 @@
 // What Claude Code asks before and after its actions (`forklift init` adds it). It keeps the rules that are easy to
 // forget: worktrees go through forklift, the person hears something at least every minute (`progress`), and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
-import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { kind, releases, releasesElsewhere, remoteOf, serverOf, targets } from "./branches.mjs";
 import { demoName, demoOf } from "./demo.mjs";
@@ -11,7 +11,7 @@ import { trouble } from "./learn.mjs";
 import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
 import { addForAgent, beforeHook, pathLine } from "./path.mjs";
-import { git, pace, project, tryGit } from "./project.mjs";
+import { git, pace, project, tail, tryGit } from "./project.mjs";
 import { BREAK, drawn, firstTold, isShown, running } from "./progress.mjs";
 import { SIGNED } from "./say.mjs";
 import { carried } from "./shell.mjs";
@@ -23,19 +23,6 @@ const LONG = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land
 // These say their own lines, for as long as it takes.
 const WAIT = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+wait\b${HELP}`);
 const WATCH = new RegExp(String.raw`(^|[\s;&|(])gh\s+run\s+watch\b${HELP}`);
-
-/** The end of a file, which may be very long. */
-function tail(file, size = 256 << 10) {
-  const fd = openSync(file, "r");
-  try {
-    const all = fstatSync(fd).size;
-    const buffer = Buffer.alloc(Math.min(size, all));
-    readSync(fd, buffer, 0, buffer.length, all - buffer.length);
-    return buffer.toString("utf8");
-  } finally {
-    closeSync(fd);
-  }
-}
 
 /** The last text that the agent wrote to the person, and when: `{ text, at }`. `asked` is when the person last wrote. */
 export function lastSaid(transcript) {
@@ -70,7 +57,7 @@ function task(p) {
 
 // What shows the person how far a command is.
 const SHOWS = /(^|[\s;&|(/])forklift(?:\.mjs)?\s+(?:follow|wait)\b/;
-const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forklift, or `forklift wait \"<what>\" -- <command that succeeds once it ended>` for another.";
+const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forklift; for another, `forklift wait \"<what>\" --log=<its output file>` (Claude Code named the file when the command went to the background) or `--pid=<pid>`, which ends with it and says whether it passed. Never look for it with pgrep or ps: they find the waiting command itself.";
 
 /** The commands of this session that run in the background while nothing shows the person how far they are. Each is only named once. */
 function unheard(p, input) {

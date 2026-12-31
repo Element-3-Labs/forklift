@@ -1,9 +1,12 @@
 // Waiting for what this computer doesn't decide: a machine of the server, a deploy, a device. The one who waits hears how it
 // goes, and after some minutes that it takes too long: then another way to the same result is worth looking for.
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { lasted } from "./events.mjs";
-import { Refused } from "./project.mjs";
+import { ancestry, born, ended, writers } from "./programs.mjs";
+import { Refused, tail } from "./project.mjs";
 
 export const LIMIT = 5; // minutes
 const LINE = 25_000; // unless the project says otherwise
@@ -52,15 +55,15 @@ export function api(cwd, path, timeout = 60_000) {
 }
 
 /** Looks again and again, with `see() -> { waits, said, ended }`, until it ended. Returns what was seen last. */
-async function until(see, limit, say, line) {
+async function until(see, limit, say, line, most = 15_000) {
   const late = patience(limit * 60);
   // Seldom enough for a server, and several times before the limit.
-  const every = Math.min(15_000, Math.max(100, (limit * 60_000) / 5));
+  const every = Math.min(most, Math.max(100, (limit * 60_000) / 5));
   for (let told = 0; ; await sleep(every)) {
     const seen = see();
     if (seen.ended) return seen;
     const over = seen.waits.filter((w) => late(w.name, w.seconds));
-    for (const w of over) say(tooLong(w.what, w.seconds));
+    for (const w of over) say(w.late ?? tooLong(w.what, w.seconds));
     if (over.length === 0 && Date.now() - told < line) continue;
     told = Date.now();
     if (over.length === 0) say(seen.said);
@@ -86,10 +89,71 @@ export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log, li
   return !seen.failed;
 }
 
+/** What to say of a command that looks for a program by words that this wait has in its own command too, or "". */
+export function findsItself(command) {
+  const pgrep = [...command.matchAll(/\bpgrep\b([^|;&\n]*)/g)].some(([, args]) => (/\s-\w*f|\s--full\b/.test(args) || /\b(node|forklift|(ba|z|da)?sh)\b/.test(args)) && !args.includes("["));
+  const ps = [...command.matchAll(/\bps\b([^|;&\n]*)\|\s*[ef]?grep\b([^;&\n]*)/g)].some(([, args, words]) => !/\s-\w*p/.test(args) && !words.includes("["));
+  if (!pgrep && !ps) return "";
+  return `⚠️ This looks for a program with ${pgrep ? "pgrep" : "ps and grep"}, by words that are in the command of this wait too: it may find itself, and never end. Follow the program instead: forklift wait "<what>" --pid=<pid>, or --log=<the file it writes to>`;
+}
+
+// The last line that Claude Code adds to the output of a background task once it ended. No document of theirs says so: without it,
+// the end is seen from who still writes to the file.
+const MARK = /^\[(?:exited with code (\d+)|killed)\]$/;
+const LAST = 15; // lines that are shown
+const GRACE = 2000; // for that line to come
+
+/** The end of a log: `{ lines, code, killed }`. `code` is null when the log doesn't say how it ended. */
+function endOf(log) {
+  const lines = tail(log, 64 << 10).split("\n").map((l) => l.replace(/\x1b\[[\d;?]*[A-Za-z]/g, "").replace(/\r+$/, "").split("\r").at(-1).trimEnd());
+  while (lines.at(-1) === "") lines.pop();
+  const m = MARK.exec(lines.at(-1) ?? "");
+  if (m) lines.pop();
+  while (lines.at(-1) === "") lines.pop();
+  return { lines: lines.slice(-LAST), code: m?.[1] === undefined ? null : Number(m[1]), killed: Boolean(m) && m[1] === undefined };
+}
+
+/**
+ * Follows a program of this computer to its end, by its number (`pid`), by what it writes (`log`), or both. True when it passed,
+ * false when it failed, null when nothing tells.
+ */
+export async function waitForProgram(cwd, what, { pid, log, limit = LIMIT, say = console.log, line = LINE } = {}) {
+  const file = log && resolve(cwd, log);
+  if (file && !existsSync(file)) throw new Refused(`There is no file ${file}.`);
+  if (pid && ancestry().has(pid)) throw new Refused(`${pid} is this wait itself, or what started it: it would never end. Give the number of the program to follow.`);
+  const since = pid && born(pid);
+  const start = Date.now();
+  let looks = 0;
+  let quiet; // since when nothing runs, as far as it can be seen
+  let end = { lines: [], code: null, killed: false };
+  await until(() => {
+    looks++;
+    if (file) end = endOf(file);
+    const seconds = (Date.now() - start) / 1000;
+    const last = end.lines.at(-1) ? ` Its last line: ${end.lines.at(-1).trim().slice(0, 120)}` : "";
+    const over = pid ? !since || ended(pid, since) : writers(file)?.length === 0;
+    quiet = over ? (quiet ?? Date.now()) : undefined;
+    return {
+      ended: end.code !== null || end.killed || (over && (!file || Date.now() - quiet >= GRACE)),
+      said: `${what}: still runs, for ${lasted(seconds)}.${last}`,
+      waits: [{ name: what, seconds, late: `⏳ ${what}: takes longer than expected, for ${lasted(seconds)} already. See whether it still gets on.${last}` }],
+    };
+  }, limit, say, line, 1000);
+  const after = looks === 1 || (pid && !since) ? "had ended already" : `ended after ${lasted((Date.now() - start) / 1000)}`;
+  const lines = end.lines.length > 0 ? ` The end of ${file}:\n${end.lines.join("\n")}` : "";
+  if (end.code === 0) say(`${what}: passed, ${after}.`);
+  else if (end.code !== null) say(`${what}: FAILED with code ${end.code}, ${after}.${lines}`);
+  else if (end.killed) say(`${what}: was stopped, ${after}. It neither passed nor failed.${lines}`);
+  else say(`${what}: ${after}. Whether it passed isn't known here: look at what it said.${lines}`);
+  return end.code === null ? null : end.code === 0;
+}
+
 /** Waits until a command succeeds. */
 export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.log, line = LINE } = {}) {
   const start = Date.now();
   const [program, ...args] = words.length === 1 ? ["sh", "-c", words[0]] : words;
+  const itself = findsItself(words.join(" "));
+  if (itself) say(itself);
   await until(() => {
     const r = spawnSync(program, args, { cwd, stdio: "ignore", timeout: 60_000 });
     if (r.error?.code === "ENOENT" || r.status === 127) throw new Refused(`This command doesn't exist: ${words.join(" ")}`);

@@ -30,7 +30,7 @@ export const ABOUT = {
   news: ["coordinate", "hook", "land", "land-together"],
   presets: ["init", "land", "reuse"],
   path: ["hook", "init", "rules"],
-  programs: ["demo", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
+  programs: ["demo", "wait-program", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
   progress: ["follow", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],

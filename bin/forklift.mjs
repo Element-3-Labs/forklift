@@ -28,7 +28,7 @@ import { busy } from "../src/queue.mjs";
 import { SIGN, sign, signConsole } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
-import { waitFor, waitForRun } from "../src/wait.mjs";
+import { waitFor, waitForProgram, waitForRun } from "../src/wait.mjs";
 import { notInLane, queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
@@ -74,8 +74,10 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   follow             a progress line again and again ("progress" in forklift.json) until what runs here ends, which the person sees;
                      it waits 15 seconds for something to run, then says that nothing does, and what ended last
   wait <run>         follows a run on GitHub, by its number, and says WAITING TOO LONG when a job gets no machine: look for
-                     another way then (--limit=minutes, 5 unless said; wait "<what>" -- <command>: anything else, until
-                     that command succeeds)
+                     another way then (--limit=minutes, 5 unless said)
+                     wait "<what>" --pid=<pid>, --log=<file it writes to>, or both: a program of this computer, until it ends; it
+                     says whether it passed, with the last lines when it didn't (code 1: failed, 2: not known)
+                     wait "<what>" -- <command>: anything else, until that command succeeds
   watch              the state of every worktree, live, in a terminal
   done               whether the task can end: nothing uncommitted, not merged, running or not given back
                      (--no-demo="<why>": when the demo would show nothing of the change)
@@ -154,12 +156,21 @@ async function main() {
   if (command === "wait") {
     const cut = rest.indexOf("--");
     const words = cut < 0 ? [] : rest.slice(cut + 1);
-    const limit = mine.find((a) => /^--limit=\d+(\.\d+)?$/.test(a))?.slice(8);
-    const what = mine.filter((a) => !/^--limit=\d+(\.\d+)?$/.test(a));
-    if (what.length !== 1 || what[0].startsWith("-") || Number(limit) === 0 || (cut < 0 ? !/^\d+$/.test(what[0]) : words.length === 0))
-      throw new Refused('forklift wait [--limit=minutes] <number of a run on GitHub (gh run list)>, or: forklift wait [--limit=minutes] "<what>" -- <command that succeeds once it is there>');
+    const option = /^--(limit=\d+(\.\d+)?|pid=[1-9]\d*|log=.+)$/;
+    const value = (name) => mine.find((a) => option.test(a) && a.startsWith(`--${name}=`))?.slice(name.length + 3);
+    const [limit, pid, log] = ["limit", "pid", "log"].map(value);
+    const what = mine.filter((a) => !option.test(a));
+    const program = pid !== undefined || log !== undefined;
+    if (what.length !== 1 || what[0].startsWith("-") || Number(limit) === 0 || (program ? cut >= 0 : cut < 0 ? !/^\d+$/.test(what[0]) : words.length === 0))
+      throw new Refused('forklift wait [--limit=minutes] <number of a run on GitHub (gh run list)>, or: forklift wait [--limit=minutes] "<what>" --pid=<pid> and/or --log=<file it writes to>, or: forklift wait [--limit=minutes] "<what>" -- <command that succeeds once it is there>');
     const { here, settings: own } = project();
     const how = { limit: limit && Number(limit), line: pace(own).line };
+    if (program) {
+      // As the person wrote it: the file is named from the folder they are in.
+      const passed = await waitForProgram(process.cwd(), what[0], { ...how, pid: pid && Number(pid), log });
+      if (!passed) process.exitCode = passed === null ? 2 : 1;
+      return;
+    }
     if (cut >= 0) return waitFor(here, what[0], words, how);
     if (!(await waitForRun(here, what[0], how))) process.exitCode = 1;
     return;

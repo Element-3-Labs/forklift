@@ -1,7 +1,7 @@
 // The project around a folder: its main checkout, its settings (`forklift.json`), and where its state is.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { KINDS } from "./notify.mjs";
@@ -43,6 +43,19 @@ export const readJson = (file) => {
     return null;
   }
 };
+/** The end of a file, which may be very long. */
+export function tail(file, size = 256 << 10) {
+  const fd = openSync(file, "r");
+  try {
+    const all = fstatSync(fd).size;
+    const buffer = Buffer.alloc(Math.min(size, all));
+    readSync(fd, buffer, 0, buffer.length, all - buffer.length);
+    return buffer.toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Written whole or not at all: other processes read it meanwhile. */
 export function writeJson(file, value) {
   mkdirSync(dirname(file), { recursive: true });

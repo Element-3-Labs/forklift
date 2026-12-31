@@ -21,6 +21,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - The guide on choosing tests says how a shared list, such as the routes, chooses by line: a changed line asks only for the tests of the feature that it names.
 - `forklift release publish` says how many commits came since the last full run that passed, and `forklift status` counts them.
 - **The agent's commands find forklift, Node, the package manager and the toolchains**, such as `~/.cargo/bin`, from the start of a session, also when Claude Code was started without your shell's profile. They come after the folders that are there. In other tools, `forklift rules` gives the line to run when a program is missing.
+- **A command that fails in the background is known within seconds.** `forklift wait "<what>" --log=<its output file>`, or `--pid=<pid>`, ends when the program ends, says whether it passed, and shows its last lines when it didn't. The hooks lead agents there, and `forklift wait` warns about a command with `pgrep` or `ps | grep` that would find itself and never end.
 
 ### Changed
 

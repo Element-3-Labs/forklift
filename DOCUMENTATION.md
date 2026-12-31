@@ -145,6 +145,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `progress` | How far what runs here is (`--all`: in every worktree) |
 | `follow` | A progress line every 25 seconds ([or as you choose](#how-long-an-agent-may-be-silent)), which the person sees, until what runs here ends. When nothing runs for 15 seconds, it says so, and what ended last |
 | `wait <run>` | Follows a run on GitHub, and says `WAITING TOO LONG` when a job gets no machine (`--limit=minutes`: 5 unless said). It fails when the run fails |
+| `wait "<what>" --log=<file>` | Follows a program of this computer by the file it writes to, by its number (`--pid=<pid>`), or both, until it ends. Says whether it passed, and prints its last lines when it didn't. It ends with code 1 when it failed, 2 when nothing tells |
 | `wait "<what>" -- <command>` | The same for anything else, until that command succeeds |
 | `steps <step>...` | Names the steps of a task |
 | `step [n%]` | Goes to the next step, or says how far this one is |
@@ -800,6 +801,7 @@ same result.
 
 ```sh
 forklift wait 52766534182                                  # a run on GitHub: gh run list gives its number
+forklift wait "the build" --log=<file> --pid=4711          # a program of this computer, by what it writes, its number, or both
 forklift wait "the phone" -- adb get-state                 # anything else: until the command succeeds
 ```
 
@@ -811,6 +813,23 @@ It says how it goes every 25 seconds, and after 5 minutes without a machine (`--
 
 It goes on waiting meanwhile, so nothing is lost by looking. Run it with what shows its lines to you and to the person (in Claude Code, the Monitor
 tool), and go on working.
+
+### A program that runs in the background
+
+`forklift follow` shows forklift's own commands. For any other, `forklift wait` needs its output file or its number, and no test of yours for "has it ended?":
+
+```
+$ forklift wait "the build" --log=/tmp/build.log
+🦺 feature/search · the build: FAILED with code 3, ended after 2 s. The end of /tmp/build.log:
+compiling
+no rustc here
+```
+
+- **`--log=<file>`** ends when nothing writes to the file any more. In Claude Code, name the output file of the background task: Claude Code writes there how the
+  task ended (`[exited with code 3]`), so the wait knows whether it passed. Any other file only tells that it ended.
+- **`--pid=<pid>`** ends with that program. How another program ended can't be read from outside: the wait says so, and never calls it passed.
+- **Don't look for a program with `pgrep` or `ps … | grep`.** The words that you look for are also in the command of the wait, which then finds itself and never ends, even when the
+  program failed long ago. `forklift wait` warns when the command after `--` does that.
 
 ### Finding another way
 
@@ -1248,6 +1267,8 @@ shared module.
 - Never only wait for something outside this computer, such as a Mac on GitHub: look for another way to the same result meanwhile, such as
   building it here. Wait with `forklift wait` (Monitor tool in Claude Code). When it says `WAITING TOO LONG`, tell the person at once which other
   way you take, or that there is none and why (`forklift guide waiting`).
+- Follow a command that you started in the background, and that isn't forklift's, with `forklift wait "<what>" --log=<its output file>` or `--pid=<pid>`:
+  it says at once that it failed, and why. Never look for a program with `pgrep` or `ps`: they find the waiting command itself.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`. One that is old or never ran is normal.
 - To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
