@@ -3,10 +3,11 @@
 import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { checkMerge, contains, ownCommits, targets, working } from "./branches.mjs";
-import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.mjs";
+import { dirty, ensure, FULL, install, LANDING, save } from "./lanes.mjs";
 import { programsIn } from "./programs.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, withSettings, writeJson } from "./project.mjs";
 import { events } from "./events.mjs";
+import { failing, keepFull, lastFull, repaired } from "./full.mjs";
 import { cameIn, tell } from "./news.mjs";
 import { announce } from "./progress.mjs";
 import { alive, line, turn } from "./queue.mjs";
@@ -178,13 +179,6 @@ async function ready(p) {
   return dir;
 }
 
-/** The last full run on `branch`. */
-export function lastFull(p, branch) {
-  const s = laneState(p, FULL);
-  return s.results ? s.results[branch] : branch === p.settings.main ? s.result : undefined; // before there were releases
-}
-const keepFull = (p, branch, result) => save(p, FULL, { result, results: { ...(laneState(p, FULL).results ?? { [p.settings.main]: laneState(p, FULL).result }), [branch]: result } });
-
 /** Waits for a turn, and says so to who follows: nothing else runs yet that would show it. */
 async function shown(p, name, dir, { waiting, ...options }) {
   let news;
@@ -223,8 +217,8 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
   let together = true;
   let seen;
   try {
-    const full = lastFull(p, to);
-    if (full && !full.ok && !fix)
+    const full = failing(p, to);
+    if (full && !fix)
       throw new Refused(`The full checks fail on ${to} since ${full.commit.slice(0, 8)} (${full.failed}). Repair that first: land the repair with --fix.${full.tests ? `\nThese failed, and forklift check runs them too:\n${full.tests.map((n) => `  ${n}`).join("\n")}` : ""}`);
     const dir = await ready(p);
     for (let i = 0; i < 6; i++) {
@@ -247,7 +241,7 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const counts = new Map(others.map((t) => [t.pid, ownCommits(p, t.tip)]));
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir).catch(unchanged(to));
+      const failed = await runTasks(mine, mine.settings.check, dir, { base: to }).catch(unchanged(to));
       if (others.length > 0 && (failed || dirty(dir))) {
         // One of them is wrong, or they don't fit together: each is then checked by itself.
         for (const t of others) writeJson(alone(t.pid), {});
@@ -266,6 +260,8 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const names = [branch, ...others.map((t) => t.branch)];
       for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length, news: cameIn(p, t.tip, to, from).replace("Checking", "Checked") });
       pass(p, { to, from, commit, landed: names });
+      const over = repaired(p, to, commit, { fix });
+      if (over) console.log(over);
       return { commit, commits, together: names.length, waited, same: follow(here, tip, commit) };
     }
     throw new Refused(`${to} keeps moving outside forklift: land everything with forklift.`);
@@ -277,17 +273,13 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
 
 export const fullLog = (p) => join(p.state, "full.log");
 
-/** Whether everything has to run again: main moved, and the last run failed or is a day old. */
-export const fullIsDue = (last, commit, now = Date.now()) =>
-  !last || (last.commit !== commit && (!last.ok || now - last.at >= 24 * 3600_000));
-
-/** Runs every check on `commit` of `branch`, in a worktree of its own, after everyone else's work. */
-export async function full(p, { force = false, due = false, branch = working(p), commit: at } = {}) {
+/** Runs every check on `commit` of `branch`, in a worktree of its own, after everyone else's work: to publish it, or when the person asks. */
+export async function full(p, { force = false, branch = working(p), commit: at } = {}) {
   const free = await shown(p, "full run", join(p.state, "full"), { expected: 1, waiting: () => console.log("Another full run is under way.") });
   try {
     const commit = at ?? git(p.root, "rev-parse", `refs/heads/${branch}`);
     const last = lastFull(p, branch);
-    if (!force && (last?.commit === commit || (due && !fullIsDue(last, commit)))) return { ...last, branch, reused: true };
+    if (!force && last?.commit === commit) return { ...last, branch, reused: true };
     const dir = ensure(p, FULL);
     if (dirty(dir)) throw new Refused(`${dir} has changes: nobody should work there.\n${dirty(dir)}`);
     git(dir, "switch", "-q", "--detach", commit);
@@ -300,7 +292,7 @@ export async function full(p, { force = false, due = false, branch = working(p),
     const began = Date.now();
     // To the end, to know everything that has to be repaired.
     const failed = await runTasks(mine, names, dir, { last: true, all: true, log }).finally(() => closeSync(file));
-    // Each task that follows runs these too, until they pass here.
+    // Each task that follows runs these too, until a repair lands.
     const tests = events(p, began).filter((e) => e.kind === "task" && e.where === FULL && !e.ok).flatMap((e) => e.failed ?? []);
     const result = { commit, ok: !failed, failed, at: Date.now(), ...(tests.length > 0 ? { tests } : {}) };
     keepFull(p, branch, result);
@@ -326,10 +318,12 @@ export async function sync(p, to, { wait = () => {} } = {}) {
       clear(p, to, commit, from);
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir).catch(unchanged(to));
+      const failed = await runTasks(mine, mine.settings.check, dir, { base: to }).catch(unchanged(to));
       if (failed) throw new Refused(`"${failed}" fails once ${p.settings.main} is in ${to}. ${to} did not change. Repair it in a fix/* that starts from ${to}, after git merge ${p.settings.main} there.`);
       if (!forward(p, to, commit, from)) continue;
       pass(p, { to, from, commit, landed: [p.settings.main] });
+      const over = repaired(p, to, commit);
+      if (over) console.log(over);
       return commit;
     }
     throw new Refused(`${to} keeps moving outside forklift.`);
@@ -352,7 +346,7 @@ export async function promote(p, to, { wait = () => {} } = {}) {
       clear(p, to, commit, from);
       clear(p, main, commit, before);
       const r = await full(p, { branch: to, commit });
-      if (!r.ok) throw new Refused(`${to} was not published: the full checks fail (${r.failed}), see ${fullLog(p)}. Repair it in a fix/* and land that with --to=${to} --fix.`);
+      if (!r.ok) throw new Refused(`${to} was not published: the full checks fail (${r.failed}), see ${fullLog(p)}. Repair it in a fix/* and land that with --to=${to} --fix, then publish again.`);
       if (git(p.root, "rev-parse", `refs/heads/${main}`) !== before) continue;
       // The release first: when its checkout is in the way, main didn't move yet.
       if (!forward(p, to, commit, from) || !forward(p, main, commit, before)) continue;

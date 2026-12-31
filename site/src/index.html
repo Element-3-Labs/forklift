@@ -91,7 +91,7 @@
 <section class="feature full" id="merges">
   <div class="say">
     <h2>Merges in turn</h2>
-    <p>Each branch waits for its turn, is put on top of the latest version and checked there. When it fails, nothing moves. Agents that work on the same files hear of each merge.</p>
+    <p>Each branch waits for its turn, is put on top of the latest version and checked there, with the tests about its change. When it fails, nothing moves. Agents that work on the same files hear of each merge.</p>
     <pre class="cmd"><code>forklift land --to=release/1.2.0</code></pre>
   </div>
   <figure class="land">
@@ -180,7 +180,7 @@
 <section class="feature full" id="releases">
   <div class="say">
     <h2>From a task to production</h2>
-    <p>Tasks collect in a release. The release becomes main once every check passes, and only main is deployed. When its last run on GitHub failed, you hear it before the version is out. Say “deploy the release”: the agent merges, tags, pushes and deploys it, then asks about the next one.</p>
+    <p>Tasks collect in a release. Before it becomes main, every test runs on that exact version, and one failure stops it. Only main is deployed. When its last run on GitHub failed, you hear it before the version is out. Say “deploy the release”: the agent merges, tags, pushes and deploys it, then asks about the next one.</p>
     <pre class="cmd"><code>forklift release publish 1.2.0 --deploy=production</code></pre>
   </div>
   <figure>

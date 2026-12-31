@@ -16,7 +16,7 @@ test("the tasks that only the full run has are refused in the worktree of a task
   assert.equal(p.runs(), "some []\nsome []\nall\n");
 });
 
-test("the tests that failed in the full run are given to each task, until they pass there", (t) => {
+test("the tests that failed in the full run are given to each task, until their repair lands", (t) => {
   // As `node --test` prints them.
   const all = { run: 'if test -e bad; then echo "✖ it adds up (1.5ms)"; exit 1; fi; echo "✔ it adds up (1.5ms)"' };
   const p = setup(t, { tasks: { some: { ...some, inputs: ["."] }, all }, check: ["some"], full: ["all"] });
@@ -30,11 +30,19 @@ test("the tests that failed in the full run are given to each task, until they p
   p.git(dir, "rebase", "-q", "main");
   p.git(dir, "rm", "-q", "bad");
   p.git(dir, "commit", "-qm", "repair");
-  ok(p.w(dir, "land", "--fix"));
-  ok(p.w(p.root, "full"));
+  assert.match(ok(p.w(dir, "land", "--fix")), /counts as repaired: other tasks land there again\.$/m);
   p.commit(dir, "more.txt", "x");
   ok(p.w(dir, "check"));
   assert.equal(p.runs(), "some []\nsome [it adds up]\nsome [it adds up]\nsome []\n");
+});
+
+test("landing doesn't run again what passed in the worktree on the same files", (t) => {
+  const p = setup(t, { tasks: { lint: { run: 'echo lint >> "$LOG"', inputs: ["."] } }, check: ["lint"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.commit(dir, "a.txt", "a");
+  ok(p.w(dir, "check"));
+  assert.match(ok(p.w(dir, "land")), /lint already passed/);
+  assert.equal(p.runs(), "lint\n");
 });
 
 test("a check says which of its failures the last full run had already", (t) => {

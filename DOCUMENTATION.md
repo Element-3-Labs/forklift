@@ -80,14 +80,13 @@ Then, for each task, the agent (or you):
 ```sh
 forklift release new 1.2.0            # once for each release
 cd "$(forklift take feature/search)"
-# work, commit
-forklift check
+# work, run the tests of what you touch, commit
 forklift demo                         # the person tries it, and says where to merge it
-forklift land --to=release/1.2.0
+forklift land --to=release/1.2.0      # runs the checks, with the tests about the change
 forklift give
 ```
 
-And when the release is ready: `forklift release publish --deploy=production` puts it in main, on the server and online. See [branches](#branches-releases-and-deploys).
+And when the release is ready: `forklift release publish --deploy=production` runs every test, then puts it in main, on the server and online. See [branches](#branches-releases-and-deploys).
 
 ## Commands
 
@@ -109,10 +108,10 @@ And when the release is ready: `forklift release publish --deploy=production` pu
 | Command | What it does |
 | --- | --- |
 | `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder, and names the other open tasks with what they change |
-| `check` | Runs the project's checks. What passed on the same code isn't run again |
+| `check` | Runs the project's checks, with the tests about the change. `land` does it anyway. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
 | `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--pause`: stops it and keeps its data, `--stop`: stops it and removes what it made) |
-| `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, checks it, then moves that one (`--fix`: a repair, while the full run fails) |
+| `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, runs the checks, then moves that one (`--fix`: the repair of a full run that failed) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
 | `done` | Says whether the task can end or waits for the person, and what is left (`--no-demo="<why>"`: when the demo would show nothing of the change) |
 
@@ -133,8 +132,7 @@ And when the release is ready: `forklift release publish --deploy=production` pu
 
 | Command | What it does |
 | --- | --- |
-| `full` | Runs every check on the open release, or on main when there is none, after everyone else's work |
-| `full --due` | Only when it moved, and the last run failed or is a day old |
+| `full` | Runs every check on the open release, or on main when there is none, after everyone else's work. Only when the person asks: `release publish` does it |
 | `full --force` | Also what ran on the same commit |
 | `queue -- <command>` | Runs a command when there is a place (`--name=x`, `--expected=seconds`, `--last`: after everyone else) |
 
@@ -187,7 +185,7 @@ And when the release is ready: `forklift release publish --deploy=production` pu
 
 | Command | What it does |
 | --- | --- |
-| `env` | Ports and a database name for this worktree: `eval "$(forklift env)"` |
+| `env` | Ports, a database name and the branch to compare with, for this worktree: `eval "$(forklift env)"` |
 | `help [command]` | The commands, in short, or one of them. `<command> --help` says the same, and runs nothing |
 
 `hook` and `warm` are run by Claude Code and by forklift itself.
@@ -202,7 +200,7 @@ The rules that any project can follow, whatever its technology, with or without 
 1. **The main branch always works.** Nothing enters it without having been checked on top of its latest version. ([merging](#merging-in-turn))
 2. **Work is never lost.** Nobody deletes or overwrites what they didn't make without looking, and asking. ([safety](#what-must-never-happen))
 3. **What is tested is what was written.** No build folder shared between branches; each run has its own ports and data. ([caches](#the-disk-what-to-share-and-what-not))
-4. **Everything runs regularly**, even when each change runs only part of the tests. A failure there comes first. ([tests](#what-to-test-and-when))
+4. **Everything runs before it is published**, on the exact version that goes out. Each change runs only the tests about it. A failure stops the release. ([tests](#what-to-test-and-when))
 5. **A tool enforces what matters.** An instruction can be forgotten; a command that refuses can't.
 6. **A person decides** what is merged, what leaves the computer, and what can't be undone. ([branches](#branches-releases-and-deploys))
 
@@ -451,7 +449,7 @@ So the folders stay, and only the branch changes. `forklift take <branch>` gives
 Ask the system for free ports instead of fixing them, name the database after the lane or the process, give each run
 its own data folder, and delete what a test run made, also after a failure.
 
-`forklift env` gives each worktree 20 ports of its own from `FORKLIFT_PORT`, and a name in `FORKLIFT_DB`; tasks get them too. Let
+`forklift env` gives each worktree 20 ports of its own from `FORKLIFT_PORT`, a name in `FORKLIFT_DB`, and [the branch to compare with](#the-branch-to-compare-with) in `FORKLIFT_BASE`; tasks get them too. Let
 the project's settings read them, with the usual values as the default:
 
 ```sh
@@ -490,26 +488,35 @@ Programs outlive the folder they were started in. `forklift status` lists those 
 | When | What | Wait for it? |
 | --- | --- | --- |
 | While coding | The test of the thing being changed, by name | Yes |
-| Before landing | `forklift check`: lint, types, unit tests, the slow tests about the change | Yes |
-| In `forklift land` | The same, on what the release or main will be | Yes |
-| Once a day | `forklift full --due`, after landing: everything, on the open release or main, after everyone else's work | No |
-| Before a release | Everything, on the exact commit of the release: `forklift release publish` does it | Yes |
+| Before showing it | The same tests again only if the code changed since. No wide check | Yes |
+| In `forklift land` | `check`, once: lint, types, unit tests and the slow tests about the change, on what the release or main will be | Yes |
+| After a merge | Nothing | |
+| Before a release is published | Everything, on the exact commit of the release: `forklift release publish` does it, and refuses when something fails | Yes |
+| When the person asks | Everything: `forklift full` | No |
 
-- **A worktree never runs the whole suite**, nor does a merge: only the tests about the change, and those that failed. Only a suite that
+- **A worktree never runs the whole suite**, nor does a merge: only the tests about the change, and those that failed. Nobody starts or asks for
+  a full run after a merge. Only a suite that
   takes seconds may run whole. The whole suite has a worktree of its own, `full`. forklift refuses there what only `full` names, and `forklift doctor` names a check that takes more than a
   minute to run everything.
-- **What failed in the full run is run again by every check** until a full run passes. Its names are in `FORKLIFT_FAILED`, one on
+- **What failed in a full run is run again by every check** until its repair lands with `--fix`. Its names are in `FORKLIFT_FAILED`, one on
   each line: the command that chooses the tests adds them to its choice. When a check fails on one of them, forklift says that the
   branch is most likely not the cause, and lists apart what fails only here.
-- **Finish a batch of edits, then run `check` once**, rather than one command after each edit.
+- **Don't repeat the same work.** While coding, run the tests of what you touch, by name. The wide check runs once, when merging: `land` does it, so
+  don't run `forklift check` before, nor just before showing the demo. It is there for when the person asks, or to look for what a merge refused.
 - **A shared element** (core module, component used everywhere, style, lock file) needs more than its own tests: a few
   *guard* tests that visit every page or call every route, and check that each opens and works.
 - **A feature** needs its unit tests, one test that goes through it as a user does, and one for who may *not* use it.
 - **A bug** gets a test that fails before the repair.
 - Read the result, not only the exit code: a run without one passed test tested nothing.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
-- The full run is what makes choosing tests safe. When it fails, repairing it comes before the next feature. When it
-  finds what `check` missed, correct the choice in the same commit.
+- The full run before a release is what makes choosing tests safe. When it fails, nothing is published, and repairing it comes before the next
+  feature. When it finds what `check` missed, correct the choice in the same commit.
+- **A full run that is missing or old is normal**: neither a warning nor a reason to start one. One that failed counts until its repair lands. The repair
+  runs the tests that had failed, then others can land again. The next publish runs everything in any case.
+- **The more commits since the last full run that passed, the harder a failure is to place.** `forklift status` counts them, and `release publish` says it
+  before it starts. For a long release, propose an earlier `forklift full` to the person. Never start one yourself.
+- A project that wants everything at fixed times starts `forklift full` itself, with the computer's own scheduler. It runs nothing again on a commit that
+  it did already. Without releases (`"flow": false`), or before deploying a fix from main alone, nothing runs everything by itself: ask the person whether to run it.
 
 See [writing-tests](#writing-tests-that-can-run-alone) for how to split and write them, and
 [choosing-tests](#running-only-the-tests-that-a-change-can-break) for suites that take more than a few minutes.
@@ -591,7 +598,7 @@ A request that changes no file, such as starting a service or a question, is not
 1. The agent chooses the branch from the request: `feature/*` for something new or changed, `fix/*` for something that doesn't work as it should. For
    a fix it looks whether main has the fault too, which decides where it starts and where it goes.
    `forklift take feature/search`. When no release is open, the agent asks the person whether to create one, and which version.
-2. Work, commit, `forklift check`.
+2. Work, run the tests of what you touch by name, commit. The wide check comes with the merge.
 3. `forklift demo` starts what `demo` names, in the worktree, and prints its address, which the agent gives to the person ([demo](#showing-the-result)).
 4. `forklift done`, then ask where to merge it, and end with `🙋 **WAITING FOR VALIDATION**`. The worktree and the demo stay: the answer can come
    the next day, in another session.
@@ -610,6 +617,8 @@ Other agents only have the rule.
 - **It stays up to date.** When main moved, by a fix, the next merge into the release brings main in first, and both are checked together.
   `forklift release sync` does it at once. On a conflict nothing changes, and it says how to solve it in a `fix/*`.
 - A fix started from a release can go to main alone: only its own commits are taken.
+- **Everything runs here, and only here.** `forklift release publish` first says how many commits came since the last full run that passed: with many, a
+  failure is harder to place ([tests](#what-to-test-and-when)).
 - `forklift release publish` brings main in, runs everything (`full`) on that commit, moves main to it, makes the tag `v1.2.0`, opens main again and removes
   the release's branch, here and on the server. Set the version in the project's own files in a task before. Alone, it doesn't push main: ask the person, then push
   main and the tag at once, since the server no longer has the release.
@@ -718,7 +727,10 @@ and moves the target only if everything passed. Until then nobody else lands. Be
 - No merge commits: the branch's commits are placed on top of main, one after the other. Only main itself is merged, into a release.
 - `land` works on this computer only, and pushes nothing.
 
-When the last full run of that branch failed, only repairs land there (`land --fix`): otherwise a second failure hides behind the first.
+It never runs the whole suite, and what passed already on the same files isn't run again. After it, nothing is left to run: everything runs before a release is published.
+
+When the last full run of that branch failed, only its repair lands there (`land --fix`): otherwise a second failure hides behind the first. Once the repair is
+in, everybody lands again, without another full run. A repair that comes with `release sync` counts too, when the tests that failed have names.
 
 ### Several branches at once
 
@@ -1195,7 +1207,7 @@ prints**, unless the conversation holds it already. These hold in any case, also
 - Merge only with `forklift land`, never by hand.
 - Nothing is merged before the person agrees.
 - Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
-- Never run the whole test suite in a worktree: only the tests about your change, and those that failed.
+- Never run the whole test suite: only the tests about your change, and those that failed. Everything runs once, before a release is published.
 ```
 
 `forklift rules` prints what follows, for any agent. In Claude Code the hook puts it in the conversation when a session starts, is resumed, or
@@ -1214,9 +1226,10 @@ shared module.
   When it turns out that files must change, it becomes a task: take the worktree then, before the first edit.
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
-- While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
-- Never run the whole suite in a worktree: only the tests about your change, and those that failed. The full run has a worktree of its
-  own (`forklift full`).
+- While coding, run the tests of what you touch, by name. The wide check runs once, when merging: `forklift land` does it, so don't run
+  `forklift check` before it, nor just before showing the demo.
+- Never run the whole suite: only the tests about your change, and those that failed. Everything runs before a release is published
+  (`forklift release publish`), or when the person asks for it (`forklift full`). Never start or ask for a full run after a merge.
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - When another branch is being merged, `land` waits, takes in what came, checks, and merges after: let it, and tell the person who merges. When
@@ -1232,7 +1245,7 @@ shared module.
   building it here. Wait with `forklift wait` (Monitor tool in Claude Code). When it says `WAITING TOO LONG`, tell the person at once which other
   way you take, or that there is none and why (`forklift guide waiting`).
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
-- When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
+- When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`. One that is old or never ran is normal.
 - To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
   `git worktree remove --force`. `forklift rescue` brings saved work back.
 - The person never types a command to see a result. Start it yourself with `forklift demo`, open it to see that it works, and give them the
@@ -1281,15 +1294,15 @@ shared module.
 - Main only receives releases and fixes. Never commit, merge or push there by hand.
 - When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
 - When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
-- When the work is committed and checked, show it: `forklift demo`. Then run `forklift done`, give the address, ask where to
+- When the work is committed and the tests of what you touched pass, show it: `forklift demo`. Then run `forklift done`, give the address, ask where to
   merge it, end with `🙋 **WAITING FOR VALIDATION**`, and leave the worktree and the demo as they are.
-- They want changes: keep the demo running, make them, see them there yourself (`forklift demo --restart` when it doesn't follow), commit, check,
-  and ask them to try again at the same address. They agree: `land` stops the demo and removes what it made.
+- They want changes: keep the demo running, make them, see them there yourself (`forklift demo --restart` when it doesn't follow), run
+  the tests of what you touched, commit, and ask them to try again at the same address. They agree: `land` stops the demo and removes what it made.
 - Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
   other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
 - When they ask to deploy a release (or to ship it, put it online), that is their agreement to all of it: do everything without asking again, with
   `forklift release publish <version> --deploy=<name>`, or `--push` when nothing is under "Deployed" in `forklift release`. Before it, set the version and the
-  changelog in a task if they lack, and say which open tasks stay out. After it, see that the new version is online (`forklift guide branches`).
+  changelog in a task if they lack, and say which open tasks stay out and how many commits came since the last full run that passed. After it, see that the new version is online (`forklift guide branches`).
 - When they only ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
 - Once a release is out, ask them whether to start the next one now: propose the versions that the command prints, and ask for its first task. If
   yes: `forklift release new <version>`, then `forklift take <branch>` for that task.
@@ -1302,7 +1315,7 @@ shared module.
 
 1. Run `forklift doctor`. It checks what can be read from the files.
 2. Look at what it can't see, and read before judging:
-   - Does the main branch pass its own checks now? When did everything last run?
+   - Does the main branch pass its own checks now? Did everything run on the version that was published last?
    - Take the last 20 commits: how many changed the same few files? Those are the files to split ([structure](#code-that-several-people-can-change-at-once)).
    - Do two copies of the project run side by side (ports, database, data folder)?
    - Do tests wait for fixed times, depend on their order, or share data?
@@ -1336,7 +1349,7 @@ Measure first. Guesses are often wrong, and each cure only treats its own cause.
 | A new worktree takes minutes to be ready | [worktrees](#permanent-worktrees) |
 | The same code is compiled several times | [caches](#the-disk-what-to-share-and-what-not), compile once |
 | One package is compiled for every change | [structure](#code-that-several-people-can-change-at-once) |
-| A small change runs most tests | [choosing-tests](#running-only-the-tests-that-a-change-can-break) |
+| A small change runs most tests | [choosing-tests](#running-only-the-tests-that-a-change-can-break): the branch it is compared with, then shared lists |
 | Tests wait for fixed times, or share data | [writing-tests](#writing-tests-that-can-run-alone) |
 | One test takes most of the time | [writing-tests](#writing-tests-that-can-run-alone) |
 | Even a trivial test takes about a second | [writing-tests](#writing-tests-that-can-run-alone): unoptimized libraries |
@@ -1400,8 +1413,8 @@ it in `check`, and name the command that runs everything in `full`.
 
 ### Choosing the tests
 
-Compare the branch with the point where it left the main branch, and include uncommitted and new
-files. Then map each changed file to tests:
+Compare the branch with the point where it left **the branch it came from**, and include uncommitted and new
+files. Forklift gives that branch in `FORKLIFT_BASE` ([below](#the-branch-to-compare-with)). Then map each changed file to tests:
 
 | Changed file | Tests to run |
 | --- | --- |
@@ -1414,6 +1427,7 @@ files. Then map each changed file to tests:
 | Lockfile, build settings, code that everything stands on | The guards |
 | Documents, translations | Nothing |
 | A generated file (API client, schema, types) | Nothing: what it is generated from chooses the tests |
+| Single lines of a shared list (routes, registry, index) | The tests of the features that these lines name. A line that names none: as if the whole file changed ([below](#shared-lists-choose-by-line)) |
 | Only lines that declare a module (`mod x;`, a line of an index file) | Nothing: the module's own file chooses |
 | Only the value of corners or colors | Only the tests that measure them |
 | A file with no known mapping | The guards, and say so: the full run does the rest |
@@ -1427,8 +1441,39 @@ files. Then map each changed file to tests:
 - **Look for the files that change in most branches** (module lists, generated clients, registries,
   lockfiles). One of them placed under "everything" cancels the whole system without anyone noticing.
 - Skipping generated files needs a check, in the lint or in CI, that they match their source.
+- A command that chooses by `FORKLIFT_BASE` gets no `inputs` in `forklift.json`: the same files may have other changes, compared with another branch. It
+  remembers by itself what passed ([below](#remembering-what-passed)).
 - Test the picker itself. Replay it on the last 50 to 100 commits: if most of them run everything,
   look at which files cause it and place them better.
+
+### The branch to compare with
+
+With an open release, a branch usually starts from there. Compared with main, everything that is already in the release counts as part of the
+change: in one project, 69 browser test files were chosen instead of 23. `FORKLIFT_BASE` holds the right branch, for example `release/1.2.0`:
+
+| Where | `FORKLIFT_BASE` |
+| --- | --- |
+| `check`, `run`, `queue`, `env` in the worktree of a task | The branch that `take` started it from. When that isn't known any more (its release is out, or the task was put aside), the closest of main and the releases |
+| `land` | The branch that it goes to (`--to`), whatever it started from |
+| `release sync` | The release |
+| `check`, `run`, `queue` in the main checkout | The branch that is open there, so that only what isn't committed counts |
+| `full`, `release publish` | main, but everything runs there |
+
+It isn't set when somebody runs the command without forklift, or on a server: take main then.
+
+### Shared lists choose by line
+
+Some files hold a line for every feature: the routes, a registry, an index. Placed as shared code, one new line in them asks for the tests of
+every feature. In one project a single changed line, about one feature, chose 81 of 103 server test areas in a merge.
+
+- Name these files in the picker. For them, look at the changed lines, removed and added, and not at the file:
+  `git diff --unified=0 "$base" -- <file>`.
+- **A changed line chooses only the tests of the feature it names**, matched by words as a file name is: `route("/invoices", invoices.list)` is about `invoices`.
+- **A changed line that names no feature counts as a change of the whole file**: a setting, a wildcard, a bracket, a helper that all lines use. So does a
+  feature that has no test. Only blank lines and comments ask for nothing.
+- An entry on several lines, or a line that belongs to a block (`group("/admin", …)`), is about what the block names. When that can't be read for certain, it is
+  the whole file. **When in doubt, run more tests, not fewer.**
+- The guards that open every page or call every route run too: the list is shared, and a wrong line can hide another.
 
 ### Remembering what passed
 
@@ -1446,6 +1491,8 @@ What keeps this correct:
 - A file that the picker can't place cancels every skip, which is right for a truly unknown file and
   very costly for one that changes all the time. Place generated files and module lists first.
 - A test that passed on a retry, or that was never reached, is not a pass.
+- **A test in `FORKLIFT_FAILED`** runs once more on the same files: what passed before the full run failed doesn't count for it. Once it passed since, on
+  the same files, it is skipped like any other. Keep its passes apart, with `FORKLIFT_FAILED` in their key.
 - The full suite only skips what passed on **exactly** the same code. It is the check on the picker,
   so it can't rely on the picker.
 - Provide `--force`.
@@ -1460,11 +1507,11 @@ Write it as a function without side effects, so that it can be tested without ru
 
 `related(changedFiles, allTests) → { tests: Map<test, the file that asked for it>, unknown: files }`
 
-**Get the changed files.** Take the point where the branch left the main branch, not the main
-branch's latest commit, or other people's work counts as yours:
+**Get the changed files.** Take the point where the branch left the one it came from, not that one's
+latest commit, or other people's work counts as yours:
 
 ```sh
-base=$(git merge-base HEAD main)
+base=$(git merge-base HEAD "${FORKLIFT_BASE:-main}")   # the release, for a task that came from one
 git diff --name-only "$base"                  # commits and uncommitted changes
 git ls-files --others --exclude-standard      # new files
 ```
@@ -1475,7 +1522,8 @@ git ls-files --others --exclude-standard      # new files
 2. A test helper or fixture: the tests whose source mentions it. If every test uses it, the guards.
 3. A document, a translation, a unit test, a generated file: nothing. List the generated files by name.
 4. A file where only corner or color values changed: only the tests that measure those (see further). A
-   file where only module declarations were added or removed: nothing (see further).
+   file where only module declarations were added or removed: nothing (see further). A shared list: the
+   tests of the features that its changed lines name, and the guards; the whole file when a line names none.
 5. A lockfile, build setting or test setting: the guards and the sign-in test.
 6. A file in a feature's folder: the tests named after the feature. For a page, also the guards that
    measure pages.
@@ -1524,7 +1572,7 @@ attribute, or a re-export under another name, is a real change.
 
 It exits with an error when a test fails **or when the tests could not start**.
 
-**Test the picker** with at least one case per rule above, one that checks that every guard exists, and
+**Test the picker** with at least one case per rule above, a line of a shared list that names a feature and one that names none, one that checks that every guard exists, and
 one that checks that a page does *not* ask for another feature's tests. Then replay it on the last 50
 to 100 commits, and on the branches under way. Read which files ask for the most and how often everything
 runs. If that is more than about one commit in ten, place the files that cause it. Do it again every few

@@ -5,10 +5,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { constants as os } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { comparedWith } from "./branches.mjs";
 import { pausing } from "./demo.mjs";
-import { events, lasted, note, pastRuns } from "./events.mjs";
+import { lasted, note, pastRuns } from "./events.mjs";
+import { failedTests } from "./full.mjs";
 import { announce, counter } from "./progress.mjs";
-import { placeOf, readJson, Refused, share, Stopped, tryGit, writeJson } from "./project.mjs";
+import { placeOf, readJson, Refused, share, Stopped, writeJson } from "./project.mjs";
 import { descendants, keepStrays, survivors } from "./programs.mjs";
 import { turn } from "./queue.mjs";
 import { treeOf } from "./rescue.mjs";
@@ -118,34 +120,11 @@ export function notInLane(p, { names = [], command }) {
   if (!/^lane-\d+$/.test(placeOf(p, p.here).FORKLIFT_LANE)) return;
   const wrong = onlyFull(p.settings).filter((n) => names.includes(n) || p.settings.tasks[n].run === command);
   if (wrong.length > 0)
-    throw new Refused(`${wrong.join(", ")} is only for the full run: a task runs the tests about its change, and those that failed (forklift check). Everything runs in a worktree of its own: forklift full.`);
+    throw new Refused(`${wrong.join(", ")} is only for the full run: a task runs the tests about its change, and those that failed (forklift check). Everything runs before a release is published, or when the person asks for it (forklift full).`);
 }
 
-/** The names of the tests that failed in the last full run of each branch that is still there. */
-export function failedTests(p) {
-  const { results } = readJson(join(p.state, "lanes", "full.json")) ?? {};
-  const failed = Object.entries(results ?? {}).filter(([b, r]) => r && !r.ok && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${b}`) !== null);
-  return [...new Set(failed.flatMap(([, r]) => r.tests ?? []))];
-}
-
-/** What failed here since `began` and had failed in the last full run already: said, so that nobody looks for the cause in this branch. */
-export function failedBefore(p, began) {
-  const { results } = readJson(join(p.state, "lanes", "full.json")) ?? {};
-  // A task that names no test is known by its own name.
-  const mine = events(p, began).filter((e) => e.kind === "task" && !e.ok && e.where === basename(p.here)).flatMap((e) => (e.failed?.length > 0 ? e.failed : [e.name]));
-  const rows = (names) => names.map((n) => `  ${n}`).join("\n");
-  return Object.entries(results ?? {}).flatMap(([b, r]) => {
-    if (!r || r.ok || tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${b}`) === null) return [];
-    const there = [...(r.tests ?? []), ...(r.failed ?? "").split(", ")];
-    const known = [...new Set(mine)].filter((n) => there.includes(n));
-    const own = [...new Set(mine)].filter((n) => !there.includes(n));
-    if (known.length === 0) return [];
-    return [`These failed in the last full run of ${b} too (${r.commit.slice(0, 8)}), so this branch is most likely not the cause. Until they are repaired, ${b} only takes repairs: forklift land --fix.\n${rows(known)}${own.length > 0 ? `\nOnly here:\n${rows(own)}` : ""}`];
-  }).join("\n");
-}
-
-/** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
-export async function runTask(project, name, at, { last = false, output, of, then, demo } = {}) {
+/** Runs the task `name` in the checkout `at`. `base`: the branch that its changes are compared with, when it isn't the one it came from. Returns `{ ok, reused, seconds, waited }`. */
+export async function runTask(project, name, at, { last = false, output, of, then, demo, base } = {}) {
   const { settings, state, cache } = project;
   const task = settings.tasks[name];
   const version = () => {
@@ -167,7 +146,7 @@ export async function runTask(project, name, at, { last = false, output, of, the
   };
   const start = Date.now();
   const times = join(state, "times", `${name}.json`);
-  const env = placeOf(project, at);
+  const env = { ...placeOf(project, at), FORKLIFT_BASE: base ?? comparedWith(project, at) };
   // The full run does everything anyway, and must not depend on the one before.
   env.FORKLIFT_FAILED = env.FORKLIFT_LANE === "full" ? "" : failedTests(project).join("\n");
   const key = version();
@@ -242,7 +221,7 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   const seconds = expected ?? before?.seconds;
   const asked = Date.now();
   const news = announce(project, name, here, { waiting: true, runs: pastRuns(project, name), expected: seconds, before: expected ? undefined : before?.tests });
-  const env = { ...placeOf(project, here), FORKLIFT_HELD: "1" };
+  const env = { ...placeOf(project, here), FORKLIFT_BASE: comparedWith(project, here), FORKLIFT_HELD: "1" };
   const free = await placeFor(project, here, name, { tests: before?.tests > 0 || runsTests(name, words.join(" ")), expected: seconds ?? 300, last: last || process.env.FORKLIFT_LAST === "1" });
   for (const v of settings.cores) if (!process.env[v]) env[v] = String(share(settings.places));
   const began = Date.now();

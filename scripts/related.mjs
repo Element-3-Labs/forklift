@@ -16,22 +16,25 @@ export const GUARDS = ["help", "lanes", "land", "tasks"];
 
 /** The tests about a module, besides those with its name (`release`: also `release-publish`). */
 export const ABOUT = {
-  branches: ["merged-branches", "merged-branches-server", "other-tasks", "release", "release-deploy", "release-publish", "release-sync"],
+  branches: ["base", "merged-branches", "merged-branches-server", "other-tasks", "release", "release-deploy", "release-publish", "release-sync"],
+  ci: ["release-ci"],
   events: ["learn", "reporting", "stats", "times"],
   guide: ["hook", "init", "rules", "update"],
   demo: ["demo", "demo-pause", "tasks"],
   doctor: ["deploys-unmade", "doctor", "chosen-tests", "demo"],
   hook: ["release", "release-deploy", "rules"],
   init: ["doctor", "hook", "rules", "update"],
-  land: ["chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
-  lanes: ["clean", "follow-in-the-way", "land", "learn", "other-tasks", "prepare", "remove", "reporting", "shells-in-the-way"],
+  full: ["chosen-tests", "doctor", "release-publish"],
+  land: ["base", "chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
+  lanes: ["base", "clean", "follow-in-the-way", "land", "learn", "other-tasks", "prepare", "remove", "reporting", "shells-in-the-way"],
+  news: ["coordinate", "hook", "land", "land-together"],
   presets: ["init", "land", "reuse"],
   programs: ["demo", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
   progress: ["follow", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],
   rescue: ["branches", "remove", "transfer"],
-  results: ["chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
+  results: ["base", "chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
   say: ["reporting", "follow", "hook"],
   shell: ["hook"],
   space: ["clean"],
@@ -71,9 +74,9 @@ export const holding = (names, texts) => Object.keys(texts).filter((t) => names.
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 }).trim();
 const lines = (text) => text.split("\n").filter(Boolean);
 
-/** What changed since this branch left main or a release, whichever is closest; also what isn't committed. */
+/** What changed since this branch left the one it came from (FORKLIFT_BASE), or main or a release, whichever is closest; also what isn't committed. */
 function changedFiles() {
-  const [base] = lines(git("for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/heads/release"))
+  const [base] = lines(git("for-each-ref", "--format=%(refname)", ...(process.env.FORKLIFT_BASE ? [`refs/heads/${process.env.FORKLIFT_BASE}`] : ["refs/heads/main", "refs/heads/release"])))
     .map((ref) => git("merge-base", "HEAD", ref))
     .map((at) => ({ at, far: Number(git("rev-list", "--count", `${at}..HEAD`)) }))
     .sort((a, b) => a.far - b.far);
@@ -86,8 +89,8 @@ function memory(all) {
   const dir = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "forklift-tests");
   const files = lines(git("ls-files", "-co", "--exclude-standard")).filter((f) => existsSync(join(ROOT, f)));
   const asks = files.map((f) => [f, related([f], all).tests]);
-  const keyOf = (test) => {
-    const hash = createHash("sha256").update(process.version);
+  const keyOf = (test, failed = "") => {
+    const hash = createHash("sha256").update(process.version).update(failed);
     for (const [f, tests] of asks) if (tests.has(test)) hash.update(`\0${f}\0`).update(readFileSync(join(ROOT, f)));
     return join(dir, `${test}-${hash.digest("hex").slice(0, 20)}`);
   };
@@ -108,16 +111,19 @@ async function main(args) {
   const { tests, unknown } = related(changedFiles(), all);
   for (const f of unknown) console.log(`Nothing says which tests are about ${f}: the general ones run. Place it in scripts/related.mjs.`);
   const { keyOf, keep } = memory(all);
-  const passed = args.includes("--force") ? [] : [...tests.keys()].filter((t) => existsSync(keyOf(t)));
+  // Those that failed in a full run: what passed before that doesn't count for them, what passed since does.
+  const failed = process.env.FORKLIFT_FAILED ?? "";
+  const again = new Set(holding(lines(failed), Object.fromEntries(all.map((n) => [n, readFileSync(fileOf(n), "utf8")]))));
+  for (const t of again) tests.set(t, "failed in the last full run");
+  const mark = (t) => keyOf(t, again.has(t) ? failed : "");
+  const passed = args.includes("--force") ? [] : [...tests.keys()].filter((t) => existsSync(mark(t)));
   for (const t of passed) tests.delete(t);
   if (passed.length > 0) console.log(`Passed already on the same files: ${passed.join(", ")}.`);
-  const failed = lines(process.env.FORKLIFT_FAILED ?? "");
-  for (const t of holding(failed, Object.fromEntries(all.map((n) => [n, readFileSync(fileOf(n), "utf8")])))) tests.set(t, "failed in the last full run");
   for (const [t, why] of tests) console.log(`  ${t.padEnd(24)} ${why}`);
   console.log(`${tests.size} of ${all.length} test files.`);
   if (tests.size === 0 || args.includes("--list")) return;
 
-  const before = new Map([...tests.keys()].map((t) => [t, keyOf(t)]));
+  const before = new Map([...tests.keys()].map((t) => [t, mark(t)]));
   const [good, bad] = [new Set(), new Set()];
   const nameOf = (e) => basename(e.file ?? "").replace(".test.mjs", "");
   const stream = run({ files: [...tests.keys()].map(fileOf), concurrency: true });
@@ -126,7 +132,7 @@ async function main(args) {
   stream.compose(spec).pipe(process.stdout);
   await new Promise((resolve, reject) => stream.on("end", resolve).on("error", reject));
   // Not those edited meanwhile: what passed isn't what is there.
-  keep([...before].filter(([t, key]) => good.has(t) && !bad.has(t) && keyOf(t) === key).map(([, key]) => key));
+  keep([...before].filter(([t, key]) => good.has(t) && !bad.has(t) && mark(t) === key).map(([, key]) => key));
   const silent = [...tests.keys()].filter((t) => !good.has(t) && !bad.has(t));
   if (silent.length > 0) console.error(`No test ran in ${silent.join(", ")}.`);
   if (bad.size > 0 || silent.length > 0) process.exitCode = 1;

@@ -5,7 +5,7 @@ import { totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { kind, working } from "./branches.mjs";
 import { copies } from "./init.mjs";
-import { lastFull } from "./land.mjs";
+import { failing } from "./full.mjs";
 import { asked, gather, takeover } from "./transfer.mjs";
 import { git, ownLimit, readJson, tryGit, worktrees } from "./project.mjs";
 import { speedAdvice } from "./speed.mjs";
@@ -119,16 +119,15 @@ export function doctor(p) {
   const tests = Object.entries(settings.tasks).filter(([n, t]) => /test|spec|e2e/i.test(`${n} ${t.run}`));
   say(tests.length > 0, "Tests are part of the checks", "tests", 'Add a task that runs the tests, and name it in "check".');
   say(tests.length === 0 || tests.some(([, t]) => t.heavy || t.queued), "Slow tests wait in the queue", "queue", 'Set "heavy": true on the tasks that compile or run slow tests ("queued": true when they have a queue of their own).');
-  say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test regularly", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
+  say(settings.full.length > 0 || settings.check.every((c) => !/related|changed/i.test(settings.tasks[c].run)), "Something runs every test before a release", "tests", 'The checks choose their tests: name in "full" the tasks that run them all.');
   // By the time it last took: a suite of seconds may always run whole.
   const whole = settings.full.length > 0 ? [] : settings.check.filter((c) => {
     const { seconds, tests: count } = readJson(join(p.state, "times", `${c}.json`)) ?? {};
     return count > 0 && seconds > 60 && !/related|changed|affected/i.test(settings.tasks[c].run);
   });
   say(whole.length === 0, "The worktrees only run the tests about their change", "choosing-tests", `${whole.join(", ")} runs every test in each worktree and each merge: put a task that chooses in "check", and this one in "full".`);
-  const full = lastFull(p, working(p));
-  const days = full ? (Date.now() - full.at) / 86_400_000 : null;
-  say(!full || (full.ok && days < 3), full ? `The last full run (${full.ok ? "passed" : "failed"}, ${Math.floor(days)} days ago) is recent and passed` : "No full run yet, so none has failed", "tests", full?.ok ? "forklift full --due" : "Repair it, then: forklift full");
+  const full = failing(p, working(p));
+  say(!full, "No failed full run waits for its repair", "tests", `${full?.failed} failed on ${working(p)}: repair it in a fix/*, and land that with --fix.`);
   say(tryGit(root, "check-ignore", "-q", `${settings.folder}/x`) !== null, "The worktrees are ignored by git", "worktrees", `Add /${settings.folder}/ to .gitignore.`);
   const old = worktrees(p.root).slice(1).map((w) => w.dir).filter((d) => dirname(d) !== join(p.root, settings.folder) || !/^(lane-\d+|landing|full)$/.test(basename(d)));
   say(old.length === 0, "No worktree is left from before", "worktrees", `forklift remove <worktree> saves its work and removes it: ${old.join(", ")}\n    (forklift init --clean removes them all, and also empties the builds of the main checkout)`);

@@ -2,10 +2,11 @@
 import { constants, setPriority } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { full, fullLog, land, lastFull } from "../src/land.mjs";
+import { failedBefore, failing, fullLine } from "../src/full.mjs";
+import { full, fullLog, land } from "../src/land.mjs";
 import { heard, merging, whoMerges } from "../src/news.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
-import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
+import { comparedWith, contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor, fails } from "../src/doctor.mjs";
 import { lasted, note, stats, taskTimes } from "../src/events.mjs";
@@ -27,7 +28,7 @@ import { SIGN, sign, signConsole } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { waitFor, waitForRun } from "../src/wait.mjs";
-import { failedBefore, notInLane, queued, runTasks } from "../src/results.mjs";
+import { notInLane, queued, runTasks } from "../src/results.mjs";
 
 const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
 
@@ -52,9 +53,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      your changes by itself; --pause: stops it and keeps its data, for what can't run beside it;
                      --stop: stops it and removes what it made)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
-                     checks it, then moves that one (--fix: a repair, while the full run fails)
-  full [--due]       every check on the open release or main, after everyone else's work (--due: unless it passed today;
-                     --force: also what ran on the same commit)
+                     runs the checks, then moves that one (--fix: the repair of a full run that failed)
+  full [--force]     every check on the open release or main, after everyone else's work: only when the person asks, since
+                     release publish does it (--force: also what ran on the same commit)
   queue -- <command> runs a command when there is a place for heavy work
                      (--name=x, --expected=seconds, --last: after everyone else)
 
@@ -107,7 +108,7 @@ const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.tri
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force", "--due"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"], release: ["--push"] };
+const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"], release: ["--push"] };
 // Options with a value.
 const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=", export: "--password-file=", import: "--password-file=", release: "--deploy=" };
 // After these, whoever ran them hears that the disk runs low.
@@ -177,6 +178,7 @@ async function main() {
   }
   if (!command || ["help", "--help", "-h"].includes(command)) return console.log(HELP);
   const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(VALUES[command] && a.startsWith(VALUES[command]) && (command !== "stats" || /^--days=\d+$/.test(a))));
+  if (command === "full" && odd === "--due") throw new Refused("There is no --due any more: everything runs when a release is published, or when the person asks (forklift full). A project that wants it at fixed times starts forklift full itself.");
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
   const valueOf = (flag) => rest.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) || undefined;
@@ -329,7 +331,7 @@ async function main() {
       return console.log(dropBranches(p, words.slice(1)));
     case "full": {
       setPriority(constants.priority.PRIORITY_LOW);
-      const r = await full(p, { force: has("--force"), due: has("--due") });
+      const r = await full(p, { force: has("--force") });
       console.log(`Full checks of ${r.branch} at ${r.commit.slice(0, 8)}: ${r.ok ? "passed" : `FAILED (${r.failed}), see ${fullLog(p)}`}${r.reused ? " (nothing to run again)" : ""}`);
       if (!r.reused) notify(p, r.ok ? "passed" : "failed", r.ok ? `Every test passed on ${r.branch}` : `The full run failed on ${r.branch}: ${r.failed}`);
       process.exitCode = r.ok ? 0 : 1;
@@ -346,7 +348,7 @@ async function main() {
       return;
     }
     case "env":
-      return console.log(Object.entries(placeOf(p, p.here)).map(([k, v]) => `export ${k}=${v}`).join("\n"));
+      return console.log(Object.entries({ ...placeOf(p, p.here), FORKLIFT_BASE: comparedWith(p, p.here) }).map(([k, v]) => `export ${k}=${v}`).join("\n"));
     case "stats":
       return console.log(stats(p, Number(rest.find((a) => a.startsWith("--days="))?.slice(7) ?? 7)));
     case "warm":
@@ -388,15 +390,14 @@ async function main() {
       const q = busy(join(p.state, "queue"));
       const l = busy(join(p.state, "landing"));
       const on = working(p);
-      const f = lastFull(p, on);
       const under = busy(join(p.state, "full")).working.length > 0 ? "under way; before: " : "";
       console.log(`${basename(p.root)}\n${describe(p).join("\n")}`);
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       for (const r of running(p)) console.log(`         ${listed(r, place(r))}`);
       const m = merging(p);
       console.log(`landing  ${l.working.length > 0 ? `under way${m.now ? `: ${m.now}` : ""}` : "free"}, ${l.waiting.length} waiting${m.waiting.length > 0 ? `: ${m.waiting.join(", ")}` : ""}`);
-      console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${on === p.settings.main ? "" : `${on}, `}${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
-      if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
+      console.log(`full     ${under}${fullLine(p, on)}`);
+      if (failing(p, on)) console.log(`         log: ${fullLog(p)}`);
       for (const r of releases(p)) {
         const n = (range) => Number(tryGit(p.root, "rev-list", "--count", range));
         const behind = n(`${r}..${p.settings.main}`);

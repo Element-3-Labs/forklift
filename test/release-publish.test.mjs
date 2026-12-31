@@ -45,7 +45,9 @@ test("a published release becomes main, with a tag, and leaves what is being edi
 test("a release that fails its full checks changes nothing, until a repair lands in it", (t) => {
   const p = open(t, "broken");
   const before = [at(p, "main"), at(p, "release/1.0.0")];
-  refused(p.w(p.root, "release", "publish"), /was not published: the full checks fail \(all\)/);
+  const r = p.w(p.root, "release", "publish");
+  refused(r, /was not published: the full checks fail \(all\)/);
+  assert.match(r.stderr, /No full run is known to have passed here\. release\/1\.0\.0 has 1 commit more than main/);
   assert.deepEqual([at(p, "main"), at(p, "release/1.0.0")], before);
   const land = (branch, to, change, ...more) => {
     const dir = ok(p.w(p.root, "take", branch, ...(to === "main" ? [] : [`--from=${to}`])));
@@ -60,6 +62,32 @@ test("a release that fails its full checks changes nothing, until a repair lands
   }, "--fix");
   ok(p.w(p.root, "release", "publish"));
   assert.deepEqual(["d.txt", "broken"].map((f) => existsSync(join(p.root, f))), [true, false]);
+});
+
+test("publishing runs everything on that commit, and says how much came since it last passed", (t) => {
+  const p = setup(t, { ...EVERY, tasks: { ...EVERY.tasks, all: { run: 'git rev-parse HEAD >> "$LOG"; test ! -e broken' } } });
+  ok(p.w(p.root, "release", "new", "1.0.0"));
+  p.commit(p.root, "a.txt", "x");
+  ok(p.w(p.root, "full"));
+  for (let i = 0; i < 19; i++) p.commit(p.root, "b.txt", `${i}`);
+  p.commit(p.root, "broken", "x");
+  // One that failed doesn't hide the one that passed.
+  const failed = p.w(p.root, "release", "publish");
+  refused(failed, /was not published/);
+  assert.match(failed.stderr, /20 commits since the last full run that passed \([0-9a-f]{8}\)[^\n]*harder to place[^\n]*Never start one yourself/);
+  p.git(p.root, "rm", "-q", "broken");
+  p.git(p.root, "commit", "-qm", "repair");
+  const r = p.w(p.root, "release", "publish");
+  ok(r);
+  assert.match(r.stderr, /21 commits since the last full run/);
+  assert.equal(p.runs().trim().split("\n").at(-1), at(p, "v1.0.0^{commit}"));
+  // The next release counts from there.
+  ok(p.w(p.root, "release", "new", "1.1.0"));
+  p.commit(p.root, "c.txt", "x");
+  const next = p.w(p.root, "release", "publish");
+  ok(next);
+  assert.match(next.stderr, /1 commit since the last full run that passed/);
+  assert.doesNotMatch(next.stderr, /harder/);
 });
 
 test("a published release is removed on the server too, and main waits for the person", (t) => {

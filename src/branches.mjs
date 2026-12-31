@@ -1,8 +1,9 @@
 // The branches of a project and what may be merged into what: `feature/*` and `fix/*` into a `release/x.y.z`, a release
 // or a `fix/*` into the main branch, and `env/*` is what is deployed. `"flow": false` in forklift.json: any name, all into main.
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { laneState } from "./lanes.mjs";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
+import { baseNow, FULL, laneFolder, laneState } from "./lanes.mjs";
 import { editedRules, git, openAt, readJson, Refused, tryGit, writeJson } from "./project.mjs";
 import { keepBranch } from "./rescue.mjs";
 
@@ -53,6 +54,25 @@ export const contains = (p, branch, commit) => tryGit(p.root, "merge-base", "--i
 export const mergedInto = (p, commit) => targets(p).find((t) => contains(p, t, commit));
 /** How many commits of `commit` are in none of the branches that tasks are merged into. */
 export const ownCommits = (p, commit) => Number(git(p.root, "rev-list", "--count", commit, "--not", ...targets(p)));
+
+/** The one of `among` that `commit` left last, the first of them when several are as close. */
+export function closest(p, commit, among = targets(p)) {
+  const far = (b) => Number(tryGit(p.root, "rev-list", "--count", `refs/heads/${b}..${commit}`) ?? Infinity);
+  return among.map((b) => ({ b, far: far(b) })).sort((x, y) => x.far - y.far)[0].b;
+}
+
+/** The branch to compare the work in the checkout `at` with (FORKLIFT_BASE), to see what it changes. */
+export function comparedWith(p, at) {
+  // Within a task it is known: the landing worktree, for one, has no branch of its own.
+  const given = process.env.FORKLIFT_RUN && process.env.FORKLIFT_BASE;
+  if (given && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${given}`) !== null) return given;
+  const name = basename(at);
+  if (at !== p.root && name === FULL) return p.settings.main;
+  const lane = laneFolder(p, name);
+  if (laneState(p, name).branch && existsSync(lane) && realpathSync(lane) === realpathSync(at)) return baseNow(p, name);
+  const branch = git(at, "branch", "--show-current");
+  return targets(p).includes(branch) ? branch : closest(p, git(at, "rev-parse", "HEAD"));
+}
 
 const NAMES = "feature/<name> or fix/<name>";
 

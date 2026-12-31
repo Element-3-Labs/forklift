@@ -17,6 +17,24 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **`forklift follow` never ends without a word.** It waits up to 15 seconds for something to run, then says that nothing does, and what ended last: a merge that was refused, with the reason.
 - **`forklift release publish` says when main fails on GitHub**, before its own checks: which workflow, job and step, and how to read the log. A fault that only shows on Linux is then known before the version is out.
 - `forklift status` names the branch that is being merged, and those that wait.
+- **`FORKLIFT_BASE` holds the branch to compare a change with**, for the project's commands in `check`, `run`, `land` and `queue`: the release for a task that came from one, main for a fix of main, and in `land` the branch it goes to. A command that chooses tests no longer counts what is already in the release.
+- The guide on choosing tests says how a shared list, such as the routes, chooses by line: a changed line asks only for the tests of the feature that it names.
+- `forklift release publish` says how many commits came since the last full run that passed, and `forklift status` counts them.
+
+### Changed
+
+- **The whole suite runs only before a release is published.** `check` and `land` run the tests about the change, and nothing starts or asks for a full run after a merge. `forklift release publish` runs everything on the exact commit, as before, and refuses when something fails. `forklift full` stays, for when you ask for it.
+- **The wide check runs once, when merging.** While coding, agents run the tests of what they touch, by name, and no longer run `forklift check` just before they show the demo.
+- After a full run that failed, others can land again as soon as the repair landed with `--fix`, without another full run. A full run that is old or missing is no longer a warning in `forklift doctor`.
+- `forklift full --due` is gone: it was for a run each day. A project that wants one at fixed times starts `forklift full`, which runs nothing again on the same commit.
+
+**What to do in your project:**
+
+1. Run `forklift update`, commit what it changed, and start new sessions.
+2. In the command that chooses the tests, replace `git merge-base HEAD main` with `git merge-base HEAD "${FORKLIFT_BASE:-main}"`.
+3. Take `forklift full --due` out of your own scripts, hooks and instructions.
+4. If one line in a shared list runs most of your tests, let that file choose by line (`forklift guide choosing-tests`).
+5. Look whether `"full"` in `forklift.json` names everything that must pass before a release: it is now the only time that all of it runs.
 
 ### Fixed
 

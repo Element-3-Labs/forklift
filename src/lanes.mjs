@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { baseOf, checkName, mergedInto, ownCommits, removeBranch, targets, tasks, working } from "./branches.mjs";
+import { baseOf, checkName, closest, kind, mergedInto, ownCommits, releases, removeBranch, targets, tasks, working } from "./branches.mjs";
 import { demoOf, endDemo } from "./demo.mjs";
 import { MADE } from "./presets.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, worktrees, writeJson } from "./project.mjs";
@@ -270,10 +270,12 @@ export function filesOf(p, branch, lane) {
   return [...new Set([...open, ...ownLog(p, branch, "--name-only", "--format=")])];
 }
 
-/** The branch that the task of a lane goes back to, as far as is known: it started there. */
+/** The branch that the task of a lane started from and goes back to. One that was put aside, or whose release is out: the closest. */
 export function baseNow(p, lane) {
   const { base, branch } = laneState(p, lane);
-  return base && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${base}`) ? base : branch.startsWith("fix/") ? p.settings.main : working(p);
+  if (base && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${base}`) !== null) return base;
+  const open = kind(p, branch) === "feature" ? releases(p) : [];
+  return closest(p, `refs/heads/${branch}`, open.length > 0 ? open : targets(p));
 }
 
 /** The tasks beside `branch` that are not merged, with what they say and change: so that nobody starts the same one under another name. */

@@ -2,6 +2,7 @@
 // that run somewhere: always a commit of main, put there by `deploy`.
 import { compare, isVersion, nextVersions, released, releases, releasesElsewhere, remoteOf, removeBranch } from "./branches.mjs";
 import { failingOnServer } from "./ci.mjs";
+import { beforePublish } from "./full.mjs";
 import { promote, sync } from "./land.mjs";
 import { editedRules, git, openAt, Refused, tryGit } from "./project.mjs";
 
@@ -114,6 +115,7 @@ export async function publish(p, name, { push = false, to, tell = console.error,
   if (push) checkServer(p, remote, branch, tag, to);
   const failing = failingOnServer(p, remote, branch);
   if (failing) tell(failing);
+  tell(beforePublish(p, branch));
   const commit = await promote(p, branch, options);
   const said = [`${branch} is published: ${main} is at ${commit.slice(0, 8)}, with the tag ${tag}.`];
   git(p.root, "tag", "-a", tag, "-m", tag, commit);

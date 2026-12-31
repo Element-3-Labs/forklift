@@ -17,5 +17,5 @@ prints**, unless the conversation holds it already. These hold in any case, also
 - Merge only with `forklift land`, never by hand.
 - Nothing is merged before the person agrees.
 - Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
-- Never run the whole test suite in a worktree: only the tests about your change, and those that failed.
+- Never run the whole test suite: only the tests about your change, and those that failed. Everything runs once, before a release is published.
 <!-- forklift: end -->
