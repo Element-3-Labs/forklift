@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { lasted } from "./events.mjs";
+import { commits } from "./full.mjs";
 import { baseNow, few, filesOf, laneFolder, laneState, names } from "./lanes.mjs";
 import { git, readJson, tryGit, writeJson } from "./project.mjs";
 import { holder, line } from "./queue.mjs";
@@ -11,7 +12,6 @@ const lines = (text) => (text ?? "").split("\n").filter(Boolean);
 const changed = (dir, from, to) => lines(tryGit(dir, "diff", "--name-only", "--no-renames", from, to));
 const said = (p, range) => lines(git(p.root, "log", "--no-merges", "--format=%s", range));
 const both = (a, b) => a.filter((f) => b.includes(f));
-const commits = (n) => `${n} commit${n === 1 ? "" : "s"}`;
 
 /** Who merges now, and who waits beside this process: `{ now, waiting }`. `now` is null when nobody does. */
 export function merging(p) {

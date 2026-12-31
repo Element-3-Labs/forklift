@@ -14,7 +14,7 @@ test("the worktree of a minor change has the short rules, until it is taken for 
   assert.match(taken.stderr, /A minor change in this repository/, "an agent that is at work already gets them");
   const short = ok(p.w(dir, "rules"));
   assert.match(short, /^## A minor change/);
-  assert.ok(short.length < ok(p.w(dir, "rules", "--all")).length / 4);
+  assert.ok(short.length < ok(p.w(dir, "rules", "--all")).length / 3);
   assert.match(ok(p.w(p.root, "rules")), /^## Working with others/, "only there");
   assert.match(hook({ hook_event_name: "SessionStart", cwd: dir }).hookSpecificOutput.additionalContext, /A minor change/);
   ok(p.w(dir, "give"));
@@ -42,7 +42,8 @@ test("the hook asks a minor change for a sentence after minutes, not for a bar a
   const small = ok(p.w(p.root, "take", "a", "--small"));
   assert.equal(after(small, 170), undefined);
   assert.match(after(small, 190), /one sentence, without a progress bar/);
-  assert.match(after(ok(p.w(p.root, "take", "b")), 40), /progress bar before the next action/);
+  assert.match(after(ok(p.w(p.root, "take", "b")), 40), /Write them a progress bar before the next action/);
+  assert.match(after(p.root, 40), /Say in one line what you are doing/, "a question has no progress bar");
 });
 
 test("land checks a minor change like any other, and done leaves out the table of times", (t) => {

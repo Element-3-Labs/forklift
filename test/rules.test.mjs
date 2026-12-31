@@ -25,11 +25,20 @@ test("the rules are printed by forklift, and given to a session that starts or w
 
 test("the rules name the time that was chosen, and stay as they are without one", () => {
   const said = (progress) => rules({ progress }).replace(/\s+/g, " ");
-  assert.match(said(), /`PROGRESS n%`\. Never stay silent for more than about 30 seconds, a minute at the very most: before writing/);
+  assert.match(said(), /- Never stay silent for more than about 30 seconds, a minute at the very most: before writing/);
   assert.equal(said(60), said());
   assert.match(said(120), /Never stay silent for more than about 60 seconds, 120 seconds at the very most: before writing/);
-  assert.match(said(false), /`PROGRESS n%`\. Before writing something long, say so/);
+  assert.match(said(false), /- Before writing something long, say so/);
   assert.doesNotMatch(said(false), /stay silent/);
+});
+
+test("the rules stay short, and the commands say the rest when it is needed", () => {
+  // They are read again in every session of every project: what a command prints at the right moment isn't said here too.
+  assert.ok(rules().length < 7700, `${rules().length} characters`);
+  assert.ok(pointer().length < 900, `${pointer().length} characters`);
+  assert.match(rules(), /Do what its commands print/);
+  const lines = rules().split("\n").filter((l) => l.startsWith("- "));
+  assert.equal(new Set(lines).size, lines.length);
 });
 
 test("only a request that changes files takes a worktree and a branch, in every text that an agent may read alone", () => {

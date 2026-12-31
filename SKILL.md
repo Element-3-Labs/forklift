@@ -1,6 +1,6 @@
 ---
 name: forklift
-description: "Use to make a project's development workflow fast and safe for several agents or people: set up a new or existing repository, audit it, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json, to start, check, show and merge a task, prepare or publish a release, deploy, clean branches, or move the project to another computer with its keys and ignored files. Works with any language or framework."
+description: "Use to make a project's development workflow fast and safe for several agents or people: set up or audit a repository, find why builds, tests or merges are slow, choose what to test, share builds between git worktrees, split a large package, write AGENTS.md or CLAUDE.md. Also in a repository that has a forklift.json: start, check, show and merge a task, publish a release, deploy, clean branches, or move the project to another computer. Any language or framework."
 user-invocable: true
 argument-hint: "[setup · update · audit · speed · task · release · ideas · move · guide] [topic]"
 ---
@@ -21,7 +21,7 @@ Read `forklift guide principles` first, once per session. Then only the guides t
 | `update` | `forklift update <the project>`, then "When forklift itself is updated" in `forklift guide existing-project`. All projects only when asked |
 | `audit` | `forklift guide audit` |
 | `speed` | `forklift stats` and `forklift guide speed`, then the guide that it points to |
-| `task` | Only for a request that changes files: to start a service or answer a question, take no worktree and no branch. `forklift rules` and `forklift guide branches`: take a worktree, work, run the tests of what you touch, show it, land once the person agreed (which runs the checks), give back. `forklift guide reporting`: what to tell the person meanwhile. They call it minor or quick: `forklift take <branch> --small`, and follow the short rules that it prints |
+| `task` | Only for a request that changes files. Follow `forklift rules` (when the person calls it minor or quick: `forklift take <branch> --small`, and the short rules that it prints) |
 | `release` | `forklift guide branches`: create, update, publish or deploy, each once the person agreed. A request to deploy a release covers main, the push and the deployment; then ask about the next release |
 | `ideas` | `forklift guide learning`, then `forklift ideas`: show them, build in forklift's own repository those that the person chooses |
 | `move` | `forklift guide transfer`: export what git doesn't hold, or import it on the other computer. Never read or print a password |

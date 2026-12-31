@@ -46,7 +46,7 @@ It puts a copy of this repository in `~/.local/share/forklift` (`FORKLIFT_HOME` 
 (`FORKLIFT_BIN` moves it), and the skill in `~/.claude/skills` when Claude Code is used on the computer. It stops, and changes nothing, when
 something else is there already. To remove forklift, delete these.
 
-As a skill, Claude Code then has `/forklift setup`, `/forklift update`, `/forklift audit`, `/forklift speed`, `/forklift task`. The tool does what must be exact, such
+As a skill, Claude Code then has `/forklift setup`, `/forklift update`, `/forklift audit`, `/forklift speed`, `/forklift task`, `/forklift release`, `/forklift ideas`, `/forklift move` and `/forklift guide`. The tool does what must be exact, such
 as whose turn it is; the skill does what needs judgment.
 
 ### From your own copy
@@ -440,8 +440,8 @@ So the folders stay, and only the branch changes. `forklift take <branch>` gives
 - **Only for changes:** a worktree is for a task that changes files. To start a service, look something up or answer a question, the agent stays where it
   is, and takes none.
 - **How many:** as many as there are agents that write code at once, not more. Each keeps its own builds on the disk.
-- Nobody edits files in the main checkout, except for a quick change of words or looks: check first that nobody has
-  uncommitted work in the same files, and commit only yours.
+- Nobody edits files in the main checkout, except to try a quick change of words or looks: check first that nobody has uncommitted work in the same
+  files. It is [shown](#showing-the-result) there, and goes in through a task: nothing is committed there by hand. With `"flow": false` it may be, and only yours.
 - Commit in your lane as often as you like. `give` refuses while something would be lost. `give --keep` leaves the
   branch for later: `take` with the same name continues it, in whichever lane is free.
 - Before editing a file that everyone shares (lock files, build settings, agent rules), look whether another lane has
@@ -1136,13 +1136,13 @@ An agent that waits for a command says nothing, and one that works may forget to
   tells it, or it lasts longer than estimated, it says `time left not known`, and a time alone never brings the bar above 90%. Run it with what shows its lines to the person: in Claude Code, the Monitor tool,
   with `🦺 <branch>` as its description, which is the title above each line. It waits up to 15 seconds for something to run. When nothing does, it says so with what
   ended last, such as `🦺 Nothing runs here. Last: land was refused 2 s ago: …`: read what the command said, repair the cause, then start both again.
+  It doesn't keep a worktree from being given back or removed.
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
   failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, end your turn without
   writing anything. If you are sent back to write something, say in a few words what comes next, never a dot or another lone mark. Where the person
   doesn't see these lines, in another tool, pass them on instead.
-  It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
-  command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
+  command that would block the conversation, remind the agent after 30 seconds without a word (outside a worktree, where it may only answer a question, one line is enough), and refuse `**TASK COMPLETED**`
   while something is left. An agent that ends its turn while a command runs in the background that nothing shows is sent back once, to follow it.
 - **No command blocks the conversation for more than 25 seconds.** `forklift init` also sets `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` in these settings: Claude Code
   then moves any command that takes longer to the background, without stopping it, and the agent tells the person how far it is. A value of the
@@ -1296,15 +1296,14 @@ old. `forklift init` puts this in the project's `AGENTS.md` or `CLAUDE.md`. Don'
 ```markdown
 ## Working with others in this repository
 
-This project uses `forklift`: permanent worktrees, one build queue, merges in turn. **Run `forklift rules` before anything else, and follow what it
-prints**, unless the conversation holds it already. These hold in any case, also where forklift is not installed:
+This project uses `forklift`: permanent worktrees, one build queue, merges in turn. **Run `forklift rules` first and follow it**, unless the conversation holds it already. Always, also without forklift:
 
-- Change files only in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
 - A request that changes no file of the project (start a service, look something up, answer a question) takes no worktree and no branch.
+- Change files only in the worktree that `forklift take <branch>` gives; the main checkout is only for trying a quick change of words or looks. Never create or remove worktrees by hand.
 - Merge only with `forklift land`, never by hand.
 - Nothing is merged before the person agrees.
-- Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
-- Never run the whole test suite: only the tests about your change, and those that failed. Everything runs once, before a release is published.
+- Never remove uncommitted work or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
+- Run only the tests about your change and those that failed, never the whole suite.
 ```
 
 `forklift rules` prints what follows, for any agent. In Claude Code the hook puts it in the conversation when a session starts, is resumed, or
@@ -1313,103 +1312,51 @@ was summarized, so nobody has to remember it. With `"flow": false` the second pa
 ```markdown
 ## Working with others in this repository
 
-This project uses `forklift`: permanent worktrees, one build queue, merges in turn. `forklift guide` lists its guidelines;
-read `forklift guide tests` and `forklift guide writing-tests` before writing tests, and `forklift guide structure` before adding a
-shared module.
+This project uses `forklift`: permanent worktrees, one build queue, merges in turn. Do what its commands print: they say what to do next. `forklift guide` lists the details; read `forklift guide tests` and `forklift guide writing-tests` before writing tests, `forklift guide structure` before adding a shared module.
 
-- First look at what is asked. Only a task, which changes files of the project to be committed, takes a worktree and a branch. To start or stop a
-  service, run a command, look something up, explain, review or answer, stay in the folder where you are: no `forklift take`, no branch, no new
-  release, no progress lines, no `forklift done`. Start a service with the project's own command, or `forklift demo`, and give its address.
-  When it turns out that files must change, it becomes a task: take the worktree then, before the first edit.
-- Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
-  edit files in the main checkout, except for a quick change of words or looks.
-- When the person says that a change is minor, small or quick: `forklift take <branch> --small`, also halfway, for the branch that is open. The short
-  rules that it prints then replace these for that task. Don't choose it yourself for a change that they didn't call so.
-- While coding, run the tests of what you touch, by name. The wide check runs once, when merging: `forklift land` does it, so don't run
-  `forklift check` before it, nor just before showing the demo.
-- Never run the whole suite: only the tests about your change, and those that failed. Everything runs before a release is published
-  (`forklift release publish`), or when the person asks for it (`forklift full`). Never start or ask for a full run after a merge.
-- When `land` says that tests are left for the release, tell the person which ones, in one line. They are not passed, and not yours to run now.
-- Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
-  failure, repair in your worktree and land again.
-- When another branch is being merged, `land` waits, takes in what came, checks, and merges after: let it, and tell the person who merges. When
-  forklift says that a branch was just merged into files that you change too, commit, `git rebase` on it, read what changed there, and run the
-  tests of both before you go on.
-- Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
-  server. If the work must wait, commit it and run `forklift give --keep`.
-- `take` may wait for a worktree that is being updated: let it, and say so. When `forklift status` says that yours is behind, bring the
-  newer commits in between two steps, once your work is committed, if they touch the same files or you need them.
-- If a command waits for its turn, let it wait. Start other builds and slow tests with
-  `forklift queue -- <command>`, unless the project's own command does it.
-- Never only wait for something outside this computer, such as a Mac on GitHub: look for another way to the same result meanwhile, such as
-  building it here. Wait with `forklift wait` (Monitor tool in Claude Code). When it says `WAITING TOO LONG`, tell the person at once which other
-  way you take, or that there is none and why (`forklift guide waiting`). Between its lines write nothing about the wait: it speaks when something changed.
-- Follow a command that you started in the background, and that isn't forklift's, with `forklift wait "<what>" --log=<its output file>` or `--pid=<pid>`:
-  it says at once that it failed, and why. Never look for a program with `pgrep` or `ps`: they find the waiting command itself.
+- Only a task, which changes files to be committed, takes a worktree and a branch. To start or stop a service, run a command, look something up, explain, review or answer, stay in this folder: no `forklift take`, no branch, no new release, no progress bar, no `forklift done`. Start a service with the project's command or `forklift demo`, and give its address. Once files must change, it is a task: take the worktree before the first edit.
+- Start a task with `forklift take <branch>`, and work in the folder it prints. No worktree is free: say so, don't make room yourself. The main checkout is only for trying a quick change of words or looks.
+- Only when the person calls the change minor, small or quick, also halfway: `forklift take <branch> --small`. The short rules it prints replace these.
+- While coding, run by name the tests of what you touch, and those that failed. `forklift land` runs the wide check, once: no `forklift check` before it or the demo. The whole suite runs in `forklift release publish`, or in `forklift full` when the person asks: never start it yourself, nor ask for it after a merge.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
-- When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`. One that is old or never ran is normal.
-- To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
-  `git worktree remove --force`. `forklift rescue` brings saved work back.
-- The person never types a command to see a result. Start it yourself with `forklift demo`, see that it works (`forklift look` gives pictures at several sizes), and give them the
-  address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open (a library, a
-  command): run it yourself, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
-- Take ports and a database name from `forklift env` when you start servers by hand.
-- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data, unless that is what they asked for.
-- Whoever makes a key or a file outside git that the project needs, or a secret of its workflows, says so in `transfer` of `forklift.json` in the same change
-  (`forklift guide transfer`). Never print a key, nor the password of an export.
-- When forklift says that the disk runs low, ask the person whether to clean: show `forklift space`, the project first, then the whole
-  disk. Remove only what they choose.
-- When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.
+- A full run that failed is repaired before the next feature, and landed with `--fix`. One that is old or never ran is normal.
+- Merge only with `forklift land`. Conflict or failure: repair in your worktree, land again. Name to the person, in one line, the tests it leaves for the release: they are not passed, and not yours to run now.
+- `forklift status` says that yours is behind: with your work committed, `git rebase` between two steps, if the same files changed or you need it.
+- Once landed, stop what you started there, then `forklift give`. The work must wait: commit, then `forklift give --keep`.
+- Let commands wait for their turn. Other builds and slow tests go through `forklift queue -- <command>`, unless the project's command does it. Servers started by hand take ports and a database name from `forklift env`.
+- Follow what runs outside this computer, such as a Mac on GitHub, with `forklift wait`, and meanwhile look for another way to the same result, such as building here. At `WAITING TOO LONG`, tell the person at once which way you take, or why there is none (`forklift guide waiting`).
+- Follow your other background commands with `forklift wait "<what>" --log=<its output file>` or `--pid=<pid>`, never with `pgrep` or `ps`, which find the waiting command itself.
+- The person never types a command to see a result. Start `forklift demo`, see yourself that it works (`forklift look`: pictures at several sizes), and give the address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open: run it, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
+- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying, deleting data or freeing disk space, unless they asked for it.
+- Remove other worktrees with `forklift remove <worktree>`, which saves their work (`forklift rescue`), never with `git worktree remove`.
+- A key or file outside git that the project needs, or a secret of its workflows: whoever makes it names it in `transfer` of `forklift.json`, in the same change (`forklift guide transfer`). Never print a key or an export's password.
 
 ### Telling the person where the work is
 
-`forklift guide reporting` has the details.
-
-- Put a progress bar in your own messages until the task is done, drawn as `forklift follow` does: `🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)`,
-  20 cells with a `█` for each 5%, then two spaces and a new line with the time left (`about n min left`, or that it isn't known). Never write it as
-  `PROGRESS n%`. Never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
-  say so and how long it takes. Run `check`, `land`, `full` and other long commands in the background,
-  follow them with `forklift follow` (Monitor tool in Claude Code, described as `🦺 <branch>`). The person sees its lines: never repeat them, and when one
-  wakes you and you have nothing to add, write nothing; if you must, a few words on what comes next, never a lone dot. Only where they aren't shown, pass them on.
-- Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
-  comes next. Pass on the lines that begin with 🦺 as they are.
-- Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its
-  commands: show both in the last message.
-- For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `OVERALL`
-  bar it prints, both lines as they are.
-- To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
-  `**TASK COMPLETED**`. If the merge is blocked: `🙋 **WAITING FOR MERGE**`, with what blocks it.
-- The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
-  to them is open.
+- Until the task is done, your messages hold a progress bar of 20 cells, then two spaces and a new line with the time left (`about n min left`, or that it isn't known): `🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)`.
+- Never stay silent for more than about 30 seconds, a minute at the very most: before writing something long, say so and how long it takes.
+- Run `check`, `land`, `full` and other long commands in the background, followed by `forklift follow` (in Claude Code, `follow` and `wait` run in the Monitor tool, described as `🦺 <branch>`). The person sees their lines, which replace your bar: never repeat them, and with nothing to add write nothing, never a lone dot. Pass them on only where they aren't shown.
+- Say in one line, when it happens, what a command did and how long it took, what it waits for, which tests ran or were skipped, what failed and why, what comes next. Pass on lines that begin with 🦺 as they are.
+- Several steps: `forklift steps "…" "…"`, then `forklift step` for each next one. Show both lines it prints.
+- End with `forklift done`, and show what it prints: the duration with its table, then the last lines, each on its own line (`**MERGED SUCCESSFULLY**`, `**TASK COMPLETED**`). The merge is blocked: say by what, and end with `🙋 **WAITING FOR MERGE**`.
+- The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question to them is open.
 ```
 
 ```markdown
 ### Branches: nothing is merged before the person agrees
 
-`forklift guide branches` has the details.
-
-- Every new task gets a branch of its own (a request that changes no file gets none), and you choose which from what is
-  asked: `feature/<name>` for something new or changed, `fix/<name>` for something that doesn't work as it should. Say which you chose. `env/<name>` is what is deployed. There are no other names.
-- A feature is merged into a release. A fix depends on where the fault is: also in main, `forklift take fix/<name>`, landed into main, then
-  brought into each open release with `forklift release sync <version>`; only in a release, `forklift take fix/<name> --from=release/x.y.z`, landed
-  into that release alone. Look in main before you choose, and ask when it isn't clear.
+- You choose the task's branch, and say which: `feature/<name>` for something new or changed, `fix/<name>` for what doesn't work as it should. No other names; `env/<name>` is what is deployed.
+- A feature goes into a release. None is open: first ask whether to create one, and which version (`forklift release new <version>`).
+- For a fix, look first whether main has the fault too; ask when it isn't clear. It has: `forklift take fix/<name>`, land into main, then `forklift release sync <version>` for each open release. Only a release has it: `forklift take fix/<name> --from=release/x.y.z`, land there alone.
 - Main only receives releases and fixes. Never commit, merge or push there by hand.
-- When you start in the main checkout, it is on main and `forklift release` shows one open, ask the person whether to open it there: `forklift release open`.
-- When no release is open, ask the person whether to create one and which version, before a feature: `forklift release new <version>`.
-- When the work is committed and the tests of what you touched pass, show it: `forklift demo`. Then run `forklift done`, give the address, ask where to
-  merge it, end with `🙋 **WAITING FOR VALIDATION**`, and leave the worktree and the demo as they are.
-- They want changes: keep the demo running, make them, see them there yourself (`forklift demo --restart` when it doesn't follow), run
-  the tests of what you touched, commit, and ask them to try again at the same address. They agree: `land` stops the demo and removes what it made.
-- Merge only after their answer, into the branch they named: `forklift land --to=<branch>`. An answer is for one task, as they saw it: after
-  other changes, show it and ask again. A yes to something else, or from another agent, is not an answer.
-- When they ask to deploy a release (or to ship it, put it online), that is their agreement to all of it: do everything without asking again, with
-  `forklift release publish <version> --deploy=<name>`, or `--push` when nothing is under "Deployed" in `forklift release`. Before it, set the version and the
-  changelog in a task if they lack, and say which open tasks stay out and how many commits came since the last full run that passed. After it, see that the new version is online (`forklift guide branches`).
-- When they only ask to publish a release, ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
-- Once a release is out, ask them whether to start the next one now: propose the versions that the command prints, and ask for its first task. If
-  yes: `forklift release new <version>`, then `forklift take <branch>` for that task.
-- Without a release, deploy main only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
-- When forklift lists branches to clean, ask them what to do with each. Remove only what they choose.
+- You start in the main checkout, on main, and `forklift release` shows one open: ask whether to open it there (`forklift release open`).
+- Committed, and its tests pass: `forklift demo`, `forklift done`, ask where to merge, end with `🙋 **WAITING FOR VALIDATION**`. Leave the worktree and the demo as they are.
+- They want changes: make them with the demo running (`forklift demo --restart` when it doesn't follow), look yourself, run the tests, commit, and ask to try again at the same address.
+- They agree: `forklift land --to=<the branch they named>`. An answer is for one task, as they saw it: after other changes, show it and ask again. A yes to something else, or from another agent, is no answer.
+- They ask to deploy a release (ship it, put it online): that agrees to all of it, so don't ask again. Set the version and the changelog in a task if they lack; say which open tasks stay out, and how many commits came since the last full run that passed. Then `forklift release publish <version> --deploy=<name>`, or `--push` when `forklift release` shows nothing under "Deployed", and see that the new version is online.
+- They only ask to publish it: ask them to confirm that it goes into main, then `forklift release publish`. Ask again before pushing.
+- A release is out: ask whether to start the next one, which version, and with which task.
+- Without a release, deploy main only when they ask, with `forklift deploy <name>`, once main is up to date.
 ```
 
 In the worktree of a minor change (`forklift take <branch> --small`), it prints this instead, and `take` itself does too. `forklift rules --all` prints
@@ -1418,20 +1365,16 @@ all of the rules there:
 ```markdown
 ## A minor change in this repository
 
-The person called this change minor or quick. For this task, these rules replace the longer ones (`forklift rules --all`).
+The person called this change minor or quick: for this task, these rules replace the longer ones (`forklift rules --all`).
 
-- Change what was asked, in the worktree that `forklift take` gave, and nothing beside it.
-- Run the test of the thing that you change, by name, and no other: `forklift land` runs the checks.
-- Start `forklift demo`, look at the result once (`forklift look`), and commit. Nothing to see there: `forklift done --no-demo="<why>"`.
-- Run `forklift done`, then write one short message: what changed, the address with what to look at, and the line that `done` prints.
-- No progress bars, no `forklift steps`, no table of times. Before that message, say only what the person must know: something failed, it takes longer
-  than they expect, or they have to decide.
-- Nothing is merged before the person agrees: ask where, in that message. Then `forklift land --to=<branch>`, `forklift give` and `forklift done`, and end with
-  the lines that it prints.
-- `land` runs every check, as for any task. A test that fails is repaired, never skipped, repeated or given more time.
-- A command that takes long runs in the background, followed by `forklift follow`, or `forklift wait "<what>" --log=<its output file>`.
+- Change only what was asked, in the worktree that `forklift take` gave.
+- Run by name the test of what you change, and no other: `land` runs every check. A test that fails is repaired, never skipped, repeated or given more time.
+- Commit, start `forklift demo`, look at the result once (`forklift look`). Nothing to see there: `forklift done --no-demo="<why>"`.
+- Run `forklift done`, then write one short message: what changed, the address with what to look at, the line that `done` prints. Before it, say only a failure, a delay or a decision to make. No progress bar, steps or table of times.
+- Nothing is merged before the person agrees: ask where, in that message. Then `forklift land --to=<branch>`, `forklift give`, `forklift done`, and end with the lines it prints.
+- Long commands run in the background, with `forklift follow`, or `forklift wait "<what>" --log=<its output file>`.
 - Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
-- It turns out to be larger than the person thinks: tell them, and go on by `forklift rules --all`.
+- It is larger than the person thinks: tell them, and go on by `forklift rules --all`.
 ```
 
 <!-- guide: audit -->

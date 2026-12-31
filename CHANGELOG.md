@@ -29,6 +29,8 @@ What changed in each version of forklift, for those who use it. The newest is fi
 
 ### Changed
 
+- **The rules that agents read are a quarter shorter**, so each session starts with fewer tokens. Nothing was given up: what a command prints when it is needed, such as what to clean when the disk is full, is no longer said in advance too. The hook's reminders are shorter as well.
+- **A question no longer gets a progress bar.** Outside a worktree, the hook asks the agent for one line. The rules already said so, and the hook asked for a bar all the same.
 - **Waiting makes fewer messages.** While nothing changes, `forklift wait` speaks at the start, after a minute, then each time the wait has doubled: 4 lines in 5 minutes instead of about 10. A change, a failure, the end or a wait that takes too long is still said at once. The hook no longer asks the agent for a progress bar meanwhile.
 - **The whole suite runs only before a release is published.** `check` and `land` run the tests about the change, and nothing starts or asks for a full run after a merge. `forklift release publish` runs everything on the exact commit, as before, and refuses when something fails. `forklift full` stays, for when you ask for it.
 - **The wide check runs once, when merging.** While coding, agents run the tests of what they touch, by name, and no longer run `forklift check` just before they show the demo.

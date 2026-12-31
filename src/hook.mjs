@@ -12,7 +12,7 @@ import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
 import { addForAgent, beforeHook, pathLine } from "./path.mjs";
 import { git, pace, project, tail, tryGit } from "./project.mjs";
-import { BREAK, drawn, firstTold, isShown, running } from "./progress.mjs";
+import { drawn, firstTold, isShown, running } from "./progress.mjs";
 import { SIGNED } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
@@ -57,7 +57,7 @@ function task(p) {
 
 // What shows the person how far a command is.
 const SHOWS = /(^|[\s;&|(/])forklift(?:\.mjs)?\s+(?:follow|wait)\b/;
-const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forklift; for another, `forklift wait \"<what>\" --log=<its output file>` (Claude Code named the file when the command went to the background) or `--pid=<pid>`, which ends with it and says whether it passed. Never look for it with pgrep or ps: they find the waiting command itself.";
+const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forklift; for another, `forklift wait \"<what>\" --log=<its output file>` (Claude Code named it) or `--pid=<pid>`, never pgrep or ps.";
 
 /** The commands of this session that run in the background while nothing shows the person how far they are. Each is only named once. */
 function unheard(p, input) {
@@ -173,7 +173,9 @@ function silence(input, now) {
   if (isShown(p, "wait")) return null;
   if (small) return `The person has heard nothing for ${Math.round(since / 1000)} seconds, and this is a minor change. If it takes longer than they expect, say why in one sentence, without a progress bar.`;
   const lines = active.map((r) => drawn(r, { branch: r.branch }));
-  return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress bar before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : `, a █ for each 5% of 20 cells:\n🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)${BREAK}about n min left`}`;
+  // Outside a worktree it may only answer a question, which has no progress bar. The rules say how to draw one.
+  const how = p.here === p.root && lines.length === 0 ? "Say in one line what you are doing (in a task: a progress bar)" : "Write them a progress bar";
+  return `The person has heard nothing for ${Math.round(since / 1000)} seconds. ${how} before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : "."}`;
 }
 
 export function hook(input, now = Date.now()) {
@@ -195,7 +197,7 @@ export function hook(input, now = Date.now()) {
   if (event === "SessionStart") {
     const p = project(input.cwd);
     // Also after a summary of the conversation, which may have lost them.
-    const parts = [`These are the rules of this project, as \`forklift rules\` prints them:\n\n${rules(p.settings, isSmall(p))}`];
+    const parts = [`The rules of this project (\`forklift rules\`):\n\n${rules(p.settings, isSmall(p))}`];
     // Its own commands run in another shell than this hook, and may find neither forklift nor the project's tools.
     const lacks = addForAgent(p.here) ? "" : pathLine(p.here, p.settings, beforeHook(process.env.PATH ?? ""));
     if (lacks) parts.push(lacks);
@@ -215,7 +217,7 @@ export function hook(input, now = Date.now()) {
     return {
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
-        additionalContext: `This command takes long, so it went on in the background. Tell the person now, in one line: what runs, how far it is, and about how long it still takes (from its output or an earlier run; without either, say that it isn't known). Then follow it. ${FOLLOW} Unless it is a server that is to stay.`,
+        additionalContext: `This command went on in the background. Unless it is a server that is to stay, tell the person now, in one line, what runs, how far it is and about how long it still takes (or that it isn't known), then follow it. ${FOLLOW}`,
       },
     };
   }
