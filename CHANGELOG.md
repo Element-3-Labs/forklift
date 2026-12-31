@@ -15,6 +15,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **Agents that merge at the same time coordinate.** Who waits for its turn hears who merges, since when, and who else waits. Once it has the turn, it hears what came in meanwhile and which files both change, before the checks run on top of that.
 - **After a merge, the open tasks that change the same files are told**, so that their agents bring it in and test both before they go on.
 - **`forklift follow` never ends without a word.** It waits up to 15 seconds for something to run, then says that nothing does, and what ended last: a merge that was refused, with the reason.
+- **`forklift release publish` says when main fails on GitHub**, before its own checks: which workflow, job and step, and how to read the log. A fault that only shows on Linux is then known before the version is out.
 - `forklift status` names the branch that is being merged, and those that wait.
 
 ### Fixed

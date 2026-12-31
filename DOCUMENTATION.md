@@ -616,6 +616,9 @@ Other agents only have the rule.
 - `forklift release publish --push` also pushes main and the tag, together. `--deploy=production` does that too, then deploys. What the server would refuse
   is looked at first: when main has commits there that aren't here, the tag exists, or the deployment would lose commits, nothing is published.
   When the push or the deployment fails all the same, it says how far it went and how to go on, and ends with an error.
+- **It says when main fails on GitHub.** The checks of a server run on another system, and may fail where those here pass. Before its own checks, `release publish`
+  looks at the last run of each workflow for main, and names the job and the step that failed. It goes on, since the release may hold the repair: tell the
+  person at once, and look at the log. It needs GitHub's program `gh`, signed in. On another server it says nothing.
 
 #### When the person asks to deploy a release
 

@@ -43,10 +43,11 @@ export function look(run, jobs, now = Date.now()) {
   };
 }
 
-function api(cwd, path) {
-  const r = spawnSync("gh", ["api", path], { cwd, encoding: "utf8", timeout: 60_000, maxBuffer: 1 << 26 });
+/** What GitHub answers about its runs. */
+export function api(cwd, path, timeout = 60_000) {
+  const r = spawnSync("gh", ["api", path], { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 26 });
   if (r.error?.code === "ENOENT") throw new Refused('GitHub\'s program `gh` is not installed. For anything else: forklift wait "<what>" -- <command that succeeds once it is there>');
-  if (r.status !== 0) throw new Refused(`GitHub doesn't answer about this run: ${(r.stderr || r.error?.message || "").trim()}`);
+  if (r.status !== 0) throw new Refused(`GitHub doesn't answer about ${/runs\/\d+/.test(path) ? "this run" : "its runs"}: ${(r.stderr || r.error?.message || "").trim()}`);
   return JSON.parse(r.stdout);
 }
 

@@ -1,6 +1,7 @@
 // Releases: a branch `release/x.y.z` collects tasks, then becomes the main branch, with a tag. `env/*` are the versions
 // that run somewhere: always a commit of main, put there by `deploy`.
 import { compare, isVersion, nextVersions, released, releases, releasesElsewhere, remoteOf, removeBranch } from "./branches.mjs";
+import { failingOnServer } from "./ci.mjs";
 import { promote, sync } from "./land.mjs";
 import { editedRules, git, openAt, Refused, tryGit } from "./project.mjs";
 
@@ -99,9 +100,9 @@ function whatNext(p) {
 
 /**
  * Publishes the release: main moves to it, and a tag is made. `push`: both also go to the server, and `to` is where main
- * is then deployed. Returns what to say, and what `failed` once the release was published.
+ * is then deployed. `tell` says at once what the person should know before the checks end. Returns what to say, and what `failed` once the release was published.
  */
-export async function publish(p, name, { push = false, to, ...options } = {}) {
+export async function publish(p, name, { push = false, to, tell = console.error, ...options } = {}) {
   const { main } = p.settings;
   const branch = which(p, name);
   const version = branch.slice("release/".length);
@@ -111,6 +112,8 @@ export async function publish(p, name, { push = false, to, ...options } = {}) {
   if (open && open !== p.root) throw new Refused(`${branch} is open in ${open}: leave it there first.`);
   const remote = remoteOf(p);
   if (push) checkServer(p, remote, branch, tag, to);
+  const failing = failingOnServer(p, remote, branch);
+  if (failing) tell(failing);
   const commit = await promote(p, branch, options);
   const said = [`${branch} is published: ${main} is at ${commit.slice(0, 8)}, with the tag ${tag}.`];
   git(p.root, "tag", "-a", tag, "-m", tag, commit);
