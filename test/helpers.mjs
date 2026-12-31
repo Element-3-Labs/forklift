@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 // What the person who runs the tests chose for themselves.
 delete process.env.FORKLIFT_PROGRESS;
+// Those of a session of Claude Code that runs them.
+delete process.env.CLAUDE_ENV_FILE;
 
 export const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "forklift.mjs");
 

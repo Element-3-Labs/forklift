@@ -29,6 +29,7 @@ export const ABOUT = {
   lanes: ["base", "clean", "follow-in-the-way", "land", "learn", "other-tasks", "prepare", "remove", "reporting", "shells-in-the-way"],
   news: ["coordinate", "hook", "land", "land-together"],
   presets: ["init", "land", "reuse"],
+  path: ["hook", "init", "rules"],
   programs: ["demo", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
   progress: ["follow", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],

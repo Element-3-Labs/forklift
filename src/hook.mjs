@@ -10,6 +10,7 @@ import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
+import { addForAgent, beforeHook, pathLine } from "./path.mjs";
 import { git, pace, project, tryGit } from "./project.mjs";
 import { BREAK, drawn, firstTold, isShown, running } from "./progress.mjs";
 import { SIGNED } from "./say.mjs";
@@ -204,6 +205,9 @@ export function hook(input, now = Date.now()) {
     const p = project(input.cwd);
     // Also after a summary of the conversation, which may have lost them.
     const parts = [`These are the rules of this project, as \`forklift rules\` prints them:\n\n${rules(p.settings)}`];
+    // Its own commands run in another shell than this hook, and may find neither forklift nor the project's tools.
+    const lacks = addForAgent(p.here) ? "" : pathLine(p.here, p.settings, beforeHook(process.env.PATH ?? ""));
+    if (lacks) parts.push(lacks);
     // Only in the project's own folder, when a session begins: a worktree has the branch of its task.
     const begins = [undefined, "startup"].includes(input.source) && p.settings.flow && p.here === p.root && git(p.root, "branch", "--show-current") === p.settings.main;
     const open = begins ? [...releases(p), ...releasesElsewhere(p).map((r) => r.branch)] : [];

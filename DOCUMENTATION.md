@@ -100,7 +100,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `init --no-hooks` | Sets up without the hooks for Claude Code |
 | `update [folder]...` | Refreshes what is copied into every project (where the rules are, the hooks), or into these (`--commit`: and commits them) |
 | `doctor` | Compares the project with the guidelines, and says what to do. `✗` is to be repaired; `!` is advice about speed, and doesn't make the command fail. In a worktree, the settings are those of its branch |
-| `rules` | Prints the rules for agents in this project, always those of the installed version |
+| `rules` | Prints the rules for agents in this project, always those of the installed version. When the shell lacks a program of the project that is in a usual folder: also the line that adds it |
 | `guide [topic]` | The list of guides, or one of them |
 
 **A task**
@@ -1059,6 +1059,10 @@ An agent that waits for a command says nothing, and one that works may forget to
   project's own stays, unless `progress` is set.
 - **The hooks find forklift and Node by themselves**, in the usual folders (Homebrew, nvm, Volta, fnm, asdf, mise), since Claude Code runs them in a shell that reads no
   profile. When there is no Node, the person is told so when a session begins. Projects set up before 0.4.1 need `forklift update` once.
+- **The agent's own commands find them too**, with the package managers and toolchains in their usual folders (such as `~/.cargo/bin`, `~/.bun/bin`, `/usr/local/go/bin`). When a session
+  begins, the hook gives these folders to every later command, in the background and in the Monitor tool too. They come after what the shell has already, so they never take the place of
+  another program. From nvm it takes the version that `.nvmrc` or `.node-version` names, then the person's default, then the newest. In another tool, `forklift rules` ends with the one
+  `export PATH=…` line to run, only when a program of the project isn't found.
 - **Notifications** on the person's desktop, as below.
 - **`forklift watch`** in a terminal shows every worktree live, without asking any agent.
 

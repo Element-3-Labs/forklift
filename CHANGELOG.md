@@ -20,6 +20,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **`FORKLIFT_BASE` holds the branch to compare a change with**, for the project's commands in `check`, `run`, `land` and `queue`: the release for a task that came from one, main for a fix of main, and in `land` the branch it goes to. A command that chooses tests no longer counts what is already in the release.
 - The guide on choosing tests says how a shared list, such as the routes, chooses by line: a changed line asks only for the tests of the feature that it names.
 - `forklift release publish` says how many commits came since the last full run that passed, and `forklift status` counts them.
+- **The agent's commands find forklift, Node, the package manager and the toolchains**, such as `~/.cargo/bin`, from the start of a session, also when Claude Code was started without your shell's profile. They come after the folders that are there. In other tools, `forklift rules` gives the line to run when a program is missing.
 
 ### Changed
 

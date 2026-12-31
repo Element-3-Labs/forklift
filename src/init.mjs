@@ -3,6 +3,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pointer } from "./guide.mjs";
+import { FOLDERS } from "./path.mjs";
 import { git, pace, project, readJson, Refused, settings, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
 import { takeover } from "./transfer.mjs";
@@ -141,7 +142,6 @@ const HOOKED = { SessionStart: "startup|resume|clear|compact", PreToolUse: "Bash
 // Claude Code runs hooks in a plain `sh`, which reads no profile: it often lacks the folders of forklift and Node, and the
 // hooks would then do nothing. So the usual ones are added, after those that are there. Nothing happens where forklift
 // isn't installed; without Node, the person hears it when a session begins.
-const FOLDERS = ["$HOME/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "$HOME/.volta/bin", "$HOME/.asdf/shims", "$HOME/.local/share/mise/shims", "$HOME/.local/share/fnm/aliases/default/bin"];
 const NVM = ["2[2-9]", "[3-9][0-9]"].map((v) => `"$HOME"/.nvm/versions/node/v${v}.*/bin`);
 const HOOK = `for d in ${[...FOLDERS.map((f) => `"${f}"`), ...NVM].join(" ")}; do PATH="$PATH:$d"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '"SessionStart"'; then echo '{"systemMessage":"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here."}'; fi`;
 const OURS = /\bforklift hook\b/; // also as an earlier version wrote it

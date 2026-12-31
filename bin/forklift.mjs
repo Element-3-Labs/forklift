@@ -14,6 +14,7 @@ import { follow } from "../src/follow.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
+import { pathLine } from "../src/path.mjs";
 import { asHere, pace, placeOf, project, Refused, settings, Stopped, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { exportTo, importFrom } from "../src/move.mjs";
@@ -38,7 +39,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   update [folder]... refreshes what is copied into every project (where the rules are, the hooks) that uses forklift here, or into
                      these, also the projects inside a folder (--commit: and commits them)
   doctor             compares this project with the guidelines, and says what to do
-  rules              the rules for agents in this project, always those of this version
+  rules              the rules for agents in this project, always those of this version; when the shell doesn't find a program
+                     of the project that is in a usual folder, also the line that adds it to the PATH
   guide [topic]      the guidelines (forklift guide: the list)
   help [command]     this list, or its part about one command; <command> --help says the same, and runs nothing
 
@@ -183,7 +185,10 @@ async function main() {
   const words = rest.filter((a) => !a.startsWith("-"));
   const valueOf = (flag) => rest.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) || undefined;
   if (command === "guide") return console.log(guide(words[0]));
-  if (command === "rules") return console.log(rules(project().settings));
+  if (command === "rules") {
+    const p = project();
+    return console.log([rules(p.settings), pathLine(p.here, p.settings)].filter(Boolean).join("\n\n"));
+  }
   if (command === "dev") {
     if (words.length > 1 || !["on", "off", undefined].includes(words[0])) throw new Refused("forklift dev [on|off]");
     if (words[0]) setDeveloping(words[0] === "on");
