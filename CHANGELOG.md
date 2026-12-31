@@ -9,6 +9,9 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **A command never keeps you waiting in silence.** In Claude Code, one that takes longer than 25 seconds goes on in the background, and the agent tells you how far it is. An agent that ends its turn while something still runs unseen is sent back to follow it.
 - **The time left is in every progress line**, also when a command takes longer than last time, and with what follows it in the same merge. When nothing tells it, the line says so.
 - `forklift follow` and `forklift progress` also show a merge or a full run that waits for its turn.
+- **Agents that merge at the same time coordinate.** Who waits for its turn hears who merges, since when, and who else waits. Once it has the turn, it hears what came in meanwhile and which files both change, before the checks run on top of that.
+- **After a merge, the open tasks that change the same files are told**, so that their agents bring it in and test both before they go on.
+- `forklift status` names the branch that is being merged, and those that wait.
 
 ### Fixed
 

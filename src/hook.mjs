@@ -8,6 +8,7 @@ import { demoName, demoOf } from "./demo.mjs";
 import { rules } from "./guide.mjs";
 import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
+import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
 import { firstTold, isShown, line, running } from "./progress.mjs";
@@ -167,6 +168,20 @@ function guard(input) {
   return null;
 }
 
+/** What to tell an agent that the person has heard nothing of for a while, or null. */
+function silence(input, now) {
+  if (!input.transcript_path) return null;
+  const { said, asked } = lastSaid(input.transcript_path);
+  const since = now - Math.max(said?.at ?? 0, asked);
+  if (since < SILENCE || !(said || asked)) return null;
+  const p = project(input.cwd);
+  const active = running(p);
+  // The person sees the lines of `forklift follow`: the agent would only say them again.
+  if (active.length > 0 && isShown(p)) return null;
+  const lines = active.map((r) => sign(line(r), r.branch));
+  return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress line before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : ": **PROGRESS n%** - <what is under way> - __about n min left__"}`;
+}
+
 export function hook(input, now = Date.now()) {
   const event = input.hook_event_name;
   if (event === "PreToolUse" && ["Bash", "Monitor"].includes(input.tool_name)) {
@@ -207,21 +222,9 @@ export function hook(input, now = Date.now()) {
       },
     };
   }
-  if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
-    const { said, asked } = lastSaid(input.transcript_path);
-    const since = now - Math.max(said?.at ?? 0, asked);
-    if (since < SILENCE || !(said || asked)) return null;
-    const p = project(input.cwd);
-    const active = running(p);
-    // The person sees the lines of `forklift follow`: the agent would only say them again.
-    if (active.length > 0 && isShown(p)) return null;
-    const lines = active.map((r) => sign(line(r), r.branch));
-    return {
-      hookSpecificOutput: {
-        hookEventName: "PostToolUse",
-        additionalContext: `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress line before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : ": **PROGRESS n%** - <what is under way> - __about n min left__"}`,
-      },
-    };
+  if (event === "PostToolUse" && !input.agent_id) {
+    const parts = [heard(project(input.cwd)), silence(input, now)].filter(Boolean);
+    return parts.length > 0 ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: parts.join("\n\n") } } : null;
   }
   if (event === "Notification") {
     // Others say that the agent is idle or signed in: nothing that the person has to do.

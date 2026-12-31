@@ -722,6 +722,20 @@ Those that wait when a turn is given, for the same target, land together: they a
 check fails, each is checked by itself, so that only the wrong one is refused. A branch that conflicts with another waits for
 its own turn.
 
+### What the others hear
+
+Agents that merge into the same branch coordinate through forklift. Nobody has to ask around:
+
+- **Who waits** hears who merges, into what and since when, and who else waits. `forklift status` says it too. Bringing main into a release and
+  publishing one take the same turn.
+- **Who gets the turn** hears what came in since its branch was last up to date, and which files both change. The checks then run on top of that.
+- **Who works on the same files** hears of it once the merge is done: `forklift land` names the tasks that it told. In Claude Code the hook says
+  it after the agent's next action; elsewhere, or from another folder, the next `forklift check` in that worktree does. Each merge is said once, and only to tasks
+  that go to the same branch and change the same files, committed or not.
+
+An agent that hears it commits its work, runs `git rebase` on that branch, reads what changed in those files, and runs the tests of both. Two changes that
+Git merges without a conflict can still be wrong together.
+
 <!-- guide: queue -->
 ## Sharing the computer
 
@@ -1166,6 +1180,9 @@ shared module.
   own (`forklift full`).
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
+- When another branch is being merged, `land` waits, takes in what came, checks, and merges after: let it, and tell the person who merges. When
+  forklift says that a branch was just merged into files that you change too, commit, `git rebase` on it, read what changed there, and run the
+  tests of both before you go on.
 - Once landed, stop what you started there and run `forklift give`, which also removes the merged branch, here and on the
   server. If the work must wait, commit it and run `forklift give --keep`.
 - `take` may wait for a worktree that is being updated: let it, and say so. When `forklift status` says that yours is behind, bring the

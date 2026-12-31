@@ -7,6 +7,7 @@ import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.
 import { programsIn } from "./programs.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, withSettings, writeJson } from "./project.mjs";
 import { events } from "./events.mjs";
+import { cameIn, tell } from "./news.mjs";
 import { announce } from "./progress.mjs";
 import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
@@ -160,6 +161,12 @@ function follow(here, tip, commit) {
   return same;
 }
 
+/** Leaves word for the tasks that change the same files, and says so. */
+function pass(p, news) {
+  const told = tell(p, news);
+  if (told.length > 0) console.log(`Told ${told.join(", ")}: the same files changed there.`);
+}
+
 /** The turn's worktree, once nothing runs there any more. */
 async function ready(p) {
   const dir = ensure(p, LANDING);
@@ -210,9 +217,11 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
   if (!free) {
     const r = readJson(answer(process.pid));
     rmSync(answer(process.pid), { force: true });
+    if (r.news) console.log(r.news);
     return { ...r, waited, same: follow(here, tip, r.commit) };
   }
   let together = true;
+  let seen;
   try {
     const full = lastFull(p, to);
     if (full && !full.ok && !fix)
@@ -223,6 +232,9 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const { from, commits } = own;
       if (commits === 0 || own.commit === from) throw new Refused(`${branch} has nothing that is not in ${contains(p, to, tip) ? to : targets(p).find((t) => contains(p, t, tip)) ?? to} already.`);
       clear(p, to, own.commit, from);
+      const news = from !== seen && cameIn(p, tip, to, from);
+      if (news) console.log(news);
+      seen = from;
       const others = !together ? [] : line(turns).filter((t) => t.tip && t.to === to && !!t.fix === fix && !existsSync(alone(t.pid)) && add(p, dir, t.tip));
       const commit = git(dir, "rev-parse", "HEAD");
       if (others.length > 0 && inTheWay(p, to, commit, from)) {
@@ -252,7 +264,8 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       }
       save(p, LANDING, { landed: { branch, commit, at: Date.now() } });
       const names = [branch, ...others.map((t) => t.branch)];
-      for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length });
+      for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length, news: cameIn(p, t.tip, to, from).replace("Checking", "Checked") });
+      pass(p, { to, from, commit, landed: names });
       return { commit, commits, together: names.length, waited, same: follow(here, tip, commit) };
     }
     throw new Refused(`${to} keeps moving outside forklift: land everything with forklift.`);
@@ -298,11 +311,11 @@ export async function full(p, { force = false, due = false, branch = working(p),
   }
 }
 
-const inTurn = (p, wait) => shown(p, "landing", join(p.state, "landing"), { expected: 1, waiting: wait });
+const inTurn = (p, wait, about) => shown(p, "landing", join(p.state, "landing"), { expected: 1, waiting: wait, about });
 
 /** Brings main into the release `to`, checked. Returns its commit, or null when it had everything. */
 export async function sync(p, to, { wait = () => {} } = {}) {
-  const free = await inTurn(p, wait);
+  const free = await inTurn(p, wait, { branch: p.settings.main, to });
   try {
     const dir = await ready(p);
     for (let i = 0; i < 6; i++) {
@@ -315,7 +328,9 @@ export async function sync(p, to, { wait = () => {} } = {}) {
       await install(mine, LANDING, dir);
       const failed = await runTasks(mine, mine.settings.check, dir).catch(unchanged(to));
       if (failed) throw new Refused(`"${failed}" fails once ${p.settings.main} is in ${to}. ${to} did not change. Repair it in a fix/* that starts from ${to}, after git merge ${p.settings.main} there.`);
-      if (forward(p, to, commit, from)) return commit;
+      if (!forward(p, to, commit, from)) continue;
+      pass(p, { to, from, commit, landed: [p.settings.main] });
+      return commit;
     }
     throw new Refused(`${to} keeps moving outside forklift.`);
   } finally {
@@ -326,7 +341,7 @@ export async function sync(p, to, { wait = () => {} } = {}) {
 /** Moves main to the release `to`, once main is in it and everything passed on that commit. Returns the commit. */
 export async function promote(p, to, { wait = () => {} } = {}) {
   const { main } = p.settings;
-  const free = await inTurn(p, wait);
+  const free = await inTurn(p, wait, { branch: to, to: main });
   try {
     const dir = await ready(p);
     for (let i = 0; i < 6; i++) {

@@ -26,7 +26,7 @@ export const laneFolder = (p, name) => join(p.root, p.settings.folder, name);
 const record = (p, name) => join(p.state, "lanes", `${name}.json`);
 export const laneState = (p, name) => readJson(record(p, name)) ?? {};
 const save = (p, name, change) => writeJson(record(p, name), { ...laneState(p, name), ...change });
-const names = (p) => Array.from({ length: p.settings.worktrees }, (_, i) => `lane-${i + 1}`);
+export const names = (p) => Array.from({ length: p.settings.worktrees }, (_, i) => `lane-${i + 1}`);
 
 export const dirty = (dir) => git(dir, "status", "--porcelain");
 
@@ -259,7 +259,22 @@ const ago = (t) => {
 };
 
 const FORTNIGHT = 14 * 24 * 3600_000;
-const few = (all, n) => `${all.slice(0, n).join(", ")}${all.length > n ? ` and ${all.length - n} more` : ""}`;
+export const few = (all, n) => `${all.slice(0, n).join(", ")}${all.length > n ? ` and ${all.length - n} more` : ""}`;
+
+/** The commits of `branch` that are in no target, as `git log` says them. */
+const ownLog = (p, branch, ...how) => git(p.root, "log", ...how, branch, "--not", ...targets(p)).split("\n").filter(Boolean);
+
+/** The files that a task changes: those not committed in its lane, if it has one, then those of its commits. */
+export function filesOf(p, branch, lane) {
+  const open = lane && existsSync(laneFolder(p, lane)) ? git(laneFolder(p, lane), "status", "--porcelain", "-uall").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, "")) : [];
+  return [...new Set([...open, ...ownLog(p, branch, "--name-only", "--format=")])];
+}
+
+/** The branch that the task of a lane goes back to, as far as is known: it started there. */
+export function baseNow(p, lane) {
+  const { base, branch } = laneState(p, lane);
+  return base && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${base}`) ? base : branch.startsWith("fix/") ? p.settings.main : working(p);
+}
 
 /** The tasks beside `branch` that are not merged, with what they say and change: so that nobody starts the same one under another name. */
 function otherTasks(p, branch) {
@@ -268,10 +283,8 @@ function otherTasks(p, branch) {
     .filter((t) => t.name !== branch && (lanes.has(t.name) || (!t.merged && Date.now() - t.at < FORTNIGHT)))
     .map((t) => {
       const lane = lanes.get(t.name);
-      const own = (...how) => git(p.root, "log", ...how, t.name, "--not", ...targets(p)).split("\n").filter(Boolean);
-      const open = lane && existsSync(laneFolder(p, lane)) ? git(laneFolder(p, lane), "status", "--porcelain", "-uall").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, "")) : [];
-      const files = [...new Set([...open, ...own("--name-only", "--format=")])];
-      const says = own("--format=%s");
+      const files = filesOf(p, t.name, lane);
+      const says = ownLog(p, t.name, "--format=%s");
       const steps = lane && stepsIn(p, lane);
       return `  ${t.name} (${lane ? `${lane}, for ${ago(laneState(p, lane).takenAt)}` : "in no worktree"})${says.length > 0 ? `: ${few(says, 3)}` : steps ? `: ${steps.steps.join(", ")}` : ""}\n    ${files.length > 0 ? `changes ${few(files, 6)}` : "nothing changed yet"}`;
     });
@@ -288,7 +301,7 @@ export function describe(p) {
     if (!s.branch) return `${n}  free${dirty(dir) ? ", but has uncommitted work" : updating(p, n) ? `, being updated to ${on} for the next task` : isReady(p, n, tip) ? ", ready for the next task" : s.unready === tip ? `, but its preparation failed on ${on}: forklift warm ${n} shows why` : ", brought up to date when it is taken"}`;
     const head = git(dir, "rev-parse", "HEAD");
     const commits = ownCommits(p, head);
-    const base = s.base && tryGit(p.root, "rev-parse", "--verify", "-q", `refs/heads/${s.base}`) ? s.base : s.branch.startsWith("fix/") ? p.settings.main : on;
+    const base = baseNow(p, n);
     const late = Number(git(dir, "rev-list", "--count", `HEAD..${base}`));
     const demo = demoOf(p, n);
     const asks = `${commits > 0 && s.asked === head ? "; WAITS FOR YOUR VALIDATION" : ""}${demo ? `; demo: ${demo.url}` : ""}`;

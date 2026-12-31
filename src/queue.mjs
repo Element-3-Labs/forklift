@@ -116,6 +116,7 @@ export async function turn(
       if (!take(place)) continue;
       process.off("exit", leave);
       leave();
+      if (Object.keys(about).length > 0) writeFileSync(`${place}.json`, JSON.stringify({ ...about, pid: process.pid, at: Date.now() }));
       const free = () => {
         process.off("exit", free);
         rmSync(place, { force: true });
@@ -128,6 +129,17 @@ export async function turn(
     if (!told) waiting();
     told = true;
     await new Promise((r) => setTimeout(r, every));
+  }
+}
+
+/** What the process that has the first place said of itself, and since when. Null when nobody has it, or it said nothing. */
+export function holder(dir) {
+  try {
+    const pid = Number(readFileSync(join(dir, "0"), "utf8"));
+    const about = readJson(join(dir, "0.json")); // the last one's stays there
+    return about?.pid === pid && alive(pid) ? about : null;
+  } catch {
+    return null;
   }
 }
 

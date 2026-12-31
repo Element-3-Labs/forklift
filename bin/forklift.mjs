@@ -3,6 +3,7 @@ import { constants, setPriority } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { full, fullLog, land, lastFull } from "../src/land.mjs";
+import { heard, merging, whoMerges } from "../src/news.mjs";
 import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
@@ -212,7 +213,7 @@ async function main() {
   }
   const p = project();
   register(p);
-  const inTurn = () => console.log("Another branch is landing: waiting for the turn.");
+  const inTurn = () => console.log(whoMerges(p));
   const freeGb = () => freeOn(p);
   const tidy = (enough) => {
     const removed = empty(p, enough);
@@ -249,6 +250,8 @@ async function main() {
       if (wrong || names.length === 0)
         throw new Refused(`${wrong ? `No task "${wrong}"` : "Nothing to run"}: there are ${Object.keys(tasks).join(", ")}.`);
       if (command === "run") notInLane(mine, { names });
+      const news = heard(p);
+      if (news) console.error(news);
       const began = Date.now();
       if (await runTasks(mine, names, p.here)) {
         process.exitCode = 1;
@@ -263,7 +266,7 @@ async function main() {
       const name = tryGit(p.here, "branch", "--show-current") || basename(p.here);
       let r;
       try {
-        r = await land(p, p.here, { to: valueOf("--to"), fix: has("--fix"), wait: () => console.log("Another branch is landing: waiting for the turn. It may take this one with it.") });
+        r = await land(p, p.here, { to: valueOf("--to"), fix: has("--fix"), wait: inTurn });
       } catch (e) {
         if (e instanceof Stopped) note(p, { kind: "stopped", name: "land", seconds: (Date.now() - start) / 1000 });
         else note(p, { kind: "land", ok: false, seconds: (Date.now() - start) / 1000, why: e.message.split("\n")[0].slice(0, 200) });
@@ -418,7 +421,8 @@ async function main() {
       console.log(`${basename(p.root)}\n${describe(p).join("\n")}`);
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
       for (const r of running(p)) console.log(`         ${place(r)}: ${line(r).replaceAll("*", "").replaceAll("__", "")}`);
-      console.log(`landing  ${l.working.length > 0 ? "under way" : "free"}, ${l.waiting.length} waiting`);
+      const m = merging(p);
+      console.log(`landing  ${l.working.length > 0 ? `under way${m.now ? `: ${m.now}` : ""}` : "free"}, ${l.waiting.length} waiting${m.waiting.length > 0 ? `: ${m.waiting.join(", ")}` : ""}`);
       console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${on === p.settings.main ? "" : `${on}, `}${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
       if (f && !f.ok) console.log(`         log: ${fullLog(p)}`);
       for (const r of releases(p)) {
