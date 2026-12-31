@@ -145,7 +145,7 @@ And when the release is ready: `forklift release publish --deploy=production` pu
 | `status` | Who has which worktree, the queue, the last full run, the disk, and what needs attention |
 | `watch` | The state of every worktree, live, in a terminal |
 | `progress` | How far what runs here is (`--all`: in every worktree) |
-| `follow` | A progress line every 25 seconds ([or as you choose](#how-long-an-agent-may-be-silent)), which the person sees, until what runs here ends |
+| `follow` | A progress line every 25 seconds ([or as you choose](#how-long-an-agent-may-be-silent)), which the person sees, until what runs here ends. When nothing runs for 15 seconds, it says so, and what ended last |
 | `wait <run>` | Follows a run on GitHub, and says `WAITING TOO LONG` when a job gets no machine (`--limit=minutes`: 5 unless said). It fails when the run fails |
 | `wait "<what>" -- <command>` | The same for anything else, until that command succeeds |
 | `steps <step>...` | Names the steps of a task |
@@ -1029,7 +1029,8 @@ An agent that waits for a command says nothing, and one that works may forget to
 - **Follow long commands.** Start them in the background, then `forklift follow`: it prints a bar every 25 seconds, and ends with
   what it follows. Below the bar is how far it is, with the time left: from the tests done so far, or from earlier runs. One that lasts longer than last time goes by the earlier runs
   that also did. It says `time left not known` when nothing tells it. Run it with what shows its lines to the person: in Claude Code, the Monitor tool,
-  with `🦺 <branch>` as its description, which is the title above each line.
+  with `🦺 <branch>` as its description, which is the title above each line. It waits up to 15 seconds for something to run. When nothing does, it says so with what
+  ended last, such as `🦺 Nothing runs here. Last: land was refused 2 s ago: …`: read what the command said, repair the cause, then start both again.
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
   failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, end your turn without
   writing anything. If you are sent back to write something, say in a few words what comes next, never a dot or another lone mark. Where the person

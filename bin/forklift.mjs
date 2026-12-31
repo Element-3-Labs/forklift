@@ -9,6 +9,7 @@ import { contains, dropBranches, keepClean, list, releases, working } from "../s
 import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor, fails } from "../src/doctor.mjs";
 import { lasted, note, stats, taskTimes } from "../src/events.mjs";
+import { follow } from "../src/follow.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
@@ -18,7 +19,7 @@ import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { asked, gather } from "../src/transfer.mjs";
-import { drawn, listed, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
+import { drawn, listed, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
@@ -67,7 +68,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   steps <step>...    the steps of the task in this worktree
   step [n%]          the next step, or how far this one is; prints the line to show
   progress [--all]   how far what runs here is (--all: in every worktree)
-  follow             a progress line again and again ("progress" in forklift.json) until what runs here ends, which the person sees
+  follow             a progress line again and again ("progress" in forklift.json) until what runs here ends, which the person sees;
+                     it waits 15 seconds for something to run, then says that nothing does, and what ended last
   wait <run>         follows a run on GitHub, by its number, and says WAITING TOO LONG when a job gets no machine: look for
                      another way then (--limit=minutes, 5 unless said; wait "<what>" -- <command>: anything else, until
                      that command succeeds)
@@ -371,33 +373,8 @@ async function main() {
       restore(p, words[0], words[1]);
       return console.log(`${words[1]} holds it: forklift take ${words[1]}`);
     }
-    case "follow": {
-      const here = () => running(p).filter((r) => p.here === p.root || r.from === p.here || r.at === p.here);
-      // What was started just before may not say so yet.
-      for (let i = 0; here().length === 0 && i < 20; i++) await sleep(250);
-      showing(p);
-      const every = pace(p.settings).line;
-      const seen = new Map();
-      // As it is: the person sees these lines themselves. The branch only when there are several.
-      const several = (now) => new Set([...seen.values(), ...now].map((r) => r.branch)).size > 1;
-      const say = (lines) => lines.length > 0 && process.stdout.write(`${lines.join("\n")}\n`);
-      for (let at = 0; ; await sleep(500)) {
-        const now = here();
-        const ended = [...seen].filter(([id]) => !now.some((r) => r.id === id));
-        say(ended.map(([, r]) => `${SIGN} ${r.name}${several(now) && r.branch ? ` (${r.branch})` : ""}: ended`));
-        for (const [id] of ended) seen.delete(id);
-        for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch });
-        if (now.length === 0) {
-          // The next task of the same command starts at once.
-          await sleep(1500);
-          if (here().length === 0) return;
-          continue;
-        }
-        if (Date.now() - at < every) continue;
-        at = Date.now();
-        say(now.map((r) => drawn(r, { branch: several(now) ? r.branch : null, below: "\n" })));
-      }
-    }
+    case "follow":
+      return follow(p);
     case "watch": {
       if (!process.stdout.isTTY) throw new Refused("forklift watch needs a terminal: forklift status or forklift follow otherwise.");
       for (;;) {
