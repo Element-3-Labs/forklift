@@ -11,6 +11,7 @@ import { failing, keepFull, lastFull, repaired } from "./full.mjs";
 import { cameIn, tell } from "./news.mjs";
 import { announce } from "./progress.mjs";
 import { alive, line, turn } from "./queue.mjs";
+import { leave, leftLine, settle, some, unleave, waiting } from "./report.mjs";
 import { runTasks } from "./results.mjs";
 
 /** Moves the branch `to` to `commit`, also in the checkout that has it open, whose own changes are left alone. */
@@ -179,6 +180,22 @@ async function ready(p) {
   return dir;
 }
 
+/**
+ * How the checks of a merge into `to` run. Only a release has a time limit: everything runs before it is published. Nothing does so by
+ * itself for main. `left(commit)` notes the tests that were left, `line()` says which.
+ */
+function checking(p, to) {
+  const { landLimit, main, flow } = p.settings;
+  const reports = new Map();
+  const limited = landLimit !== null && flow && to !== main;
+  if (landLimit !== null && !limited) console.log(`"landLimit" is only for merges into a release: nothing would run the tests that are left out before ${to} is used, so all of them run now.`);
+  return {
+    options: { base: to, ...(limited ? { limit: landLimit } : {}), heard: (name, r) => reports.set(name, r) },
+    left: (commit) => leave(p, commit, [...reports].flatMap(([task, r]) => [...(r.report?.later.keys() ?? [])].map((test) => ({ task, test })))),
+    line: () => leftLine([...reports.values()].flatMap((r) => r.report ?? [])),
+  };
+}
+
 /** Waits for a turn, and says so to who follows: nothing else runs yet that would show it. */
 async function shown(p, name, dir, { waiting, ...options }) {
   let news;
@@ -241,7 +258,8 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       const counts = new Map(others.map((t) => [t.pid, ownCommits(p, t.tip)]));
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir, { base: to }).catch(unchanged(to));
+      const checks = checking(mine, to);
+      const failed = await runTasks(mine, mine.settings.check, dir, checks.options).catch(unchanged(to));
       if (others.length > 0 && (failed || dirty(dir))) {
         // One of them is wrong, or they don't fit together: each is then checked by itself.
         for (const t of others) writeJson(alone(t.pid), {});
@@ -252,13 +270,17 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
       if (others.some((t) => !alive(t.pid))) continue; // given up meanwhile: not without its author
       if (failed) throw new Refused(`${branch} was not landed: "${failed}" fails once it is on top of ${to}. ${to} did not change.`);
       if (dirty(dir)) throw new Refused(`The checks changed files that git keeps: commit them in your worktree, then land again.\n${dirty(dir)}`);
+      checks.left(commit); // before: a merge never goes without it
       if (!forward(p, to, commit, from)) {
+        unleave(p, commit);
         console.log(`${to} moved meanwhile: checking again on top of it.`);
         continue;
       }
+      const left = checks.line();
+      if (left) console.log(left);
       save(p, LANDING, { landed: { branch, commit, at: Date.now() } });
       const names = [branch, ...others.map((t) => t.branch)];
-      for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length, news: cameIn(p, t.tip, to, from).replace("Checking", "Checked") });
+      for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length, news: [cameIn(p, t.tip, to, from).replace("Checking", "Checked"), left].filter(Boolean).join("\n") });
       pass(p, { to, from, commit, landed: names });
       const over = repaired(p, to, commit, { fix });
       if (over) console.log(over);
@@ -279,7 +301,7 @@ export async function full(p, { force = false, branch = working(p), commit: at }
   try {
     const commit = at ?? git(p.root, "rev-parse", `refs/heads/${branch}`);
     const last = lastFull(p, branch);
-    if (!force && last?.commit === commit) return { ...last, branch, reused: true };
+    if (!force && last?.commit === commit && !(last.ok && waiting(p, commit).length > 0)) return { ...last, branch, reused: true };
     const dir = ensure(p, FULL);
     if (dirty(dir)) throw new Refused(`${dir} has changes: nobody should work there.\n${dirty(dir)}`);
     git(dir, "switch", "-q", "--detach", commit);
@@ -291,7 +313,22 @@ export async function full(p, { force = false, branch = working(p), commit: at }
     const log = (text) => writeSync(file, text);
     const began = Date.now();
     // To the end, to know everything that has to be repaired.
-    const failed = await runTasks(mine, names, dir, { last: true, all: true, log }).finally(() => closeSync(file));
+    const passed = new Set();
+    const heard = (_, r) => r.ok && r.report?.passed.forEach((_, n) => passed.add(n));
+    const missing = () => waiting(p, commit).filter((t) => !passed.has(t.test));
+    let failed;
+    try {
+      failed = await runTasks(mine, names, dir, { last: true, all: true, log, heard });
+      // What merges left for later, and no report shows here: the command that left it runs it by name. Nothing else changed since `branch`.
+      for (const task of failed ? [] : new Set(missing().map((t) => t.task)))
+        if (mine.settings.tasks[task]) failed = (await runTasks(mine, [task], dir, { last: true, log, heard, base: branch, again: missing().filter((t) => t.task === task).map((t) => t.test) })) ?? failed;
+    } finally {
+      closeSync(file);
+    }
+    const unproven = failed ? [] : missing();
+    if (unproven.length > 0)
+      throw new Refused(`Merges left these tests for later, and nothing shows that they passed on ${commit.slice(0, 8)}: ${some(unproven.map((t) => `${t.test} (${t.task})`), 20)}. The command that left them gets their names in FORKLIFT_FAILED: it has to run them, and write "passed" for each to FORKLIFT_REPORT (forklift guide choosing-tests). See ${fullLog(p)}.`);
+    if (!failed) settle(p, commit);
     // Each task that follows runs these too, until a repair lands.
     const tests = events(p, began).filter((e) => e.kind === "task" && e.where === FULL && !e.ok).flatMap((e) => e.failed ?? []);
     const result = { commit, ok: !failed, failed, at: Date.now(), ...(tests.length > 0 ? { tests } : {}) };
@@ -318,9 +355,16 @@ export async function sync(p, to, { wait = () => {} } = {}) {
       clear(p, to, commit, from);
       const mine = withSettings(p, dir);
       await install(mine, LANDING, dir);
-      const failed = await runTasks(mine, mine.settings.check, dir, { base: to }).catch(unchanged(to));
+      const checks = checking(mine, to);
+      const failed = await runTasks(mine, mine.settings.check, dir, checks.options).catch(unchanged(to));
       if (failed) throw new Refused(`"${failed}" fails once ${p.settings.main} is in ${to}. ${to} did not change. Repair it in a fix/* that starts from ${to}, after git merge ${p.settings.main} there.`);
-      if (!forward(p, to, commit, from)) continue;
+      checks.left(commit);
+      if (!forward(p, to, commit, from)) {
+        unleave(p, commit);
+        continue;
+      }
+      const left = checks.line();
+      if (left) console.log(left);
       pass(p, { to, from, commit, landed: [p.settings.main] });
       const over = repaired(p, to, commit);
       if (over) console.log(over);

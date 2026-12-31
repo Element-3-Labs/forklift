@@ -23,6 +23,7 @@ import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { asked, gather } from "../src/transfer.mjs";
 import { drawn, listed, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
+import { testsOf, waiting } from "../src/report.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
@@ -61,7 +62,8 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      (--sizes=desktop,phone,small-phone,phone-landscape or <width>x<height>, --path=/x); the project's
                      script does the browser's part ("look" of "demo" in forklift.json)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
-                     runs the checks, then moves that one (--fix: the repair of a full run that failed)
+                     runs the checks, then moves that one. With "landLimit" in forklift.json, a merge into a release leaves the
+                     tests that don't fit for the next full run, and names them (--fix: the repair of a full run that failed)
   full [--force]     every check on the open release or main, after everyone else's work: only when the person asks, since
                      release publish does it (--force: also what ran on the same commit)
   queue -- <command> runs a command when there is a place for heavy work
@@ -106,7 +108,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   ideas              the proposals; ideas add <change> --seen=<what happened>, ideas again <n> --seen=...,
                      ideas keep|drop|built <n>
 
-  status             who has which worktree, the queue, the last full run, the disk
+  status             who has which worktree, the queue, the last full run, the tests that merges left for it, the disk
   space [--later]    what can be removed safely when the disk runs low, to ask the person: first in this project,
                      then on the whole disk (--later: they would rather not, today)
   clean <name>...    removes what they chose from that list
@@ -429,6 +431,10 @@ async function main() {
       console.log(`landing  ${l.working.length > 0 ? `under way${m.now ? `: ${m.now}` : ""}` : "free"}, ${l.waiting.length} waiting${m.waiting.length > 0 ? `: ${m.waiting.join(", ")}` : ""}`);
       console.log(`full     ${under}${fullLine(p, on)}`);
       if (failing(p, on)) console.log(`         log: ${fullLog(p)}`);
+      for (const b of [p.settings.main, ...releases(p)]) {
+        const later = waiting(p, b).map((t) => t.test);
+        if (later.length > 0) console.log(`later    ${testsOf(later.length)} of ${b} left by merges, to pass in the next full run: ${later.join(", ")}`);
+      }
       for (const r of releases(p)) {
         const n = (range) => Number(tryGit(p.root, "rev-list", "--count", range));
         const behind = n(`${r}..${p.settings.main}`);

@@ -4,6 +4,7 @@ import { compare, isVersion, nextVersions, released, releases, releasesElsewhere
 import { failingOnServer } from "./ci.mjs";
 import { beforePublish } from "./full.mjs";
 import { promote, sync } from "./land.mjs";
+import { some, testsOf, waiting } from "./report.mjs";
 import { editedRules, git, openAt, Refused, tryGit } from "./project.mjs";
 
 function flowOnly(p) {
@@ -160,6 +161,8 @@ export function deploy(p, name, { force = false } = {}) {
   const there = (r) => git(p.root, "ls-remote", remote, r).split("\t")[0];
   const commit = git(p.root, "rev-parse", `refs/heads/${main}`);
   if (there(`refs/heads/${main}`) !== commit) throw new Refused(`${main} is not the same on ${remote}: only what is there is deployed. Ask the person, then: git push ${remote} ${main} (or git pull first).`);
+  const left = waiting(p, commit).map((t) => t.test);
+  if (left.length > 0) throw new Refused(`${testsOf(left.length)} that a merge left for later did not run yet on what ${main} holds: ${some(left)}. Nothing was deployed. Ask the person, then run everything: forklift full${releases(p).length > 0 ? ", after forklift release sync" : ""}.`);
   const before = there(ref);
   if (before === commit) return `${branch} is at ${commit.slice(0, 8)} already: nothing to deploy.`;
   if (before) git(p.root, "fetch", "-q", remote, ref);

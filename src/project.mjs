@@ -83,6 +83,7 @@ const DEFAULTS = {
   prepare: [],
   notify: true,
   progress: null,
+  landLimit: null,
   hooks: true,
   ports: null,
   demo: null,
@@ -128,6 +129,7 @@ export function settings(root) {
   const odd = typeof all.notify === "boolean" ? [] : Object.keys(all.notify ?? {}).filter((k) => !KINDS[k]);
   if (odd.length > 0) throw new Refused(`${file}: "notify" names ${odd.join(", ")}: there are ${Object.keys(KINDS).join(", ")}.`);
   if (all.progress !== null && !isLimit(all.progress)) throw new Refused(`${file}: "progress" is the most seconds without a word to the person, ${SHORTEST} or more, or false.`);
+  if (all.landLimit !== null && !(typeof all.landLimit === "number" && all.landLimit > 0 && Number.isFinite(all.landLimit))) throw new Refused(`${file}: "landLimit" is how many seconds the checks of a merge may take, such as 120.`);
   for (const list of ["check", "full", "prepare"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);

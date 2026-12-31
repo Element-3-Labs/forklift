@@ -13,6 +13,7 @@ import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, Stopped, writeJson } from "./project.mjs";
 import { descendants, keepStrays, survivors } from "./programs.mjs";
 import { turn } from "./queue.mjs";
+import { parse, reporting, some, testsOf } from "./report.mjs";
 import { treeOf } from "./rescue.mjs";
 import { signFor } from "./say.mjs";
 
@@ -123,8 +124,11 @@ export function notInLane(p, { names = [], command }) {
     throw new Refused(`${wrong.join(", ")} is only for the full run: a task runs the tests about its change, and those that failed (forklift check). Everything runs before a release is published, or when the person asks for it (forklift full).`);
 }
 
-/** Runs the task `name` in the checkout `at`. `base`: the branch that its changes are compared with, when it isn't the one it came from. Returns `{ ok, reused, seconds, waited }`. */
-export async function runTask(project, name, at, { last = false, output, of, then, demo, base } = {}) {
+/**
+ * Runs the task `name` in the checkout `at`. `base`: the branch that its changes are compared with, when it isn't the one it came from. `limit`: the seconds
+ * that its tests may take, `again`: the names of tests to run whatever changed, instead of those that failed. Returns `{ ok, reused, seconds, waited, report }`.
+ */
+export async function runTask(project, name, at, { last = false, output, of, then, demo, base, limit, again } = {}) {
   const { settings, state, cache } = project;
   const task = settings.tasks[name];
   const version = () => {
@@ -148,12 +152,13 @@ export async function runTask(project, name, at, { last = false, output, of, the
   const times = join(state, "times", `${name}.json`);
   const env = { ...placeOf(project, at), FORKLIFT_BASE: base ?? comparedWith(project, at) };
   // The full run does everything anyway, and must not depend on the one before.
-  env.FORKLIFT_FAILED = env.FORKLIFT_LANE === "full" ? "" : failedTests(project).join("\n");
+  env.FORKLIFT_FAILED = again ? again.join("\n") : env.FORKLIFT_LANE === "full" ? "" : failedTests(project).join("\n");
+  env.FORKLIFT_LIMIT = limit === undefined ? "" : String(Math.max(0, Math.round(limit)));
   const key = version();
   const before = readJson(times);
   const skipped = (waited) => {
     note(project, { kind: "task", name, where: basename(at), ok: true, reused: true, waited, before: before?.seconds });
-    return { ok: true, reused: true, seconds: 0, waited };
+    return { ok: true, reused: true, seconds: 0, waited, report: parse((readJson(join(kept(key), "passed.json"))?.tests ?? []).map((n) => `passed\t${n}`).join("\n")) };
   };
   if (reuse(key)) return skipped(0);
   let free = () => {};
@@ -173,25 +178,33 @@ export async function runTask(project, name, at, { last = false, output, of, the
   news.update({ waiting: false, startedAt: began }, true);
   let strays = "";
   const left = (programs) => { strays = keepStrays(project, name, programs); };
+  const told = reporting(project);
+  Object.assign(env, told.env);
   try {
     if (task.heavy && reuse(key)) return skipped((began - start) / 1000); // made meanwhile
     await demo?.pause(name);
     const { code, tests, named } = await followed(task.run, { cwd: at, env, output, pattern: task.progress, news, left });
-    const ok = code === 0;
+    const report = told.read();
+    const later = [...report.later.keys()];
+    // Without a limit, a test that is left out is a test that nobody hears of.
+    const unasked = code === 0 && limit === undefined && later.length > 0;
+    if (unasked) (output ?? ((x) => process.stderr.write(x)))(Buffer.from(`${name} left ${testsOf(later.length)} for later (${some(later)}), without a limit (FORKLIFT_LIMIT): it has to run them.\n`));
+    const ok = code === 0 && !unasked;
     const seconds = (Date.now() - began) / 1000;
     const stopped = stoppedBy(code);
     if (stopped) {
       note(project, { kind: "stopped", name, where: basename(at), by: stopped, seconds });
       return { ok, stopped, strays, reused: false, seconds, waited: (began - start) / 1000 };
     }
-    if (ok && telling(before, tests)) writeJson(times, { seconds, tests });
+    if (ok && later.length === 0 && telling(before, tests)) writeJson(times, { seconds, tests });
     // The same code may pass once and fail once: that is known by its tree.
     const tree = tests || !ok ? treeOf(at) : undefined;
-    note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named });
-    // Edited while it ran: the result belongs to neither version.
-    if (ok && key && version() === key) keep(task, at, kept(key));
-    return { ok, reused: false, seconds, waited: (began - start) / 1000, usual: before?.seconds };
+    note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named, ...(report.failed.size > 0 && !(named?.failed.length > 0) ? { failed: [...report.failed.keys()].slice(0, 50) } : {}) });
+    // Edited while it ran: the result belongs to neither version. What left tests for later didn't pass as a whole.
+    if (ok && later.length === 0 && key && version() === key) keep(task, at, kept(key), [...report.passed.keys()]);
+    return { ok, reused: false, seconds, waited: (began - start) / 1000, usual: later.length > 0 ? undefined : before?.seconds, report };
   } finally {
+    told.end();
     news.end();
     free();
   }
@@ -250,11 +263,11 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   }
 }
 
-function keep(task, at, to) {
+function keep(task, at, to, tests) {
   const part = `${to}.${process.pid}`;
   mkdirSync(part, { recursive: true });
   for (const o of task.outputs ?? []) if (existsSync(join(at, o))) clone(join(at, o), join(part, "files", o));
-  writeJson(join(part, "passed.json"), { at: new Date().toISOString() });
+  writeJson(join(part, "passed.json"), { at: new Date().toISOString(), tests });
   try {
     renameSync(part, to);
   } catch {
@@ -288,8 +301,9 @@ const usually = (seconds, usual) => (usual && Math.max(seconds, usual) >= 10 && 
 /**
  * Runs tasks and stops after the step in which one fails (`all`: goes on to the end). Returns the names of
  * those that failed, or null; throws `Stopped` when one was stopped. `log(text)` gets everything, instead of the terminal.
+ * `limit`: the seconds that all of them may take, without their waits. `heard(name, result)` gets what each one ended with.
  */
-export async function runTasks(project, names, at, { all = false, log, ...options } = {}) {
+export async function runTasks(project, names, at, { all = false, log, limit, heard = () => {}, ...options } = {}) {
   const said = [];
   const wrong = [];
   const halted = [];
@@ -297,7 +311,9 @@ export async function runTasks(project, names, at, { all = false, log, ...option
   const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
   const usual = (name) => readJson(join(project.state, "times", `${name}.json`))?.seconds ?? 0;
   const steps = stepsOf(names, project.settings.tasks);
+  let spent = 0;
   for (const [i, step] of steps.entries()) {
+    let longest = 0;
     const then = steps.slice(i + 1).reduce((s, next) => s + Math.max(...next.map(usual)), 0);
     say(`\n▸ ${step.join(", ")}\n`);
     const demo = pausing(project, at);
@@ -306,7 +322,9 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const parts = [];
         const output = step.length > 1 ? (d) => parts.push(d) : log;
         const of = names.length > 1 ? `${names.indexOf(name) + 1} of ${names.length}` : undefined;
-        const r = await runTask(project, name, at, { ...options, output, of, then, demo });
+        const r = await runTask(project, name, at, { ...options, output, of, then, demo, limit: limit === undefined ? undefined : limit - spent - then });
+        heard(name, r);
+        longest = Math.max(longest, r.seconds);
         if (r.stopped) {
           halted.push(`"${name}" was stopped from outside (${r.stopped})`);
           if (r.strays) strays.push(r.strays);
@@ -318,6 +336,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         return r.ok ? null : name;
       }),
     ).then((all) => all.filter(Boolean).join(", ")).finally(demo.resume);
+    spent += longest;
     if (failed) wrong.push(failed);
     if (halted.length > 0 || (failed && !all)) break;
   }

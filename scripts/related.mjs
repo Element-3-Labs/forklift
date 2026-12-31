@@ -3,7 +3,8 @@
 // The whole suite (`npm test`) runs in the full run and before a release. A change that can't be placed runs the guards.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
@@ -25,7 +26,7 @@ export const ABOUT = {
   hook: ["small", "release", "release-deploy", "rules"],
   init: ["doctor", "hook", "rules", "update"],
   full: ["chosen-tests", "doctor", "release-publish"],
-  land: ["base", "chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
+  land: ["limit", "limit-publish", "base", "chosen-tests", "follow-in-the-way", "full", "release-publish", "release-sync", "stopped"],
   lanes: ["base", "clean", "follow-in-the-way", "land", "learn", "other-tasks", "prepare", "remove", "reporting", "shells-in-the-way", "small"],
   news: ["coordinate", "hook", "land", "land-together"],
   presets: ["init", "land", "reuse"],
@@ -35,7 +36,8 @@ export const ABOUT = {
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],
   rescue: ["branches", "remove", "transfer"],
-  results: ["base", "chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
+  report: ["limit", "limit-publish", "full", "release-deploy", "release-publish"],
+  results: ["limit", "limit-publish", "base", "chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
   say: ["reporting", "follow", "hook"],
   shell: ["hook"],
   space: ["clean"],
@@ -55,6 +57,7 @@ export function related(changed, all) {
     const name = basename(file).replace(/(\.test)?\.mjs$/, "");
     if (/^test\/.*\.test\.mjs$/.test(file)) add([name], file);
     else if (file === "test/demos.mjs") add(["demo", "demo-pause"], file);
+    else if (file === "test/limits.mjs") add(["limit", "limit-publish"], file);
     else if (file === "site/look.mjs" || file === "src/look-probe.js") add(["look"], file);
     else if (/^src\/.*\.mjs$/.test(file)) {
       const own = [...all.filter((t) => t === name || t.startsWith(`${name}-`)), ...(ABOUT[name] ?? [])];
@@ -70,8 +73,33 @@ export function related(changed, all) {
   return { tests, unknown };
 }
 
-/** The test files that hold these tests, by the names that a run printed. */
-export const holding = (names, texts) => Object.keys(texts).filter((t) => names.some((n) => texts[t].includes(n)));
+/** The test files that hold these tests, by the names that a run printed, or their own. */
+export const holding = (names, texts) => Object.keys(texts).filter((t) => names.some((n) => (Object.hasOwn(texts, n) ? n === t : texts[t].includes(n))));
+
+/** Whether a test is about the change itself: it was changed, or has the name of a changed file. */
+export const closest = (test, changed) => changed.some((f) => [test, test.split("-")[0]].includes(basename(f).replace(/(\.test)?\.mjs$/, "")));
+
+/**
+ * What runs within `limit` seconds, `atOnce` tests at a time: all of `first`, also when they take longer, then the others, the shortest
+ * first, while they fit. `times`: Map(test -> seconds). One that was never measured counts as the slowest that is known.
+ */
+export function plan(tests, { first, times, limit, atOnce }) {
+  const slowest = Math.max(...times.values()); // -Infinity when none is known
+  const usual = (t) => times.get(t) ?? (times.size > 0 ? slowest : Infinity);
+  const places = Array(atOnce).fill(0);
+  const free = () => places.indexOf(Math.min(...places));
+  const now = tests.filter((t) => first.has(t)).sort((a, b) => usual(b) - usual(a));
+  for (const t of now) places[free()] += usual(t);
+  const later = [];
+  for (const t of tests.filter((t) => !first.has(t)).sort((a, b) => usual(a) - usual(b))) {
+    const at = free();
+    if (Math.max(...places, places[at] + usual(t)) <= limit) {
+      places[at] += usual(t);
+      now.push(t);
+    } else later.push(t);
+  }
+  return { now, later };
+}
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 }).trim();
 const lines = (text) => text.split("\n").filter(Boolean);
@@ -110,7 +138,8 @@ function memory(all) {
 async function main(args) {
   const all = readdirSync(join(ROOT, "test")).filter((f) => f.endsWith(".test.mjs")).map((f) => f.replace(".test.mjs", ""));
   const fileOf = (t) => join(ROOT, "test", `${t}.test.mjs`);
-  const { tests, unknown } = related(changedFiles(), all);
+  const changed = changedFiles();
+  const { tests, unknown } = related(changed, all);
   for (const f of unknown) console.log(`Nothing says which tests are about ${f}: the general ones run. Place it in scripts/related.mjs.`);
   const { keyOf, keep } = memory(all);
   // Those that failed in a full run: what passed before that doesn't count for them, what passed since does.
@@ -118,10 +147,22 @@ async function main(args) {
   const again = new Set(holding(lines(failed), Object.fromEntries(all.map((n) => [n, readFileSync(fileOf(n), "utf8")]))));
   for (const t of again) tests.set(t, "failed in the last full run");
   const mark = (t) => keyOf(t, again.has(t) ? failed : "");
-  const passed = args.includes("--force") ? [] : [...tests.keys()].filter((t) => existsSync(mark(t)));
+  // The full run only believes what ran on exactly the same files.
+  const passed = args.includes("--force") || process.env.FORKLIFT_LANE === "full" ? [] : [...tests.keys()].filter((t) => existsSync(mark(t)));
   for (const t of passed) tests.delete(t);
   if (passed.length > 0) console.log(`Passed already on the same files: ${passed.join(", ")}.`);
-  for (const [t, why] of tests) console.log(`  ${t.padEnd(24)} ${why}`);
+  const atOnce = Math.max(1, availableParallelism() - 1); // as `concurrency: true` below
+  const limit = process.env.FORKLIFT_LIMIT ? Number(process.env.FORKLIFT_LIMIT) : Infinity;
+  const times = new Map((process.env.FORKLIFT_TIMES ? lines(readFileSync(process.env.FORKLIFT_TIMES, "utf8")) : []).map((l) => l.split("\t")).filter(([t]) => all.includes(t)).map(([t, s]) => [t, Number(s)]));
+  const { later } = plan([...tests.keys()], { first: new Set([...tests.keys()].filter((t) => again.has(t) || closest(t, changed))), times, limit, atOnce });
+  /** For forklift, when it runs this: `forklift guide choosing-tests` */
+  const report = (...parts) => process.env.FORKLIFT_REPORT && !args.includes("--list") && appendFileSync(process.env.FORKLIFT_REPORT, `${parts.join("\t")}\n`);
+  for (const [t, why] of tests) {
+    const left = later.includes(t);
+    console.log(`  ${t.padEnd(24)} ${why}${left ? " (left for later: over the limit)" : ""}`);
+    report(left ? "later" : "run", t, ...(again.has(t) ? [] : [why]));
+  }
+  for (const t of later) tests.delete(t);
   console.log(`${tests.size} of ${all.length} test files.`);
   if (tests.size === 0 || args.includes("--list")) return;
 
@@ -129,12 +170,18 @@ async function main(args) {
   const [good, bad] = [new Set(), new Set()];
   const nameOf = (e) => basename(e.file ?? "").replace(".test.mjs", "");
   const stream = run({ files: [...tests.keys()].map(fileOf), concurrency: true });
-  stream.on("test:pass", (e) => good.add(nameOf(e)));
+  const took = new Map();
+  stream.on("test:pass", (e) => {
+    good.add(nameOf(e));
+    if (e.nesting === 0) took.set(nameOf(e), (took.get(nameOf(e)) ?? 0) + e.details.duration_ms / 1000);
+  });
   stream.on("test:fail", (e) => bad.add(nameOf(e)));
   stream.compose(spec).pipe(process.stdout);
   await new Promise((resolve, reject) => stream.on("end", resolve).on("error", reject));
   // Not those edited meanwhile: what passed isn't what is there.
   keep([...before].filter(([t, key]) => good.has(t) && !bad.has(t) && mark(t) === key).map(([, key]) => key));
+  for (const t of good) if (!bad.has(t)) report("passed", t, took.get(t).toFixed(1));
+  for (const t of bad) report("failed", t);
   const silent = [...tests.keys()].filter((t) => !good.has(t) && !bad.has(t));
   if (silent.length > 0) console.error(`No test ran in ${silent.join(", ")}.`);
   if (bad.size > 0 || silent.length > 0) process.exitCode = 1;

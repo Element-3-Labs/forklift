@@ -112,7 +112,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `check` | Runs the project's checks, with the tests about the change. `land` does it anyway. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
 | `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--pause`: stops it and keeps its data, `--stop`: stops it and removes what it made) |
-| `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, runs the checks, then moves that one (`--fix`: the repair of a full run that failed) |
+| `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, runs the checks, then moves that one (`--fix`: the repair of a full run that failed). With [`landLimit`](#a-time-limit-for-a-merge), names the tests that it left for the full run |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
 | `look` | Pictures of the demo that runs here, one for each size, and the controls that overlap or leave the screen (`--sizes=desktop,phone,small-phone,phone-landscape`, `--path=/x`; [pictures](#pictures-at-every-size)) |
 | `done` | Says whether the task can end or waits for the person, and what is left (`--no-demo="<why>"`: when the demo would show nothing of the change) |
@@ -142,7 +142,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 
 | Command | What it does |
 | --- | --- |
-| `status` | Who has which worktree, the queue, the last full run, the disk, and what needs attention |
+| `status` | Who has which worktree, the queue, the last full run, the tests that merges left for it, the disk, and what needs attention |
 | `watch` | The state of every worktree, live, in a terminal |
 | `progress` | How far what runs here is (`--all`: in every worktree) |
 | `follow` | A progress line every 25 seconds ([or as you choose](#how-long-an-agent-may-be-silent)), which the person sees, until what runs here ends. When nothing runs for 15 seconds, it says so, and what ended last |
@@ -348,6 +348,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
 | `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see [reporting](#telling-the-person-where-the-work-is) for their names) |
 | `progress` | The most seconds that the person hears nothing from an agent: 60 unless said, at least 30. `false`: no limit ([reporting](#how-long-an-agent-may-be-silent)) |
+| `landLimit` | The seconds that the checks of a merge into a release may take, such as 120. The project's test command then leaves what doesn't fit for the full run before the release is published ([a time limit](#a-time-limit-for-a-merge)). Without it, everything that was chosen runs. Versions of forklift before 0.4.1 refuse this setting: update everybody first |
 | `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
 | `transfer` | What `forklift export` can't find or tell by itself ([another computer](#moving-to-another-computer)) |
 | `tasks` | See below |
@@ -519,6 +520,8 @@ Programs outlive the folder they were started in. `forklift status` lists those 
 - **What failed in a full run is run again by every check** until its repair lands with `--fix`. Its names are in `FORKLIFT_FAILED`, one on
   each line: the command that chooses the tests adds them to its choice. When a check fails on one of them, forklift says that the
   branch is most likely not the cause, and lists apart what fails only here.
+- **A merge into a release can have a time limit** (`landLimit`). Tests that don't fit are left for later, by name, and never count as passed: the release is
+  published only once each of them passed on its exact commit ([a time limit](#a-time-limit-for-a-merge)).
 - **Don't repeat the same work.** While coding, run the tests of what you touch, by name. The wide check runs once, when merging: `land` does it, so
   don't run `forklift check` before, nor just before showing the demo. It is there for when the person asks, or to look for what a merge refused.
 - **A shared element** (core module, component used everywhere, style, lock file) needs more than its own tests: a few
@@ -790,6 +793,9 @@ and moves the target only if everything passed. Until then nobody else lands. Be
 - Small branches land quickly. Land a part as soon as it is useful alone, rather than a week of work at once.
 - No merge commits: the branch's commits are placed on top of main, one after the other. Only main itself is merged, into a release.
 - `land` works on this computer only, and pushes nothing.
+
+With `landLimit` in `forklift.json`, a merge into a release says which tests it left for later: `12 tests picked, 5 run, 7 left for the release: queue, radio, …`
+([a time limit](#a-time-limit-for-a-merge)).
 
 It never runs the whole suite, and what passed already on the same files isn't run again. After it, nothing is left to run: everything runs before a release is published.
 
@@ -1322,6 +1328,7 @@ shared module.
   `forklift check` before it, nor just before showing the demo.
 - Never run the whole suite: only the tests about your change, and those that failed. Everything runs before a release is published
   (`forklift release publish`), or when the person asks for it (`forklift full`). Never start or ask for a full run after a merge.
+- When `land` says that tests are left for the release, tell the person which ones, in one line. They are not passed, and not yours to run now.
 - Merge with `forklift land`, never by hand. It tests your branch on top of the one it goes to, then moves that one. After a conflict or a
   failure, repair in your worktree and land again.
 - When another branch is being merged, `land` waits, takes in what came, checks, and merges after: let it, and tell the person who merges. When
@@ -1612,6 +1619,84 @@ What keeps this correct:
 - The full suite only skips what passed on **exactly** the same code. It is the check on the picker,
   so it can't rely on the picker.
 - Provide `--force`.
+
+### A time limit for a merge
+
+A small change to a central file can ask for many slow tests. `"landLimit": 120` in `forklift.json` gives the checks of a merge into a release 120 seconds, all
+together, without the time that they wait for their turn. Forklift can't choose the tests: the project's command does, and tells forklift what it did.
+
+**What forklift gives to the command**
+
+| Variable | What it holds |
+| --- | --- |
+| `FORKLIFT_LIMIT` | The seconds that are left for this command: the limit, less what earlier checks took and what later ones usually take. Empty: no limit, run everything that was chosen |
+| `FORKLIFT_TIMES` | A file with the usual time of each test, `<test>⇥<seconds>` on each line, learned from the reports. Empty the first time |
+| `FORKLIFT_REPORT` | A file to add lines to. It is always there, also without a limit |
+| `FORKLIFT_FAILED` | As always: tests that have to run, one on each line, with the names that the command reported or that the tool printed |
+
+**What the command reports.** One fact on a line, its parts separated by a tab (`⇥`), so that any language can write it:
+
+```text
+run⇥<test>⇥<changed file>…        it was chosen and runs, because of these changed files
+later⇥<test>⇥<changed file>…      it was chosen and doesn't run now
+passed⇥<test>⇥<seconds>           it passed, now, on these files, and took this long
+failed⇥<test>⇥<seconds>
+```
+
+- Write `run` and `later` before the first test starts, and `passed` as each one ends. The files and the seconds may be left out.
+- A test has the same name in every command of the project, and two tests never share one: a name that passed counts as that test.
+- Never write `passed` for a test that was skipped, or that only passed when tried again.
+- A command that reports nothing works as before: all that it chose runs, whatever the limit.
+
+**What the command does with the limit**
+
+1. **Always run the closest tests, also when they take longer than the limit**: those changed in the branch, those named after a changed file, those in `FORKLIFT_FAILED`.
+2. Then the others, the shortest first, while they fit. Count how many run at once, and the time to start servers.
+3. Report the rest as `later`. A test that was never measured counts as the slowest that is known.
+4. Never stop a test that runs because the time is over.
+
+```js
+// tests: names. first: Set of the closest ones. times: Map(name -> seconds). limit: seconds, or Infinity. atOnce: how many run side by side.
+export function plan(tests, { first, times, limit, atOnce }) {
+  const slowest = Math.max(...times.values());
+  const usual = (t) => times.get(t) ?? (times.size > 0 ? slowest : Infinity);
+  const places = Array(atOnce).fill(0);
+  const free = () => places.indexOf(Math.min(...places));
+  const now = tests.filter((t) => first.has(t)).sort((a, b) => usual(b) - usual(a));
+  for (const t of now) places[free()] += usual(t);
+  const later = [];
+  for (const t of tests.filter((t) => !first.has(t)).sort((a, b) => usual(a) - usual(b))) {
+    const at = free();
+    if (Math.max(...places, places[at] + usual(t)) <= limit) {
+      places[at] += usual(t);
+      now.push(t);
+    } else later.push(t);
+  }
+  return { now, later };
+}
+
+const { FORKLIFT_LIMIT, FORKLIFT_TIMES, FORKLIFT_REPORT } = process.env;
+const lines = (file) => (file ? readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
+const report = (...parts) => FORKLIFT_REPORT && appendFileSync(FORKLIFT_REPORT, `${parts.join("\t")}\n`);
+
+const times = new Map(lines(FORKLIFT_TIMES).map((l) => l.split("\t")).map(([t, s]) => [t, Number(s)]));
+const limit = FORKLIFT_LIMIT ? Number(FORKLIFT_LIMIT) - SECONDS_TO_START_SERVERS : Infinity;
+const { now, later } = plan([...chosen.keys()], { first, times, limit, atOnce }); // chosen: Map(test -> changed files), from the picker
+for (const t of now) report("run", t, ...chosen.get(t));
+for (const t of later) report("later", t, ...chosen.get(t));
+// Run `now`. For each test that ended: report("passed", name, seconds), or report("failed", name, seconds).
+```
+
+**What forklift does with it**
+
+- `land` says it in one line, and `forklift status` lists what waits until a full run passed on a commit that has it.
+- `forklift release publish` and `forklift full` give no limit. Each test that waits must then be reported as `passed`, on the commit to publish. For one that isn't, forklift
+  runs the command that left it once more, with its name in `FORKLIFT_FAILED` and nothing changed since `FORKLIFT_BASE`. Let the command of the full run report too, and
+  this second run is not needed. In a full run (`FORKLIFT_LANE` is `full`), skip nothing that passed before unless it was on exactly the same files.
+- When nothing shows that a waiting test passed, nothing is published, and forklift names it.
+- **The limit is ignored for a merge into main, and with `"flow": false`**: nothing would run the rest before main is used. `land` says so. `forklift deploy` refuses
+  when main holds a test that still waits, which only happens after a merge by hand.
+- A run that left tests is not remembered as passed. A command that leaves tests when it got no limit fails.
 
 ### Building it
 

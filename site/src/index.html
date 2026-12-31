@@ -91,7 +91,7 @@
 <section class="feature full" id="merges">
   <div class="say">
     <h2>Merges in turn</h2>
-    <p>Each branch waits for its turn, is put on top of the latest version and checked there, with the tests about its change. When it fails, nothing moves. Agents that work on the same files hear of each merge.</p>
+    <p>Each branch waits for its turn, is put on top of the latest version and checked there, with the tests about its change. A time limit can leave the slowest of them for the release, which isn't published before they pass. When a check fails, nothing moves. Agents that work on the same files hear of each merge.</p>
     <pre class="cmd"><code>forklift land --to=release/1.2.0</code></pre>
   </div>
   <figure class="land">

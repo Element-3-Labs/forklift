@@ -24,7 +24,7 @@ export function setup(t, more = {}) {
   const log = join(base, "runs");
   writeFileSync(log, "");
   const env = {
-    ...process.env, HOME: home, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_BASE: "", FORKLIFT_FAILED: "", FORKLIFT_LAST: "", FORKLIFT_NOTIFY: "off", FORKLIFT_REFRESH: "off", LOG: log,
+    ...process.env, HOME: home, FORKLIFT_CACHE: join(base, "cache"), FORKLIFT_CONFIG: join(base, "config"), FORKLIFT_HELD: "", FORKLIFT_RUN: "", FORKLIFT_BASE: "", FORKLIFT_FAILED: "", FORKLIFT_LAST: "", FORKLIFT_LIMIT: "", FORKLIFT_REPORT: "", FORKLIFT_TIMES: "", FORKLIFT_NOTIFY: "off", FORKLIFT_REFRESH: "off", LOG: log,
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null",
   };
   const plain = (cwd, command, ...args) => spawnSync(command, args, { cwd, env, encoding: "utf8" });
