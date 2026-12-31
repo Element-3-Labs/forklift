@@ -1029,7 +1029,7 @@ An agent that waits for a command says nothing, and one that works may forget to
   with `🦺 <branch>` as its description, which is the title above each line.
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
   failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, end your turn without
-  writing anything: no dot, no other mark. Where the person
+  writing anything. If you are sent back to write something, say in a few words what comes next, never a dot or another lone mark. Where the person
   doesn't see these lines, in another tool, pass them on instead.
   It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
@@ -1217,7 +1217,7 @@ shared module.
   (`__about n min left__`, or that it isn't known), and never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
   say so and how long it takes. Run `check`, `land`, `full` and other long commands in the background,
   follow them with `forklift follow` (Monitor tool in Claude Code, described as `🦺 <branch>`). The person sees its lines: never repeat them, and when one
-  wakes you and you have nothing to add, write nothing at all, not even a dot. Only where they aren't shown, pass them on.
+  wakes you and you have nothing to add, write nothing; if you must, a few words on what comes next, never a lone dot. Only where they aren't shown, pass them on.
 - Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
   comes next. Pass on the lines that begin with 🦺 as they are.
 - Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its
