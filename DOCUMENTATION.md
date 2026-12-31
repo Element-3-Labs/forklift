@@ -114,6 +114,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--pause`: stops it and keeps its data, `--stop`: stops it and removes what it made) |
 | `land --to=<branch>` | Once the person agreed: waits its turn, puts the branch on top of that release or main, runs the checks, then moves that one (`--fix`: the repair of a full run that failed) |
 | `give` | Gives the worktree back, and removes its merged branch, also on the server (`--keep`: with its branch not merged) |
+| `look` | Pictures of the demo that runs here, one for each size, and the controls that overlap or leave the screen (`--sizes=desktop,phone,small-phone,phone-landscape`, `--path=/x`; [pictures](#pictures-at-every-size)) |
 | `done` | Says whether the task can end or waits for the person, and what is left (`--no-demo="<why>"`: when the demo would show nothing of the change) |
 
 **Releases and branches**
@@ -332,7 +333,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | --- | --- |
 | `main` | The main branch |
 | `flow` | `false`: without [releases, names of branches and validation](#branches-releases-and-deploys). Any name is accepted, and `forklift land` merges into main |
-| `demo` | The program that shows a result to the person ([demo](#showing-the-result)): `run`, the `url` where it answers (`http://localhost:$FORKLIFT_PORT` unless you say otherwise), `clean`, which removes the data it made once the task is merged, and `wait`, the seconds it may take to answer (120) |
+| `demo` | The program that shows a result to the person ([demo](#showing-the-result)): `run`, the `url` where it answers (`http://localhost:$FORKLIFT_PORT` unless you say otherwise), `clean`, which removes the data it made once the task is merged, `wait`, the seconds it may take to answer (120), and `look`, the script that takes its [pictures](#pictures-at-every-size) |
 | `folder` | Where the worktrees are, ignored by git |
 | `worktrees` | How many tasks at once. Landing and the full run have one more each |
 | `places` | How many heavy tasks run at once |
@@ -682,7 +683,8 @@ The person tries a task before it is merged. They open an address, and nothing e
 commands to type.**
 
 1. **Start it**: `forklift demo`, in the task's worktree. It waits until the program answers, prints the address, and returns; the program goes on.
-2. **Look at it first**: open the address, sign in, go to what changed. What the person finds broken in ten seconds, the agent finds too.
+2. **Look at it first**: `forklift look` gives [a picture for each size](#pictures-at-every-size), or open the address, sign in, go to what changed. What the person finds broken in ten
+   seconds, the agent finds too.
 3. **Give it**: the address (of the page that changed, when there is one), how to sign in, and what to look at, in a few lines. `forklift done` refuses while the
    demo doesn't run.
 4. **They want changes**: the demo stays. Make them, and tell the person to try again at the same address, on the same data. Most development
@@ -716,8 +718,53 @@ at the same address.
   `check` stops the demo while they run and starts it again on the same data; the person's address doesn't answer meanwhile. Before such a command that you run
   yourself: `forklift demo --pause`, then `forklift demo`. Leave out the tests that have ports and folders of their own.
 - **Only on this computer**: listen on `localhost`. Another device or the internet is for the person to ask.
+- **`look` takes the pictures** for `forklift look`, as below.
 
 A static site needs one line: `"run": "npx vite --port $FORKLIFT_PORT --strictPort"`. A mobile or desktop application often has a web version that shows most changes.
+
+### Pictures at every size
+
+`forklift look` opens the demo that runs, saves one picture for each size, prints where they are, and names the controls that overlap or leave the screen:
+
+```
+$ forklift look --sizes=desktop,small-phone --path=/songs
+desktop 1440x900: /project/.git/forklift/look/lane-1/desktop.png
+  15 controls, none overlaps or leaves the screen
+small-phone 375x667: /project/.git/forklift/look/lane-1/small-phone.png
+  ! button "New" and button "Queue" overlap by 75x27 px
+```
+
+Without `--sizes`: desktop (1440x900), phone (390x844), small-phone (375x667) and phone-landscape (844x390). `--sizes=1024x768` is a size too. Look at the pictures all the same: only the
+places of controls are compared, where the page is at first.
+
+forklift knows no browser tool. The project says once how its app is opened, with the tool that it has: `"look": "node scripts/look.mjs"` in `demo`. With Playwright:
+
+```js
+import { chromium } from "playwright";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const { FORKLIFT_LOOK_URL: url, FORKLIFT_LOOK_SIZES: sizes, FORKLIFT_LOOK_OUT: out, FORKLIFT_LOOK_PROBE: probe } = process.env;
+const browser = await chromium.launch();
+try {
+  for (const [, name, width, height] of sizes.matchAll(/(\S+)=(\d+)x(\d+)/g)) {
+    // A new context each time: nothing that the app saved for one size changes the next.
+    const page = await (await browser.newContext({ viewport: { width: Number(width), height: Number(height) } })).newPage();
+    await page.goto(url); // sign in here, and prepare what the app shows
+    await page.locator("main").waitFor(); // what is only there once the app is ready, after any splash screen
+    await page.screenshot({ path: `${out}/${name}.png` });
+    writeFileSync(`${out}/${name}.json`, JSON.stringify(await page.evaluate(readFileSync(probe, "utf8"))));
+  }
+} finally {
+  await browser.close();
+}
+```
+
+- `FORKLIFT_LOOK_URL` is the address with `--path`, `FORKLIFT_LOOK_SIZES` is like `phone=390x844 500x300=500x300`, `FORKLIFT_LOOK_OUT` is the empty folder for `<size>.png` and
+  `<size>.json`, and `FORKLIFT_LOOK_PROBE` is a file of JavaScript that gives the controls once it is run in the page. Without the `.json`, forklift says that overlaps weren't checked.
+- **Wait for something that is only there when the app is ready**, not for a time: a splash screen makes a fine picture too. If the app saves its state, prepare it after that, or in a way
+  that the app doesn't write over.
+- It fails, with what the script said, when the demo doesn't run, the script fails, a picture is missing, or the app isn't ready after 120 seconds (`wait` of `demo`).
+- The pictures are in `.git`, never committed. The next look replaces them, and they go with the demo.
 
 **In the main checkout** too: a quick change that is not committed there is shown before the session ends. `forklift done` asks for the demo, then for the
 person's answer. Once they agreed, `forklift demo --stop`, and the change goes in through a task.
@@ -1295,7 +1342,7 @@ shared module.
 - When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`. One that is old or never ran is normal.
 - To remove a worktree that forklift didn't make: `forklift remove <worktree>`, which saves its work first; never
   `git worktree remove --force`. `forklift rescue` brings saved work back.
-- The person never types a command to see a result. Start it yourself with `forklift demo`, open it to see that it works, and give them the
+- The person never types a command to see a result. Start it yourself with `forklift demo`, see that it works (`forklift look` gives pictures at several sizes), and give them the
   address, how to sign in and what to look at. No `demo` in `forklift.json`: set it up (`forklift guide demo`). Nothing to open (a library, a
   command): run it yourself, and show what came out. The demo shows nothing of this change: `forklift done --no-demo="<why>"`, and tell them why.
 - Take ports and a database name from `forklift env` when you start servers by hand.
@@ -1367,7 +1414,7 @@ The person called this change minor or quick. For this task, these rules replace
 
 - Change what was asked, in the worktree that `forklift take` gave, and nothing beside it.
 - Run the test of the thing that you change, by name, and no other: `forklift land` runs the checks.
-- Look at the result once, commit, and start `forklift demo`. Nothing to see there: `forklift done --no-demo="<why>"`.
+- Start `forklift demo`, look at the result once (`forklift look`), and commit. Nothing to see there: `forklift done --no-demo="<why>"`.
 - Run `forklift done`, then write one short message: what changed, the address with what to look at, and the line that `done` prints.
 - No progress bars, no `forklift steps`, no table of times. Before that message, say only what the person must know: something failed, it takes longer
   than they expect, or they have to decide.

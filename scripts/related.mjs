@@ -20,7 +20,7 @@ export const ABOUT = {
   ci: ["release-ci"],
   events: ["learn", "reporting", "stats", "times"],
   guide: ["small", "hook", "init", "rules", "update"],
-  demo: ["demo", "demo-pause", "tasks"],
+  demo: ["look", "demo", "demo-pause", "tasks"],
   doctor: ["deploys-unmade", "doctor", "chosen-tests", "demo"],
   hook: ["small", "release", "release-deploy", "rules"],
   init: ["doctor", "hook", "rules", "update"],
@@ -55,6 +55,7 @@ export function related(changed, all) {
     const name = basename(file).replace(/(\.test)?\.mjs$/, "");
     if (/^test\/.*\.test\.mjs$/.test(file)) add([name], file);
     else if (file === "test/demos.mjs") add(["demo", "demo-pause"], file);
+    else if (file === "site/look.mjs" || file === "src/look-probe.js") add(["look"], file);
     else if (/^src\/.*\.mjs$/.test(file)) {
       const own = [...all.filter((t) => t === name || t.startsWith(`${name}-`)), ...(ABOUT[name] ?? [])];
       if (own.length === 0) unknown.push(file);

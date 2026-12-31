@@ -10,7 +10,7 @@
   },
   "check": ["site", "related"],
   "full": ["site", "test"],
-  "demo": { "run": "node site/serve.mjs --port=$FORKLIFT_PORT" },
+  "demo": { "run": "node site/serve.mjs --port=$FORKLIFT_PORT", "look": "node site/look.mjs" },
   "transfer": {
     "skip": ["~/.tauri"],
     "secrets": {

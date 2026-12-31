@@ -2,7 +2,7 @@
 // the task, on its own ports, until the task is merged or given back; the command that starts it doesn't stay. The person
 // may come back to it as often as they want: what it made (`clean`) only goes once they agreed.
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { laneState, save } from "./lanes.mjs";
@@ -18,7 +18,10 @@ export function demoOf(p, name) {
   return demo && born(demo.pid) === demo.born ? demo : null;
 }
 
-const answers = async (url) => {
+/** Where `forklift look` puts the pictures of this checkout: never committed. */
+export const lookFolder = (p, name) => join(p.state, "look", name);
+
+export const answers = async (url) => {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: "manual" });
     await r.body?.cancel();
@@ -115,6 +118,7 @@ export function pausing(p, at) {
  */
 export async function endDemo(p, name) {
   const stopped = await stopDemo(p, name);
+  rmSync(lookFolder(p, name), { recursive: true, force: true });
   const here = join(p.root, p.settings.folder, name);
   if (name === "main" || !laneState(p, name).demoLeft) return stopped ? "The demo is stopped." : "";
   const { demo } = settings(here);

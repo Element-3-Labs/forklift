@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { failedBefore, failing, fullLine } from "../src/full.mjs";
 import { full, fullLog, land } from "../src/land.mjs";
+import { look } from "../src/look.mjs";
 import { heard, merging, whoMerges } from "../src/news.mjs";
 import { describe, empty, FULL, give, isSmall, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { comparedWith, contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
@@ -56,6 +57,9 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      address; it runs until the task is merged (--restart: on the same data, when it doesn't follow
                      your changes by itself; --pause: stops it and keeps its data, for what can't run beside it;
                      --stop: stops it and removes what it made)
+  look               pictures of the demo that runs here, one for each size, and the controls that overlap or leave the screen
+                     (--sizes=desktop,phone,small-phone,phone-landscape or <width>x<height>, --path=/x); the project's
+                     script does the browser's part ("look" of "demo" in forklift.json)
   land --to=<branch> once the person agreed: waits its turn, puts this branch on top of that release or main,
                      runs the checks, then moves that one (--fix: the repair of a full run that failed)
   full [--force]     every check on the open release or main, after everyone else's work: only when the person asks, since
@@ -117,7 +121,7 @@ const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
 const known = { take: ["--small"], rules: ["--all"], give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"], release: ["--push"] };
 // Options with a value.
-const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=", export: "--password-file=", import: "--password-file=", release: "--deploy=" };
+const VALUES = { look: ["--sizes=", "--path="], take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=", export: "--password-file=", import: "--password-file=", release: "--deploy=" };
 // After these, whoever ran them hears that the disk runs low.
 const ASKING = ["take", "give", "check", "run", "land"];
 
@@ -195,7 +199,7 @@ async function main() {
     return;
   }
   if (!command || ["help", "--help", "-h"].includes(command)) return console.log(HELP);
-  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !(VALUES[command] && a.startsWith(VALUES[command]) && (command !== "stats" || /^--days=\d+$/.test(a))));
+  const odd = rest.find((a) => a.startsWith("-") && !known[command]?.includes(a) && !([VALUES[command] ?? []].flat().some((v) => a.startsWith(v)) && (command !== "stats" || /^--days=\d+$/.test(a))));
   if (command === "full" && odd === "--due") throw new Refused("There is no --due any more: everything runs when a release is published, or when the person asks (forklift full). A project that wants it at fixed times starts forklift full itself.");
   if (odd) throw new Refused(`"${odd}" is not an option of ${command}.`);
   const words = rest.filter((a) => !a.startsWith("-"));
@@ -319,6 +323,11 @@ async function main() {
       const d = await startDemo(p, p.here);
       console.log(`${d.again ? "Runs already" : "Ready"}: ${d.url}`);
       return console.error(`Its log: ${d.log}. Give the person this address yourself, with what to look at and how to sign in: never a command to type. It stays while they try and answer, and goes when the task is merged or given back. After changes that it doesn't show by itself: forklift demo --restart.`);
+    }
+    case "look": {
+      if (words.length > 0) throw new Refused("forklift look [--sizes=desktop,phone,small-phone,phone-landscape] [--path=/x]");
+      console.log((await look(p, { sizes: valueOf("--sizes"), path: valueOf("--path") })).said);
+      return console.error("Look at each picture before you show the demo: only the places of controls were compared.");
     }
     case "release": {
       const [what, name] = words;
