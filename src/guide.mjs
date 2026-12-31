@@ -23,7 +23,7 @@ function sections() {
   return new Map([...found].map(([t, lines]) => [t, lines.join("\n").trim()]));
 }
 
-/** The blocks of code in the section about the rules: what is copied into a project, the rules, and those about the branches (`flow`). */
+/** The blocks of code in the section about the rules: what is copied into a project, the rules, those about the branches (`flow`), and those of a minor change. */
 const blocks = () => [...sections().get("agent-rules").matchAll(/^```markdown\n([\s\S]*?)\n```$/gm)].map((m) => m[1]);
 
 /** What `forklift init` writes in a project: where the rules are, and those that hold even for who doesn't read them. */
@@ -39,9 +39,10 @@ function paced(text, progress) {
   return text.replace(SILENT, limit === null ? "Before" : `Never stay silent for more than about ${seconds(remind)}, ${seconds(limit)} at the very most: before`);
 }
 
-/** The rules for agents, always those of this version (`forklift rules`). */
-export function rules({ flow = true, progress = null } = {}) {
-  const [, whole, branches] = blocks();
+/** The rules for agents, always those of this version (`forklift rules`). `small`: for the worktree of a minor change. */
+export function rules({ flow = true, progress = null } = {}, small = false) {
+  const [, whole, branches, minor] = blocks();
+  if (small) return flow ? minor : minor.replace(/^- Nothing is merged before.*\n( {2}.*\n)*/m, "- Then `forklift land`, `forklift give` and `forklift done`.\n");
   const all = paced(whole, progress);
   return flow ? `${all}\n\n${branches}` : all;
 }

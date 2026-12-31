@@ -150,7 +150,7 @@ export async function warm(p, name) {
 const only = (p) => turn(join(p.state, "lanes", "lock"), { expected: 1, every: 50 });
 
 /** Takes a free lane for `branch`, made from the release or main (`from`) unless it exists. Returns its folder. */
-export async function take(p, branch, { from } = {}) {
+export async function take(p, branch, { from, small = false } = {}) {
   const { main } = p.settings;
   if (tryGit(p.root, "check-ref-format", "--branch", branch) === null || branch === main)
     throw new Refused(`"${branch}" can't be the name of a task's branch.`);
@@ -165,6 +165,12 @@ export async function take(p, branch, { from } = {}) {
     const free = await only(p);
     try {
       const used = openAt(p.root, branch);
+      // The person may say only halfway that it is minor.
+      const mine = used && small && names(p).find((n) => laneState(p, n).branch === branch && existsSync(laneFolder(p, n)) && realpathSync(laneFolder(p, n)) === realpathSync(used));
+      if (mine) {
+        save(p, mine, { small });
+        return realpathSync(used);
+      }
       if (used) throw new Refused(`${branch} is already open in ${used}.`);
       const tip = tipOf(p);
       // A ready one, then the one being updated, then the one given back last, which has the freshest builds. A new one is made when none is left.
@@ -198,7 +204,7 @@ export async function take(p, branch, { from } = {}) {
         console.error(`${name} ${isReady(p, name, tip) ? "is ready" : "is brought up to date"}, for ${branch}${base ? `, from ${base}` : ""}.`);
         if (exists) git(dir, "switch", "-q", branch);
         else git(dir, "switch", "-q", "--no-track", "-c", branch, base);
-        save(p, name, { branch, base, takenAt: Date.now(), last: null, asked: null, warming: null, ready: null, unready: null });
+        save(p, name, { branch, base, small, takenAt: Date.now(), last: null, asked: null, warming: null, ready: null, unready: null });
         forget(p, name);
       }
     } finally {
@@ -214,6 +220,9 @@ export async function take(p, branch, { from } = {}) {
   await install(p, name, dir);
   return dir;
 }
+
+/** Whether the task of this worktree is a minor change (`take --small`): the rules and the hooks then ask for less. `land` doesn't. */
+export const isSmall = (p) => p.here !== p.root && laneState(p, basename(p.here)).small === true;
 
 /** The lane that a folder is in. */
 export function laneAt(p, here) {

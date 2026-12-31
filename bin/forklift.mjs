@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { failedBefore, failing, fullLine } from "../src/full.mjs";
 import { full, fullLog, land } from "../src/land.mjs";
 import { heard, merging, whoMerges } from "../src/news.mjs";
-import { describe, empty, FULL, give, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
+import { describe, empty, FULL, give, isSmall, laneAt, laneState, remove, removeAll, save, startWarming, take, unfinished, warm } from "../src/lanes.mjs";
 import { comparedWith, contains, dropBranches, keepClean, list, releases, working } from "../src/branches.mjs";
 import { demoName, demoOf, endDemo, NONE, startDemo, stopDemo } from "../src/demo.mjs";
 import { doctor, fails } from "../src/doctor.mjs";
@@ -40,12 +40,14 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      these, also the projects inside a folder (--commit: and commits them)
   doctor             compares this project with the guidelines, and says what to do
   rules              the rules for agents in this project, always those of this version; when the shell doesn't find a program
-                     of the project that is in a usual folder, also the line that adds it to the PATH
+                     of the project that is in a usual folder, also the line that adds it to the PATH. In the worktree of a
+                     minor change (take --small): the short ones (--all: all of them)
   guide [topic]      the guidelines (forklift guide: the list)
   help [command]     this list, or its part about one command; <command> --help says the same, and runs nothing
 
   take <branch>      a free worktree for feature/<name>, from the open release, or fix/<name>, from main
-                     (--from=<branch>: from that one); prints its folder
+                     (--from=<branch>: from that one); prints its folder. --small: the person called it minor or quick, so the
+                     rules and hooks ask for less there (also for a branch that is open already); land checks the same
   give [--keep]      gives this worktree back, and removes its merged branch, also on the server
                      (--keep: with its branch not merged)
   check              the project's checks, here; what passed on the same code isn't run again
@@ -112,7 +114,7 @@ const helpOf = (command) => HELP.split(/\n(?= {2}\S)/).slice(1).map((l) => l.tri
 
 const [command, ...rest] = process.argv.slice(2);
 const has = (flag) => rest.includes(flag);
-const known = { give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"], release: ["--push"] };
+const known = { take: ["--small"], rules: ["--all"], give: ["--keep"], land: ["--fix"], demo: ["--stop", "--restart", "--pause"], deploy: ["--force"], full: ["--force"], clean: ["--now", "--all", "--programs"], init: ["--hooks", "--no-hooks", "--clean", "--keep"], remove: ["--ignored"], rescue: ["--drop"], progress: ["--all"], space: ["--later"], update: ["--commit"], export: ["--look"], import: ["--replace"], release: ["--push"] };
 // Options with a value.
 const VALUES = { take: "--from=", land: "--to=", stats: "--days=", ideas: "--seen=", done: "--no-demo=", export: "--password-file=", import: "--password-file=", release: "--deploy=" };
 // After these, whoever ran them hears that the disk runs low.
@@ -198,7 +200,7 @@ async function main() {
   if (command === "guide") return console.log(guide(words[0]));
   if (command === "rules") {
     const p = project();
-    return console.log([rules(p.settings), pathLine(p.here, p.settings)].filter(Boolean).join("\n\n"));
+    return console.log([rules(p.settings, isSmall(p) && !has("--all")), pathLine(p.here, p.settings)].filter(Boolean).join("\n\n"));
   }
   if (command === "dev") {
     if (words.length > 1 || !["on", "off", undefined].includes(words[0])) throw new Refused("forklift dev [on|off]");
@@ -250,9 +252,10 @@ async function main() {
     case "take": {
       if (words.length !== 1) throw new Refused("Name the branch: forklift take <branch>");
       const start = Date.now();
-      const dir = await take(p, words[0], { from: valueOf("--from") });
+      const dir = await take(p, words[0], { from: valueOf("--from"), small: has("--small") });
       note(p, { kind: "take", seconds: (Date.now() - start) / 1000 });
       if (developing()) console.error('Forklift is developed here: when something gets in your way that it could prevent, note it at once: forklift trouble "<what>"');
+      if (has("--small")) console.error(`A minor change, so for this task these rules replace the others:\n\n${rules(p.settings, true)}\n`);
       return void process.stdout.write(`${dir}\n`); // as it is: cd "$(forklift take …)"
     }
     case "give": {
@@ -455,8 +458,8 @@ async function main() {
       const times = () => {
         const s = p.here === p.root ? {} : laneState(p, basename(p.here));
         const branch = s.branch ?? s.last?.branch;
-        // Until it was given back: the time after that is nobody's.
-        if (branch && s.takenAt) console.error(`Show the person, above the last lines:\n\n${taskTimes(p, branch, s.takenAt, s.branch ? Date.now() : s.givenAt)}\n`);
+        // Until it was given back: the time after that is nobody's. A minor change ends with one short message.
+        if (!isSmall(p) && branch && s.takenAt) console.error(`Show the person, above the last lines:\n\n${taskTimes(p, branch, s.takenAt, s.branch ? Date.now() : s.givenAt)}\n`);
       };
       for (const n of u.notes) console.log(`${n}\n`);
       const why = valueOf("--no-demo");
@@ -503,7 +506,7 @@ When these files are not yours: forklift done --no-demo="not my files".`);
         times();
         console.log("🙋 **WAITING FOR VALIDATION**");
         return console.error(`
-Before that line: say what changed, ${demo ? `where to try it (${demo.url}, how to sign in, what to look at)` : "what you saw when you ran it"} and what ran with its result.${demo ? "" : why ? `\nSay also that no demo runs, and why: ${why}` : `\n${NONE}`}
+Before that line${isSmall(p) ? ", in one short message" : ""}: say what changed, ${demo ? `where to try it (${demo.url}, how to sign in, what to look at)` : "what you saw when you ran it"} and what ran with its result.${demo ? "" : why ? `\nSay also that no demo runs, and why: ${why}` : `\n${NONE}`}
 Then ask where to merge it: ${where || "no release is open, so ask whether to create one"}.
 Only once they agreed: forklift land --to=<branch>. Until then the worktree and the demo stay as they are. If they want changes: make them, then show the same address again.`);
       }

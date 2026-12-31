@@ -6,7 +6,7 @@ import { basename, resolve } from "node:path";
 import { kind, releases, releasesElsewhere, remoteOf, serverOf, targets } from "./branches.mjs";
 import { demoName, demoOf } from "./demo.mjs";
 import { rules } from "./guide.mjs";
-import { laneState, unfinished } from "./lanes.mjs";
+import { isSmall, laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
@@ -163,11 +163,13 @@ function silence(input, now) {
   if (!(said || asked)) return null;
   const since = now - Math.max(said?.at ?? 0, asked);
   const p = project(input.cwd);
-  const { remind } = pace(p.settings);
-  if (remind === null || since < remind * 1000) return null;
+  const { limit, remind } = pace(p.settings);
+  const small = isSmall(p);
+  if (remind === null || since < (small ? limit * 3 : remind) * 1000) return null;
   const active = running(p);
   // The person sees the lines of `forklift follow`: the agent would only say them again.
   if (active.length > 0 && isShown(p)) return null;
+  if (small) return `The person has heard nothing for ${Math.round(since / 1000)} seconds, and this is a minor change. If it takes longer than they expect, say why in one sentence, without a progress bar.`;
   const lines = active.map((r) => drawn(r, { branch: r.branch }));
   return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress bar before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : `, a █ for each 5% of 20 cells:\n🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)${BREAK}about n min left`}`;
 }
@@ -191,7 +193,7 @@ export function hook(input, now = Date.now()) {
   if (event === "SessionStart") {
     const p = project(input.cwd);
     // Also after a summary of the conversation, which may have lost them.
-    const parts = [`These are the rules of this project, as \`forklift rules\` prints them:\n\n${rules(p.settings)}`];
+    const parts = [`These are the rules of this project, as \`forklift rules\` prints them:\n\n${rules(p.settings, isSmall(p))}`];
     // Its own commands run in another shell than this hook, and may find neither forklift nor the project's tools.
     const lacks = addForAgent(p.here) ? "" : pathLine(p.here, p.settings, beforeHook(process.env.PATH ?? ""));
     if (lacks) parts.push(lacks);

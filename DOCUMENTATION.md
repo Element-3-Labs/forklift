@@ -100,7 +100,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `init --no-hooks` | Sets up without the hooks for Claude Code |
 | `update [folder]...` | Refreshes what is copied into every project (where the rules are, the hooks), or into these (`--commit`: and commits them) |
 | `doctor` | Compares the project with the guidelines, and says what to do. `✗` is to be repaired; `!` is advice about speed, and doesn't make the command fail. In a worktree, the settings are those of its branch |
-| `rules` | Prints the rules for agents in this project, always those of the installed version. When the shell lacks a program of the project that is in a usual folder: also the line that adds it |
+| `rules` | Prints the rules for agents in this project, always those of the installed version. When the shell lacks a program of the project that is in a usual folder: also the line that adds it. In the worktree of a [minor change](#a-minor-change): the short ones (`--all`: all of them) |
 | `guide [topic]` | The list of guides, or one of them |
 
 **A task**
@@ -108,6 +108,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | Command | What it does |
 | --- | --- |
 | `take <branch>` | Gives a free worktree, on that branch if it exists or on a new one: `feature/<name>` from the open release, `fix/<name>` from main (`--from=<branch>`: from that one); prints its folder, and names the other open tasks with what they change |
+| `take <branch> --small` | The same for a change that the person called minor or quick, also for a branch that is open already: [less is asked there](#a-minor-change) |
 | `check` | Runs the project's checks, with the tests about the change. `land` does it anyway. What passed on the same code isn't run again |
 | `run <task>...` | Runs these tasks of `forklift.json`. In the worktree of a task, not those that only `full` names |
 | `demo` | Starts the program that shows the result to the person, and prints its address. It runs until the task is merged (`--restart`: on the same data, `--pause`: stops it and keeps its data, `--stop`: stops it and removes what it made) |
@@ -444,6 +445,21 @@ So the folders stay, and only the branch changes. `forklift take <branch>` gives
 - Before editing a file that everyone shares (lock files, build settings, agent rules), look whether another lane has
   changes in it.
 - Stop the servers you started before `give`.
+
+### A minor change
+
+A new label or a moved button doesn't need the steps and reports of a new feature. When you say that a change is minor or quick, the agent takes its worktree with
+`forklift take <branch> --small`. Said only halfway, the same command changes the task that is open. Until the worktree is taken for another task:
+
+| | Any task | A minor change |
+| --- | --- | --- |
+| `forklift rules`, and what a new session gets | all of the rules | about a dozen lines |
+| Tests while working | those of what is touched | the one of the thing that changed |
+| Messages | a progress bar at least every minute | one short message at the end; before it only a failure, a delay or a question |
+| The hook reminds the agent after | 30 s without a word | 3 min, and asks for one sentence |
+| `forklift done` prints the table of times | yes | no |
+| `forklift demo`, and your agreement before the merge | yes | yes |
+| What `forklift land` checks | everything in `check` | the same |
 
 ### Two copies running at once
 
@@ -1249,6 +1265,8 @@ shared module.
   When it turns out that files must change, it becomes a task: take the worktree then, before the first edit.
 - Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
   edit files in the main checkout, except for a quick change of words or looks.
+- When the person says that a change is minor, small or quick: `forklift take <branch> --small`, also halfway, for the branch that is open. The short
+  rules that it prints then replace these for that task. Don't choose it yourself for a change that they didn't call so.
 - While coding, run the tests of what you touch, by name. The wide check runs once, when merging: `forklift land` does it, so don't run
   `forklift check` before it, nor just before showing the demo.
 - Never run the whole suite: only the tests about your change, and those that failed. Everything runs before a release is published
@@ -1333,6 +1351,28 @@ shared module.
   yes: `forklift release new <version>`, then `forklift take <branch>` for that task.
 - Without a release, deploy main only when they ask, and only with `forklift deploy <name>`. Bring main up to date first.
 - When forklift lists branches to clean, ask them what to do with each. Remove only what they choose.
+```
+
+In the worktree of a minor change (`forklift take <branch> --small`), it prints this instead, and `take` itself does too. `forklift rules --all` prints
+all of the rules there:
+
+```markdown
+## A minor change in this repository
+
+The person called this change minor or quick. For this task, these rules replace the longer ones (`forklift rules --all`).
+
+- Change what was asked, in the worktree that `forklift take` gave, and nothing beside it.
+- Run the test of the thing that you change, by name, and no other: `forklift land` runs the checks.
+- Look at the result once, commit, and start `forklift demo`. Nothing to see there: `forklift done --no-demo="<why>"`.
+- Run `forklift done`, then write one short message: what changed, the address with what to look at, and the line that `done` prints.
+- No progress bars, no `forklift steps`, no table of times. Before that message, say only what the person must know: something failed, it takes longer
+  than they expect, or they have to decide.
+- Nothing is merged before the person agrees: ask where, in that message. Then `forklift land --to=<branch>`, `forklift give` and `forklift done`, and end with
+  the lines that it prints.
+- `land` runs every check, as for any task. A test that fails is repaired, never skipped, repeated or given more time.
+- A command that takes long runs in the background, followed by `forklift follow`, or `forklift wait "<what>" --log=<its output file>`.
+- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
+- It turns out to be larger than the person thinks: tell them, and go on by `forklift rules --all`.
 ```
 
 <!-- guide: audit -->
