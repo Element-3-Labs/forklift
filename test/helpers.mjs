@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// What the person who runs the tests chose for themselves.
+delete process.env.FORKLIFT_PROGRESS;
+
 export const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "forklift.mjs");
 
 /** A project with a `check` that fails when a file named `bad` exists, and logs each run. */

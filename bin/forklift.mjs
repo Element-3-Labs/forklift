@@ -12,7 +12,7 @@ import { lasted, note, stats, taskTimes } from "../src/events.mjs";
 import { guide, rules } from "../src/guide.mjs";
 import { hook } from "../src/hook.mjs";
 import { copies, init } from "../src/init.mjs";
-import { asHere, placeOf, project, Refused, settings, Stopped, tryGit } from "../src/project.mjs";
+import { asHere, pace, placeOf, project, Refused, settings, Stopped, tryGit } from "../src/project.mjs";
 import { changeIdeas, developing, lesson, listIdeas, ownRoot, setDeveloping, trouble, waitingIdeas } from "../src/learn.mjs";
 import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
@@ -67,7 +67,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   steps <step>...    the steps of the task in this worktree
   step [n%]          the next step, or how far this one is; prints the line to show
   progress [--all]   how far what runs here is (--all: in every worktree)
-  follow             a progress line every 25 seconds until what runs here ends, which the person sees
+  follow             a progress line again and again ("progress" in forklift.json) until what runs here ends, which the person sees
   wait <run>         follows a run on GitHub, by its number, and says WAITING TOO LONG when a job gets no machine: look for
                      another way then (--limit=minutes, 5 unless said; wait "<what>" -- <command>: anything else, until
                      that command succeeds)
@@ -153,8 +153,8 @@ async function main() {
     const what = mine.filter((a) => !/^--limit=\d+(\.\d+)?$/.test(a));
     if (what.length !== 1 || what[0].startsWith("-") || Number(limit) === 0 || (cut < 0 ? !/^\d+$/.test(what[0]) : words.length === 0))
       throw new Refused('forklift wait [--limit=minutes] <number of a run on GitHub (gh run list)>, or: forklift wait [--limit=minutes] "<what>" -- <command that succeeds once it is there>');
-    const { here } = project();
-    const how = { limit: limit && Number(limit) };
+    const { here, settings: own } = project();
+    const how = { limit: limit && Number(limit), line: pace(own).line };
     if (cut >= 0) return waitFor(here, what[0], words, how);
     if (!(await waitForRun(here, what[0], how))) process.exitCode = 1;
     return;
@@ -197,7 +197,7 @@ async function main() {
   if (command === "init") return console.log(await init(process.cwd(), { hooks: has("--no-hooks") ? false : has("--hooks") || undefined, clean: has("--clean"), keep: has("--keep") }));
   if (command === "doctor") {
     const found = doctor(asHere(project()));
-    for (const f of found) console.log(`${f.ok ? "✓" : f.advice ? "!" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.advice ? "Advice about speed. " : ""}${f.todo}\n    forklift guide ${f.guide}`}`);
+    for (const f of found) console.log(`${f.ok ? "✓" : f.advice ? "!" : "✗"} ${f.what}${f.ok ? "" : `\n    ${f.todo}\n    forklift guide ${f.guide}`}`);
     if (fails(found)) process.exitCode = 1;
     return;
   }
@@ -376,6 +376,7 @@ async function main() {
       // What was started just before may not say so yet.
       for (let i = 0; here().length === 0 && i < 20; i++) await sleep(250);
       showing(p);
+      const every = pace(p.settings).line;
       const seen = new Map();
       // As it is: the person sees these lines themselves. The branch only when there are several.
       const several = (now) => new Set([...seen.values(), ...now].map((r) => r.branch)).size > 1;
@@ -392,7 +393,7 @@ async function main() {
           if (here().length === 0) return;
           continue;
         }
-        if (Date.now() - at < 25_000) continue;
+        if (Date.now() - at < every) continue;
         at = Date.now();
         say(now.map((r) => drawn(r, { branch: several(now) ? r.branch : null, below: "\n" })));
       }

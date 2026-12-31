@@ -23,6 +23,15 @@ test("the rules are printed by forklift, and given to a session that starts or w
   assert.equal(withHooks(old).hooks.SessionStart[0].matcher, "startup|resume|clear|compact");
 });
 
+test("the rules name the time that was chosen, and stay as they are without one", () => {
+  const said = (progress) => rules({ progress }).replace(/\s+/g, " ");
+  assert.match(said(), /`PROGRESS n%`\. Never stay silent for more than about 30 seconds, a minute at the very most: before writing/);
+  assert.equal(said(60), said());
+  assert.match(said(120), /Never stay silent for more than about 60 seconds, 120 seconds at the very most: before writing/);
+  assert.match(said(false), /`PROGRESS n%`\. Before writing something long, say so/);
+  assert.doesNotMatch(said(false), /stay silent/);
+});
+
 test("only a request that changes files takes a worktree and a branch, in every text that an agent may read alone", () => {
   for (const flow of [true, false]) {
     const text = rules({ flow });

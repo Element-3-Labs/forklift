@@ -69,11 +69,35 @@ const DEFAULTS = {
   full: [],
   prepare: [],
   notify: true,
+  progress: null,
   hooks: true,
   ports: null,
   demo: null,
   transfer: null,
 };
+
+const LIMIT = 60;
+const SHORTEST = 30;
+const isLimit = (v) => v === false || (typeof v === "number" && Number.isFinite(v) && v >= SHORTEST);
+
+/** What FORKLIFT_PROGRESS says, for one person: seconds, false for "off", null when it isn't set, undefined when it can't be read. */
+export function ownLimit(env = process.env) {
+  const own = env.FORKLIFT_PROGRESS?.trim();
+  if (!own) return null;
+  const v = own === "off" || own === "false" ? false : Number(own);
+  return isLimit(v) ? v : undefined;
+}
+
+/**
+ * How long the person may hear nothing, and what follows from it: `limit` and `remind` (the agent) in seconds, `background` (a
+ * command goes there) and `line` (of a command that is followed) in ms. All but `line` are null when it is turned off.
+ * What can't be read counts as not set: an error here would silence every hook.
+ */
+export function pace({ progress } = {}, env = process.env) {
+  const limit = [ownLimit(env), progress].find(isLimit) ?? LIMIT;
+  const part = (s) => Math.round((s * 1000 * 25) / 60);
+  return limit === false ? { limit: null, remind: null, background: null, line: part(LIMIT) } : { limit, remind: limit / 2, background: part(limit), line: part(limit) };
+}
 
 /** Reads the settings of the checkout at `root`. */
 export function settings(root) {
@@ -90,6 +114,7 @@ export function settings(root) {
   const all = withPresets({ ...DEFAULTS, ...own });
   const odd = typeof all.notify === "boolean" ? [] : Object.keys(all.notify ?? {}).filter((k) => !KINDS[k]);
   if (odd.length > 0) throw new Refused(`${file}: "notify" names ${odd.join(", ")}: there are ${Object.keys(KINDS).join(", ")}.`);
+  if (all.progress !== null && !isLimit(all.progress)) throw new Refused(`${file}: "progress" is the most seconds without a word to the person, ${SHORTEST} or more, or false.`);
   for (const list of ["check", "full", "prepare"])
     for (const name of all[list])
       if (!all.tasks[name]) throw new Refused(`${file}: "${list}" names the task "${name}", which doesn't exist.`);

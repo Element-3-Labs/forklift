@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Refused } from "./project.mjs";
+import { pace, Refused } from "./project.mjs";
 
 const SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "DOCUMENTATION.md");
 
@@ -29,9 +29,20 @@ const blocks = () => [...sections().get("agent-rules").matchAll(/^```markdown\n(
 /** What `forklift init` writes in a project: where the rules are, and those that hold even for who doesn't read them. */
 export const pointer = ({ flow = true } = {}) => (flow ? blocks()[0] : blocks()[0].replace(/^- Nothing is merged before.*\n/m, ""));
 
+const SILENT = "Never stay silent for more than about 30 seconds, a minute at the very most: before";
+
+/** The rules with the time that this project or person chose. */
+function paced(text, progress) {
+  const { limit, remind } = pace({ progress });
+  if (limit === 60) return text;
+  const seconds = (s) => `${Math.round(s)} seconds`;
+  return text.replace(SILENT, limit === null ? "Before" : `Never stay silent for more than about ${seconds(remind)}, ${seconds(limit)} at the very most: before`);
+}
+
 /** The rules for agents, always those of this version (`forklift rules`). */
-export function rules({ flow = true } = {}) {
-  const [, all, branches] = blocks();
+export function rules({ flow = true, progress = null } = {}) {
+  const [, whole, branches] = blocks();
+  const all = paced(whole, progress);
   return flow ? `${all}\n\n${branches}` : all;
 }
 

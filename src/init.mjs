@@ -3,7 +3,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pointer } from "./guide.mjs";
-import { git, project, readJson, Refused, settings, tryGit } from "./project.mjs";
+import { git, pace, project, readJson, Refused, settings, tryGit } from "./project.mjs";
 import { tidy } from "./tidy.mjs";
 import { takeover } from "./transfer.mjs";
 
@@ -147,13 +147,21 @@ const HOOK = `for d in ${[...FOLDERS.map((f) => `"${f}"`), ...NVM].join(" ")}; d
 const OURS = /\bforklift hook\b/; // also as an earlier version wrote it
 
 // Claude Code then moves a command that still runs after this time to the background, without stopping it: the agent can speak
-// again. With the 30 seconds after which the hook reminds it, that stays under a minute.
-const APART = { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "25000" };
+// again. With the time after which the hook reminds it, that stays under the limit (`pace`).
+const APART = "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS";
 
-/** Puts the hooks in Claude Code's settings of the project, beside those that are there. */
-export function withHooks(settings) {
+/** Puts the hooks in Claude Code's settings of the project, beside those that are there. `progress`: as in forklift.json. */
+export function withHooks(settings, progress = null) {
   const out = structuredClone(settings ?? {});
-  out.env = { ...APART, ...out.env }; // a value of the project's own stays
+  // The file is everybody's: not what one person chose for themselves.
+  const { background } = pace({ progress }, {});
+  // A value of the project's own stays, until the project says it in forklift.json.
+  if (progress === null) out.env = { [APART]: String(background), ...out.env };
+  else if (background !== null) out.env = { ...out.env, [APART]: String(background) };
+  else if (out.env) {
+    delete out.env[APART];
+    if (Object.keys(out.env).length === 0) delete out.env;
+  }
   out.hooks ??= {};
   for (const [event, matcher] of Object.entries(HOOKED)) {
     const list = (out.hooks[event] ??= []);
@@ -170,7 +178,7 @@ export function withHooks(settings) {
 }
 
 /** The files that forklift copies into a project and that aren't those of this version: `{ files: [{ file, text, what }], notes }`. */
-export function copies(root, { hooks = true, flow = true } = {}) {
+export function copies(root, { hooks = true, flow = true, progress = null } = {}) {
   const files = [];
   const notes = [];
   for (const { file, before, wanted } of readByAgents(root)) {
@@ -185,7 +193,7 @@ export function copies(root, { hooks = true, flow = true } = {}) {
     const now = existsSync(join(root, file)) ? readJson(join(root, file)) : {};
     // Someone's own settings are never written over.
     if (now === null) notes.push(`${file}: is not valid JSON, so it has no hooks yet. Repair it, then: forklift init`);
-    else if (JSON.stringify(withHooks(now)) !== JSON.stringify(now)) files.push({ file, text: `${JSON.stringify(withHooks(now), null, 2)}\n`, what: "the hooks for Claude Code" });
+    else if (JSON.stringify(withHooks(now, progress)) !== JSON.stringify(now)) files.push({ file, text: `${JSON.stringify(withHooks(now, progress), null, 2)}\n`, what: "the hooks for Claude Code" });
   }
   return { files, notes };
 }
@@ -223,7 +231,7 @@ export async function init(cwd, { hooks, clean = false, keep = false } = {}) {
     writeFileSync(ignore, `${now}${now && !now.endsWith("\n") ? "\n" : ""}/${folder}/\n`);
     said.push(`.gitignore: ${folder}`);
   }
-  const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false, flow: readJson(file)?.flow !== false });
+  const { files, notes } = copies(root, { hooks: hooks ?? readJson(file)?.hooks !== false, flow: readJson(file)?.flow !== false, progress: readJson(file)?.progress });
   write(root, files);
   said.push(...files.map((f) => `${f.file}: ${f.what}`), ...notes);
   const theirs = takeover(root, settings(root));

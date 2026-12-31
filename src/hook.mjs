@@ -1,5 +1,5 @@
 // What Claude Code asks before and after its actions (`forklift init` adds it). It keeps the rules that are easy to
-// forget: worktrees go through forklift, the person hears something at least every minute, and a task is only
+// forget: worktrees go through forklift, the person hears something at least every minute (`progress`), and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -10,12 +10,11 @@ import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
-import { git, project, tryGit } from "./project.mjs";
+import { git, pace, project, tryGit } from "./project.mjs";
 import { BREAK, drawn, firstTold, isShown, running } from "./progress.mjs";
 import { SIGNED } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
-const SILENCE = 30_000;
 // `--help` runs nothing, unless it belongs to the command after ` -- `.
 const HELP = String.raw`(?!(?:(?!\s--\s)[^;&|\n)])*\s(?:--help|-h)(?=[\s;&|)"']|$))`;
 const LONG = new RegExp(String.raw`(^|[\s;&|(/])forklift(?:\.mjs)?\s+(check|land|full|run|queue|release\s+(?:publish|sync))\b${HELP}`);
@@ -74,6 +73,7 @@ const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forkli
 
 /** The commands of this session that run in the background while nothing shows the person how far they are. Each is only named once. */
 function unheard(p, input) {
+  if (pace(p.settings).limit === null) return [];
   const tasks = (input.background_tasks ?? []).filter((t) => t.status === "running");
   if (tasks.some((t) => t.type === "monitor" && SHOWS.test(t.command ?? ""))) return [];
   const mine = tasks.filter((t) => t.type === "shell" && !SHOWS.test(t.command ?? ""));
@@ -172,9 +172,11 @@ function guard(input) {
 function silence(input, now) {
   if (!input.transcript_path) return null;
   const { said, asked } = lastSaid(input.transcript_path);
+  if (!(said || asked)) return null;
   const since = now - Math.max(said?.at ?? 0, asked);
-  if (since < SILENCE || !(said || asked)) return null;
   const p = project(input.cwd);
+  const { remind } = pace(p.settings);
+  if (remind === null || since < remind * 1000) return null;
   const active = running(p);
   // The person sees the lines of `forklift follow`: the agent would only say them again.
   if (active.length > 0 && isShown(p)) return null;
@@ -191,7 +193,7 @@ export function hook(input, now = Date.now()) {
     if (/\bgit\b[^;&|\n]*\bworktree\s+(remove|add|move)\b/.test(command) && !/forklift/.test(command))
       return deny("Worktrees go through forklift here: `forklift take <branch>` gives one, and `forklift remove <worktree>` removes one after saving what isn't committed.", input);
     if (LONG.test(command) && !apart && !/&\s*$/.test(command))
-      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it shows the person how far it is every 25 seconds, so don't repeat its lines.", input);
+      return deny("This can take minutes, and the person would hear nothing. Run it in the background, then follow it with `forklift follow` (Monitor tool): it shows the person how far it is again and again, so don't repeat its lines.", input);
     if (WATCH.test(command))
       return deny("`gh run watch` doesn't say when a job waits too long for a machine. Use `forklift wait <run>`, with the Monitor tool: it follows the run, and tells you when to look for another way.", input);
     if (WAIT.test(command) && !apart && !/&\s*$/.test(command))

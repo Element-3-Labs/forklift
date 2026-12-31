@@ -10,6 +10,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 - **The time left is in every progress line**, also when a command takes longer than last time, and with what follows it in the same merge. When nothing tells it, the line says so.
 - **`forklift follow` draws a bar** after its 🦺, with the tests done and the time left below it, and agents no longer answer each of its lines with a lone dot.
 - **Progress looks the same everywhere**: `forklift progress`, `steps`, `step`, `status` and `watch`, and what agents write in their messages, have the bar of `forklift follow` instead of `PROGRESS 62%` and `OVERALL 35%`.
+- **You choose how long an agent may be silent.** `"progress": 120` in `forklift.json` makes the minute two, for everybody on the project, and `false` turns the limit off. `FORKLIFT_PROGRESS` does it for you alone. Run `forklift update` once after changing it in the project.
 - `forklift follow` and `forklift progress` also show a merge or a full run that waits for its turn.
 - **Agents that merge at the same time coordinate.** Who waits for its turn hears who merges, since when, and who else waits. Once it has the turn, it hears what came in meanwhile and which files both change, before the checks run on top of that.
 - **After a merge, the open tasks that change the same files are told**, so that their agents bring it in and test both before they go on.

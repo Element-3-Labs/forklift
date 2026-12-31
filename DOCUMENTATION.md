@@ -12,7 +12,7 @@ Several people or AI agents on one computer, in one repository, without waiting 
 - **You decide.** Each task is shown to you before it is merged into a release, and each release before it becomes main.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
-- **Progress you can follow.** How far each agent is, live, with the time left, a word from it at least every minute, and a notification when
+- **Progress you can follow.** How far each agent is, live, with the time left, a word from it at least every minute (or as often as you choose), and a notification when
   something is merged, fails, is completed or needs you.
 - **Nothing lost.** What isn't committed is saved before a worktree is removed, and can be brought back.
 - **Numbers.** Where the time went, what was saved, which tests are slow or unstable.
@@ -145,7 +145,7 @@ And when the release is ready: `forklift release publish --deploy=production` pu
 | `status` | Who has which worktree, the queue, the last full run, the disk, and what needs attention |
 | `watch` | The state of every worktree, live, in a terminal |
 | `progress` | How far what runs here is (`--all`: in every worktree) |
-| `follow` | A progress line every 25 seconds, which the person sees, until what runs here ends |
+| `follow` | A progress line every 25 seconds ([or as you choose](#how-long-an-agent-may-be-silent)), which the person sees, until what runs here ends |
 | `wait <run>` | Follows a run on GitHub, and says `WAITING TOO LONG` when a job gets no machine (`--limit=minutes`: 5 unless said). It fails when the run fails |
 | `wait "<what>" -- <command>` | The same for anything else, until that command succeeds |
 | `steps <step>...` | Names the steps of a task |
@@ -346,6 +346,7 @@ its turn by itself. Keep its memory of tests when it knows single ones, and leav
 | `prepare` | Tasks that make the next free worktree ready in the background, after each merge and each `give` ([worktrees](#permanent-worktrees)) |
 | `ports` | The first port of the project (`forklift env`); found from its path otherwise |
 | `notify` | `false`: no notifications on the desktop. `{ "step": false }`: not that one (see [reporting](#telling-the-person-where-the-work-is) for their names) |
+| `progress` | The most seconds that the person hears nothing from an agent: 60 unless said, at least 30. `false`: no limit ([reporting](#how-long-an-agent-may-be-silent)) |
 | `hooks` | `false`: without the hooks for Claude Code. `forklift init --no-hooks` writes it in a new project |
 | `transfer` | What `forklift export` can't find or tell by itself ([another computer](#moving-to-another-computer)) |
 | `tasks` | See below |
@@ -999,7 +1000,7 @@ moving, who waits, and which session can be closed.
 ### While working
 
 - Your messages hold a progress line until the task is done, from the first one: also while reading and writing code. Not while `forklift follow` shows it.
-- Never stay silent for more than about 30 seconds. Start anything longer in the background, and report while it runs.
+- Never stay silent for more than about 30 seconds, unless [the project or the person chose another time](#how-long-an-agent-may-be-silent). Start anything longer in the background, and report while it runs.
 - **Say what happens, not only how far it is.** After each command, one line for the person: what it did, and what comes next. A worktree is ready or
   being updated, a merge waits for another, these tests were chosen and those skipped, this one failed and why. Say it when it happens, also
   when it changes nothing for them: silence looks the same as a fault.
@@ -1039,11 +1040,40 @@ An agent that waits for a command says nothing, and one that works may forget to
   while something is left. An agent that ends its turn while a command runs in the background that nothing shows is sent back once, to follow it.
 - **No command blocks the conversation for more than 25 seconds.** `forklift init` also sets `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` in these settings: Claude Code
   then moves any command that takes longer to the background, without stopping it, and the agent tells the person how far it is. A value of the
-  project's own stays.
+  project's own stays, unless `progress` is set.
 - **The hooks find forklift and Node by themselves**, in the usual folders (Homebrew, nvm, Volta, fnm, asdf, mise), since Claude Code runs them in a shell that reads no
   profile. When there is no Node, the person is told so when a session begins. Projects set up before 0.4.1 need `forklift update` once.
 - **Notifications** on the person's desktop, as below.
 - **`forklift watch`** in a terminal shows every worktree live, without asking any agent.
+
+#### How long an agent may be silent
+
+A minute at most, unless you choose otherwise. For everybody on the project, in `forklift.json`, in seconds and at least 30:
+
+```json
+{ "progress": 120 }
+```
+
+Then run `forklift update` once and commit what it changes. `"progress": false` turns the limit off. The rest follows from this one number:
+
+| | 60 (unless said) | 120 | `false` |
+| --- | --- | --- | --- |
+| The hook reminds the agent after | 30 s | 60 s | never |
+| Claude Code moves a command to the background after | 25 s | 50 s | its own time |
+| `forklift follow` and `forklift wait` print a line every | 25 s | 50 s | 25 s |
+
+The rules that the agents get name the same time. Without a limit, an agent that ends its turn while a command runs unseen isn't sent back either. Long
+forklift commands still have to run in the background, and `**TASK COMPLETED**` is still refused while something is left.
+
+For yourself alone, in every project, `FORKLIFT_PROGRESS=120` or `FORKLIFT_PROGRESS=off` wins over `forklift.json`. For Claude Code, put it in
+`~/.claude/settings.json`, since an editor may start it without reading your shell's profile:
+
+```json
+{ "env": { "FORKLIFT_PROGRESS": "120" } }
+```
+
+It doesn't change when commands go to the background: that is in the project's `.claude/settings.json`, which everybody shares. A value that
+can't be read counts as not set, and `forklift doctor` says so.
 
 #### Notifications
 

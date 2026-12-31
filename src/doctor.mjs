@@ -7,7 +7,7 @@ import { kind, working } from "./branches.mjs";
 import { copies } from "./init.mjs";
 import { lastFull } from "./land.mjs";
 import { asked, gather, takeover } from "./transfer.mjs";
-import { git, readJson, tryGit, worktrees } from "./project.mjs";
+import { git, ownLimit, readJson, tryGit, worktrees } from "./project.mjs";
 import { speedAdvice } from "./speed.mjs";
 
 const LOCKS = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"];
@@ -149,6 +149,7 @@ export function doctor(p) {
   say(/forklift (rules|land)/.test(rules), "Agents are told how to work here", "agent-rules", "Run forklift init: it says in AGENTS.md or CLAUDE.md where the rules are.");
   const stale = copies(root, settings).files.map((f) => f.file);
   say(stale.length === 0, "The rules and hooks are those of this version of forklift", "agent-rules", `forklift update ${JSON.stringify(p.root)} refreshes ${stale.join(", ")}.`);
+  if (ownLimit() === undefined) out.push({ ok: false, advice: true, what: "FORKLIFT_PROGRESS can be read", guide: "reporting", todo: `It is "${process.env.FORKLIFT_PROGRESS}", and counts as not set: give seconds, 30 or more, or off.` });
   const ci = files.some((f) => /^(\.github\/workflows\/|\.gitlab-ci\.yml$|\.circleci\/|bitbucket-pipelines\.yml$)/.test(f));
   say(ci, "A server checks what is pushed too", "ci", "Run the same checks there, from a clean checkout.");
 
@@ -169,7 +170,7 @@ export function doctor(p) {
   // The whole debug info of a Rust build is on the disk once for each worktree.
   const heavy = files.filter((f) => /(^|\/)Cargo\.lock$/.test(f)).map((f) => f.replace(/lock$/, "toml")).filter((f) => !smallDebug(text(f)));
   if (files.some((f) => /(^|\/)Cargo\.lock$/.test(f))) say(heavy.length === 0, "Rust debug builds hold little debug info", "caches", `Set debug = false (or "line-tables-only") under [profile.dev] in ${heavy.join(", ")}: every worktree has its own copy.`);
-  out.push(...speedAdvice(root, files).map((a) => ({ ...a, advice: true })));
+  out.push(...speedAdvice(root, files).map((a) => ({ ...a, todo: `Advice about speed. ${a.todo}`, advice: true })));
 
   // Big packages that most changes touch are compiled again each time.
   const lines = new Map();

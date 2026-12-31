@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { hook, lastSaid, title } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
-import { BIN, ok, setup } from "./helpers.mjs";
+import { pace } from "../src/project.mjs";
+import { BIN, ok, refused, setup } from "./helpers.mjs";
 
 test("the hook keeps worktrees, long commands, silence and the last line right", (t) => {
   const p = setup(t);
@@ -104,4 +105,47 @@ test("hooks of an earlier version are replaced, and a limit of the project's own
   assert.equal(now.hooks.Stop[0].hooks[0].command, withHooks({}).hooks.Stop[0].hooks[0].command);
   assert.deepEqual(now.env, { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "25000", A: "1" });
   assert.equal(withHooks({ env: { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "9000" } }).env.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS, "9000");
+});
+
+test("the project and the person choose how long nothing may be heard", (t) => {
+  t.after(() => { delete process.env.FORKLIFT_PROGRESS; });
+  const p = setup(t);
+  const set = (progress) => writeFileSync(join(p.root, "forklift.json"), JSON.stringify({ flow: false, progress }));
+  const transcript = join(p.base, "t.jsonl");
+  writeFileSync(transcript, JSON.stringify({ type: "assistant", timestamp: "2026-01-01T10:00:00Z", message: { content: [{ type: "text", text: "Hello" }] } }));
+  const reminded = (seconds) => hook({ hook_event_name: "PostToolUse", transcript_path: transcript, cwd: p.root }, Date.parse("2026-01-01T10:00:00Z") + seconds * 1000) !== null;
+  const stop = () => hook({ hook_event_name: "Stop", session_id: "s", last_assistant_message: "Merging.", cwd: p.root, background_tasks: [{ id: "b", type: "shell", status: "running", command: "forklift land" }] });
+  assert.deepEqual([reminded(29), reminded(31)], [false, true]);
+  set(120);
+  assert.deepEqual([reminded(50), reminded(70)], [false, true]);
+  process.env.FORKLIFT_PROGRESS = "300";
+  assert.deepEqual([reminded(140), reminded(160)], [false, true], "the person's own wins");
+  process.env.FORKLIFT_PROGRESS = "soon";
+  assert.deepEqual([reminded(50), reminded(70)], [false, true], "what can't be read counts as not set");
+  process.env.FORKLIFT_PROGRESS = "off";
+  assert.deepEqual([reminded(9999), stop()], [false, null]);
+  delete process.env.FORKLIFT_PROGRESS;
+  set(false);
+  assert.deepEqual([reminded(9999), stop()], [false, null]);
+  set(60);
+  assert.equal(stop().decision, "block");
+  for (const wrong of [10, "x", true]) {
+    set(wrong);
+    refused(p.w(p.root, "status"), /"progress" is the most seconds/);
+  }
+  p.env.FORKLIFT_PROGRESS = "soon";
+  set(120);
+  assert.match(p.w(p.root, "doctor").stdout, /! FORKLIFT_PROGRESS can be read\n {4}It is "soon"/);
+  assert.deepEqual([pace({}, {}).line, pace({ progress: 120 }, {}).line, pace({ progress: false }, {}).line], [25000, 50000, 25000]);
+});
+
+test("the time after which a command goes to the background follows the project's setting", (t) => {
+  t.after(() => { delete process.env.FORKLIFT_PROGRESS; });
+  process.env.FORKLIFT_PROGRESS = "300"; // one person's: not in everybody's file
+  const at = (s) => s.env?.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS;
+  const two = withHooks({}, 120);
+  assert.deepEqual([at(withHooks({})), at(two), at(withHooks(two, 180)), at(withHooks(two, false))], ["25000", "50000", "75000", undefined]);
+  assert.equal(at(withHooks(two)), "50000", "without the setting, what is there stays");
+  for (const progress of [null, 120, false]) assert.deepEqual(withHooks(withHooks({}, progress), progress), withHooks({}, progress));
+  assert.deepEqual(withHooks({ env: { A: "1" } }, false).env, { A: "1" });
 });

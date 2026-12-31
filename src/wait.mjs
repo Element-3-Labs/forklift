@@ -6,7 +6,7 @@ import { lasted } from "./events.mjs";
 import { Refused } from "./project.mjs";
 
 export const LIMIT = 5; // minutes
-const LINE = 25_000;
+const LINE = 25_000; // unless the project says otherwise
 const TRIES = 5;
 
 /** The line that says so. What shows it to the person doesn't draw bold letters. */
@@ -51,7 +51,7 @@ function api(cwd, path) {
 }
 
 /** Looks again and again, with `see() -> { waits, said, ended }`, until it ended. Returns what was seen last. */
-async function until(see, limit, say) {
+async function until(see, limit, say, line) {
   const late = patience(limit * 60);
   // Seldom enough for a server, and several times before the limit.
   const every = Math.min(15_000, Math.max(100, (limit * 60_000) / 5));
@@ -60,14 +60,14 @@ async function until(see, limit, say) {
     if (seen.ended) return seen;
     const over = seen.waits.filter((w) => late(w.name, w.seconds));
     for (const w of over) say(tooLong(w.what, w.seconds));
-    if (over.length === 0 && Date.now() - told < LINE) continue;
+    if (over.length === 0 && Date.now() - told < line) continue;
     told = Date.now();
     if (over.length === 0) say(seen.said);
   }
 }
 
 /** Waits for a run on GitHub. Whether it passed. */
-export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log } = {}) {
+export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log, line = LINE } = {}) {
   const base = `repos/{owner}/{repo}/actions/runs/${id}`;
   let last;
   let wrong = 0;
@@ -80,13 +80,13 @@ export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log } =
       if (!last || ++wrong >= TRIES) throw e;
     }
     return last;
-  }, limit, say);
+  }, limit, say, line);
   say(seen.failed ? `${seen.said}. It failed${seen.bad.length > 0 ? `: ${seen.bad.join(", ")}` : ""}. Its log: gh run view ${id} --log-failed` : `${seen.said}. It passed.`);
   return !seen.failed;
 }
 
 /** Waits until a command succeeds. */
-export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.log } = {}) {
+export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.log, line = LINE } = {}) {
   const start = Date.now();
   const [program, ...args] = words.length === 1 ? ["sh", "-c", words[0]] : words;
   await until(() => {
@@ -94,6 +94,6 @@ export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.l
     if (r.error?.code === "ENOENT" || r.status === 127) throw new Refused(`This command doesn't exist: ${words.join(" ")}`);
     const seconds = (Date.now() - start) / 1000;
     return { ended: r.status === 0, said: `waiting for ${what}, for ${lasted(seconds)}`, waits: [{ name: what, what: `waiting for ${what}`, seconds }] };
-  }, limit, say);
+  }, limit, say, line);
   say(`${what}: there, after ${lasted((Date.now() - start) / 1000)}.`);
 }
