@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chrome } from "../site/look.mjs";
+import { chrome, tidy } from "../site/look.mjs";
 import { problems, sizesOf } from "../src/look.mjs";
 import { answers, ports, SERVER } from "./demos.mjs";
 import { ok, refused, setup } from "./helpers.mjs";
@@ -87,4 +88,36 @@ test("in a real browser, a button over another on a small phone is found, and no
   const said = ok(p.w(p.root, "look", "--sizes=small-phone,desktop")).split("\n").map((l) => l.trim().replace(/: \/.*/, ""));
   const half = '! button "Half" leaves the screen: 30 px at the right';
   assert.deepEqual(said, ["small-phone 375x667", "! the page is 406 px wide, on a screen of 375: something sticks out of it, or it has no viewport", half, '! button "New" and button "Queue" overlap by 75x27 px', "desktop 1440x900", half]);
+});
+
+/** The site's script with a program in the place of Chrome. */
+function instead(p, program) {
+  const file = join(p.base, "chrome");
+  writeFileSync(file, `#!/bin/sh\n${program}\n`, { mode: 0o755 });
+  return p.run(p.root, "env", `CHROME=${file}`, "LOOK_LIMIT=2", `TMPDIR=${p.base}`, "FORKLIFT_LOOK_SIZES=phone=390x844", process.execPath, join(import.meta.dirname, "../site/look.mjs"));
+}
+const left = (p) => readdirSync(p.base).filter((f) => f.startsWith("look-"));
+
+test("a browser that ends too early is named with what it said, at once", (t) => {
+  const p = setup(t);
+  refused(instead(p, "echo no display here >&2; exit 7"), /Chrome ended with code 7, while starting\. It said:\nno display here/);
+  assert.deepEqual(left(p), []);
+});
+
+test("a browser that never answers, nor ends when it is asked to, doesn't keep the script", (t) => {
+  const p = setup(t);
+  refused(instead(p, "trap '' TERM; while :; do sleep 0.1; done"), /not done after 2 seconds, while starting/);
+  assert.deepEqual(left(p), []);
+});
+
+test("the browser's folder is removed also while something still writes there", async (t) => {
+  const p = setup(t);
+  const dir = join(p.base, "profile");
+  mkdirSync(dir);
+  const writer = spawn("sh", ["-c", `i=0; while [ $i -lt 300 ]; do i=$((i+1)); mkdir -p "${dir}/d"; echo x > "${dir}/d/$i"; done`], { stdio: "ignore" });
+  const ended = new Promise((r) => writer.once("exit", r));
+  await tidy(dir);
+  await ended;
+  await tidy(dir);
+  assert.ok(!existsSync(dir));
 });
