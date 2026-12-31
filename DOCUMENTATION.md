@@ -1004,16 +1004,18 @@ moving, who waits, and which session can be closed.
   being updated, a merge waits for another, these tests were chosen and those skipped, this one failed and why. Say it when it happens, also
   when it changes nothing for them: silence looks the same as a fault.
 - **What forklift says begins with 🦺 and the branch**, so that the person sees whose words these are, and about which task. Pass such lines on as they
-  are, and begin your own progress lines in the same way. Left out: what programs read (the folder that `take` prints, `env`), `help`, `guide` and `rules`,
+  are. A progress bar has the branch in brackets, after what runs. Left out: what programs read (the folder that `take` prints, `env`), `help`, `guide` and `rules`,
   and everything in a terminal, where the person ran the command.
 - `forklift progress` gives the line for `check`, `run`, `land`, `full` and what went through `forklift queue`. Copy it as it is.
 
 ```
-🦺 feature/search · **PROGRESS 62%** - browser (5 of 5): 275 of 445 tests - __about 4 min left__
+🦺 ████████████░░░░░░░░  62%  browser 5/5 (feature/search)  
+275 of 445 tests · about 4 min left
 ```
 
-- For work that no command measures, write the line yourself: `🦺 <branch> · **PROGRESS n%** - <step in a few words>`. Name what takes time
-  now, not the whole task. Base `n` on what can be counted: files, tests, pages done out of all.
+- For work that no command measures, draw the same yourself, with the step in a few words: 20 cells, a `█` for each 5% and `░` for the rest,
+  and what is known of the time left below it. End the first line with two spaces, or Markdown joins the two. Name what takes time
+  now, not the whole task. Base the percentage on what can be counted: files, tests, pages done out of all.
 - **Say the time left in each line**, from the pace so far, an earlier run, or what is left to do. Without any basis, say that it isn't known, and
   since when it runs: never invent a number.
 - Before you write something long, such as a big file or many edits, say so first, with how long it takes: nothing can speak for you meanwhile.
@@ -1079,7 +1081,8 @@ forklift step        # the next one
 Each prints the line to show when a step starts or ends, not every 30 seconds. Without a worktree, write it yourself:
 
 ```
-🦺 feature/search · **OVERALL 35%** - step 2 of 4: Server
+🦺 ███████░░░░░░░░░░░░░  35%  OVERALL (feature/search)  
+step 2 of 4: Server
 ```
 
 ### At the end
@@ -1213,8 +1216,9 @@ shared module.
 
 `forklift guide reporting` has the details.
 
-- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in your own messages until the task is done, with the time left
-  (`__about n min left__`, or that it isn't known), and never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
+- Put a progress bar in your own messages until the task is done, drawn as `forklift follow` does: `🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)`,
+  20 cells with a `█` for each 5%, then two spaces and a new line with the time left (`about n min left`, or that it isn't known). Never write it as
+  `PROGRESS n%`. Never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
   say so and how long it takes. Run `check`, `land`, `full` and other long commands in the background,
   follow them with `forklift follow` (Monitor tool in Claude Code, described as `🦺 <branch>`). The person sees its lines: never repeat them, and when one
   wakes you and you have nothing to add, write nothing; if you must, a few words on what comes next, never a lone dot. Only where they aren't shown, pass them on.
@@ -1222,8 +1226,8 @@ shared module.
   comes next. Pass on the lines that begin with 🦺 as they are.
 - Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its
   commands: show both in the last message.
-- For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
-  line it prints.
+- For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `OVERALL`
+  bar it prints, both lines as they are.
 - To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
   `**TASK COMPLETED**`. If the merge is blocked: `🙋 **WAITING FOR MERGE**`, with what blocks it.
 - The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question

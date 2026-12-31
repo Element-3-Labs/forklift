@@ -8,10 +8,10 @@ test("the steps of a task are kept until the next one", (t) => {
   const p = setup(t);
   const dir = p.w(p.root, "take", "a").stdout.trim();
   refused(p.w(dir, "step"), /forklift steps/);
-  assert.equal(p.w(dir, "steps", "Read", "Write").stdout, "**OVERALL 0%** - step 1 of 2: Read\n");
-  assert.equal(p.w(dir, "step", "50%").stdout, "**OVERALL 25%** - step 1 of 2: Read\n");
+  assert.equal(p.w(dir, "steps", "Read", "Write").stdout, `🦺 ${"░".repeat(20)}   0%  OVERALL (a)  \nstep 1 of 2: Read\n`);
+  assert.equal(p.w(dir, "step", "50%").stdout, `🦺 █████${"░".repeat(15)}  25%  OVERALL (a)  \nstep 1 of 2: Read\n`);
   refused(p.w(dir, "step", "lots"), /not a percentage/);
-  assert.equal(p.w(dir, "step").stdout, "**OVERALL 50%** - step 2 of 2: Write\n");
+  assert.equal(p.w(dir, "step").stdout, `🦺 ${"█".repeat(10)}${"░".repeat(10)}  50%  OVERALL (a)  \nstep 2 of 2: Write\n`);
   refused(p.w(dir, "step"), /last step.*forklift done/);
   assert.match(p.w(p.root, "status").stdout, /lane-1 +a, .*50%, step 2 of 2: Write/);
   ok(p.w(dir, "give"));

@@ -35,6 +35,7 @@ test("the hook keeps worktrees, long commands, silence and the last line right",
   ok(p.w(dir, "give"));
   assert.equal(stop("Done.\n**TASK COMPLETED**"), null);
   assert.equal(title("**MERGED SUCCESSFULLY**\n\n## The *search* works\nMore"), "The search works");
+  assert.equal(title("🦺 ████░  95%  merging (fix/a)  \nless than a minute left\n\n🦺 check (fix/a): for 3 s\nThe search works"), "The search works", "without the progress");
 
   const mine = { model: "x", hooks: { Stop: [{ hooks: [{ type: "command", command: "mine" }] }] } };
   const once = withHooks(mine);

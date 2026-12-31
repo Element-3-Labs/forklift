@@ -6,14 +6,15 @@ import { BIN, setup } from "./helpers.mjs";
 
 test("the first line of a message is signed, and those that are shown by themselves", () => {
   assert.equal(sign("\none\ntwo", "a"), "\n🦺 a · one\ntwo");
-  assert.equal(sign("**PROGRESS 1%** - x\n**PROGRESS 2%** - y", "a"), "🦺 a · **PROGRESS 1%** - x\n🦺 a · **PROGRESS 2%** - y");
+  assert.equal(sign("**MERGED SUCCESSFULLY**\n**TASK COMPLETED**", "a"), "🦺 a · **MERGED SUCCESSFULLY**\n🦺 a · **TASK COMPLETED**");
+  assert.equal(sign("🦺 ██░  60%  x (b)  \ny", "a"), "🦺 ██░  60%  x (b)  \ny", "a progress bar has its sign and its branch");
   assert.equal(sign("🦺 b · one", "a"), "🦺 b · one", "once, with the branch it is about");
 });
 
 test("nothing is signed in a terminal", () => {
   assert.equal(sign("x\n🙋 **WAITING FOR VALIDATION**", "a"), "🦺 a · x\n🦺 a · 🙋 **WAITING FOR VALIDATION**");
-  assert.equal(signFor({ isTTY: true }, "**PROGRESS 1%** - x", "a"), "**PROGRESS 1%** - x");
-  assert.equal(signFor({}, "**PROGRESS 1%** - x", "a"), "🦺 a · **PROGRESS 1%** - x");
+  assert.equal(signFor({ isTTY: true }, "**TASK COMPLETED**", "a"), "**TASK COMPLETED**");
+  assert.equal(signFor({}, "**TASK COMPLETED**", "a"), "🦺 a · **TASK COMPLETED**");
 });
 
 test("what forklift says names its branch, and what programs read stays as it is", (t) => {

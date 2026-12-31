@@ -24,7 +24,7 @@ test("follow also shows a landing that waits for its turn", async (t) => {
   mkdirSync(turns, { recursive: true });
   writeFileSync(join(turns, "0"), String(process.pid)); // this test has the turn
   const going = p.start(dir, "land");
-  await until(() => /landing: waiting for its turn/.test(p.w(dir, "progress").stdout), going);
+  await until(() => /landing \(a\): waiting for its turn/.test(p.w(dir, "progress").stdout), going);
   const follow = p.start(dir, "follow");
   await until(() => readdirSync(join(p.root, ".git", "forklift", "progress")).some((f) => f.startsWith("follow-")), follow);
   await sleep(1000);
@@ -49,8 +49,8 @@ test("a command in the background can be followed from its worktree and from the
   const other = p.w(p.root, "take", "b").stdout.trim();
   const going = p.start(dir, "check");
   await until(() => /75%/.test(p.w(dir, "progress").stdout));
-  assert.match(p.w(dir, "progress").stdout, /^\*\*PROGRESS 75%\*\* - slow: 3 of 4 tests/);
-  assert.match(p.w(p.root, "status").stdout, /lane-1: PROGRESS 75% - slow/);
+  assert.match(p.w(dir, "progress").stdout, /^🦺 █{15}░{5} {2}75% {2}slow \(a\) {2}\n3 of 4 tests/);
+  assert.match(p.w(p.root, "status").stdout, / █{15}░{5} {2}75% {2}slow \(lane-1\) · 3 of 4 tests/);
   assert.equal(p.w(other, "progress").stdout, "Nothing runs here.\n");
   assert.match(p.w(dir, "done").stdout, /still running: slow/);
   writeFileSync(join(p.root, "go"), "");

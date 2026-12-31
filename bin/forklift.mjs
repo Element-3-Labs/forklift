@@ -18,11 +18,11 @@ import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { asked, gather } from "../src/transfer.mjs";
-import { drawn, estimate, line, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
+import { drawn, listed, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
-import { SIGN, sign, signConsole, signFor } from "../src/say.mjs";
+import { SIGN, sign, signConsole } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { waitFor, waitForRun } from "../src/wait.mjs";
@@ -394,18 +394,14 @@ async function main() {
         }
         if (Date.now() - at < 25_000) continue;
         at = Date.now();
-        say(now.map((r) => drawn(r, { branch: several(now) ? r.branch : null })));
+        say(now.map((r) => drawn(r, { branch: several(now) ? r.branch : null, below: "\n" })));
       }
     }
     case "watch": {
       if (!process.stdout.isTTY) throw new Refused("forklift watch needs a terminal: forklift status or forklift follow otherwise.");
       for (;;) {
         const lanes = describe(p).join("\n");
-        const now = running(p).map((r) => {
-          const e = estimate(r);
-          const full = Math.round((e.percent ?? 0) / 5);
-          return `${"█".repeat(full)}${"░".repeat(20 - full)} ${String(e.percent ?? 0).padStart(3)}%  ${place(r)}  ${r.name}${e.said ? `  ${e.said}` : ""}${e.left ? `  ${e.left} left` : ""}`;
-        });
+        const now = running(p).map((r) => listed(r, place(r)));
         process.stdout.write(`\x1b[H\x1b[2J${basename(p.root)}\n\n${lanes}\n\n${now.join("\n") || "Nothing runs."}\n\nCtrl-C to leave\n`);
         await sleep(2000);
       }
@@ -418,7 +414,7 @@ async function main() {
       const under = busy(join(p.state, "full")).working.length > 0 ? "under way; before: " : "";
       console.log(`${basename(p.root)}\n${describe(p).join("\n")}`);
       console.log(`queue    ${q.working.length} of ${p.settings.places} places taken, ${q.waiting.length} waiting`);
-      for (const r of running(p)) console.log(`         ${place(r)}: ${line(r).replaceAll("*", "").replaceAll("__", "")}`);
+      for (const r of running(p)) console.log(`         ${listed(r, place(r))}`);
       const m = merging(p);
       console.log(`landing  ${l.working.length > 0 ? `under way${m.now ? `: ${m.now}` : ""}` : "free"}, ${l.waiting.length} waiting${m.waiting.length > 0 ? `: ${m.waiting.join(", ")}` : ""}`);
       console.log(`full     ${under}${f ? `${f.ok ? "passed" : `FAILED (${f.failed})`} on ${on === p.settings.main ? "" : `${on}, `}${f.commit.slice(0, 8)}, ${new Date(f.at).toLocaleString()}` : "never run"}`);
@@ -440,21 +436,21 @@ async function main() {
       return console.log(`disk     ${Math.round(freeGb())} GB free${freeGb() < p.settings.keepFree ? `, under ${p.settings.keepFree}: forklift space shows what can be removed` : ""}`);
     }
     case "steps":
-      return console.log(overallLine(setSteps(p, laneAt(p, p.here), words)));
+      return console.log(overallLine(setSteps(p, laneAt(p, p.here), words), branchHere()));
     case "step": {
       const lane = laneAt(p, p.here);
       const s = step(p, lane, words[0]);
       if (words.length === 0) notify(p, "step", `${laneState(p, lane).branch ?? lane}: step ${s.at} of ${s.steps.length} is done, ${s.steps[s.at - 1]}. Next: ${s.steps[s.at]}`);
       if (words.length === 0 && s.took != null) console.error(`"${s.steps[s.at - 1]}" took ${lasted(s.took)}.`);
-      return console.log(overallLine(s));
+      return console.log(overallLine(s, branchHere()));
     }
     case "progress": {
       const all = running(p);
       const mine = has("--all") || p.here === p.root ? all : all.filter((r) => r.from === p.here || r.at === p.here);
       const steps = stepsIn(p, basename(p.here));
-      for (const r of mine) console.log(signFor(process.stdout, `${line(r)}${mine.some((o) => o.at !== r.at) ? ` [${place(r)}]` : ""}`, r.branch ?? undefined));
+      for (const r of mine) console.log(drawn(r, { branch: r.branch ?? place(r) }));
       if (mine.length === 0) console.log("Nothing runs here.");
-      if (steps && p.here !== p.root) console.log(overallLine(steps));
+      if (steps && p.here !== p.root) console.log(overallLine(steps, branchHere()));
       return;
     }
     case "done": {

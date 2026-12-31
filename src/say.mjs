@@ -11,7 +11,7 @@ export const aboutNow = () => about;
 /** The sign at the start of a line, to find what comes after it. */
 export const SIGNED = new RegExp(`^\\s*${SIGN} \\S+ · `, "u");
 
-/** `text` with the sign before its first line, and before each line that agents show by itself (`**PROGRESS …`). */
+/** `text` with the sign before its first line, and before each line that agents show by itself (`**TASK COMPLETED**`). Progress lines have it already. */
 export function sign(text, branch = about) {
   if (!branch) return text;
   let first = true;
@@ -20,7 +20,7 @@ export function sign(text, branch = about) {
     .map((l) => {
       const now = l.trim() !== "" && (first || /^(?:🙋\s*)?\*\*[A-Z]/u.test(l));
       if (l.trim() !== "") first = false;
-      return now && !SIGNED.test(l) ? `${SIGN} ${branch} · ${l}` : l;
+      return now && !l.trimStart().startsWith(SIGN) ? `${SIGN} ${branch} · ${l}` : l;
     })
     .join("\n");
 }

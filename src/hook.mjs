@@ -11,8 +11,8 @@ import { trouble } from "./learn.mjs";
 import { heard } from "./news.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
-import { firstTold, isShown, line, running } from "./progress.mjs";
-import { SIGNED, sign } from "./say.mjs";
+import { BREAK, drawn, firstTold, isShown, running } from "./progress.mjs";
+import { SIGNED } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
 const SILENCE = 30_000;
@@ -178,8 +178,8 @@ function silence(input, now) {
   const active = running(p);
   // The person sees the lines of `forklift follow`: the agent would only say them again.
   if (active.length > 0 && isShown(p)) return null;
-  const lines = active.map((r) => sign(line(r), r.branch));
-  return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress line before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : ": **PROGRESS n%** - <what is under way> - __about n min left__"}`;
+  const lines = active.map((r) => drawn(r, { branch: r.branch }));
+  return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress bar before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : `, a █ for each 5% of 20 cells:\n🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)${BREAK}about n min left`}`;
 }
 
 export function hook(input, now = Date.now()) {
@@ -261,6 +261,6 @@ export function hook(input, now = Date.now()) {
   return null;
 }
 
-/** The first sentence of a report, without its marks. */
+/** The first sentence of a report, without its marks and its progress: a bar with the line below it, or a line with the sign alone. */
 export const title = (text) =>
-  (text.split("\n").map((l) => l.replace(/[*_`#>|[\]]|🙋/gu, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|WAITING|TASK)/.test(l)) ?? "").slice(0, 120);
+  (text.replace(/^\s*🦺 [█░].*(\n.*)?$/gmu, "").replace(/^\s*🦺 (?!\S+ · ).*$/gmu, "").split("\n").map((l) => l.replace(/[*_`#>|[\]]|🙋/gu, "").trim()).find((l) => l && !/^(PROGRESS|OVERALL|MERGED|WAITING|TASK)/.test(l)) ?? "").slice(0, 120);

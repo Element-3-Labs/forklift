@@ -156,27 +156,28 @@ export function estimate(r, now = Date.now()) {
   return { percent: cap(part <= 0.9 ? part * 100 : 90 + 9 * (1 - 0.9 / part)), said: over ? `${said}${longer.length > 0 ? "" : ", time left not known"}` : null, left: !over ? left(r.expected - spent) : longer.length > 0 ? left(median(longer) - spent) : null };
 }
 
-/** The line to show for what runs. */
-export function line(r, now) {
-  const e = estimate(r, now);
-  const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
-  return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${rest(r, e)}__` : ""}`;
-}
-
 const BAR = 20;
 const bar = (percent) => "█".repeat(Math.round((percent / 100) * BAR)).padEnd(BAR, "░");
 
+/** What every progress line looks like: the sign, a bar, the percentage and `what`, with `far` below it. */
+const barred = (percent, what, far, below) => `${SIGN} ${bar(percent)}  ${`${percent}%`.padStart(3)}  ${what}${far ? `${below}${far}` : ""}`;
+
+/** Between the two lines in a message: the spaces keep Markdown from joining them. */
+export const BREAK = "  \n";
+
 /**
- * The same for `forklift follow`, whose lines are shown as they are, without bold letters: a bar with what runs, and
- * below it how far that is. One line without a bar when nothing tells the percentage. `branch` is named when given.
+ * How far what runs is, the same everywhere. One line without a bar when nothing tells the percentage. `branch` is named
+ * when given. `below` comes before how far it is: `BREAK` in a message, a plain new line where text is shown as it is.
  */
-export function drawn(r, { now, branch } = {}) {
+export function drawn(r, { now, branch, below = BREAK } = {}) {
   const e = estimate(r, now);
   const what = `${[r.name, r.of?.replace(" of ", "/")].filter(Boolean).join(" ")}${branch ? ` (${branch})` : ""}`;
   const far = [e.said, rest(r, e)].filter(Boolean).join(" · ");
-  if (e.percent === null || r.waiting) return `${SIGN} ${what}: ${far}`;
-  return `${SIGN} ${bar(e.percent)}  ${`${e.percent}%`.padStart(3)}  ${what}${far ? `\n${far}` : ""}`;
+  return e.percent === null || r.waiting ? `${SIGN} ${what}: ${far}` : barred(e.percent, what, far, below);
 }
+
+/** The same in one line and without the sign, for a list of what runs. */
+export const listed = (r, branch) => drawn(r, { branch, below: " · " }).slice(SIGN.length + 1);
 
 /** Notes that `forklift follow` shows the person what runs in the checkout `p.here`, for as long as this process lives. */
 export function showing(p) {
@@ -240,5 +241,5 @@ export function step(p, name, part) {
 }
 
 export const overall = (s) => Math.min(99, Math.floor(((s.at + s.part / 100) / s.steps.length) * 100));
-export const overallLine = (s) => `**OVERALL ${overall(s)}%** - step ${s.at + 1} of ${s.steps.length}: ${s.steps[s.at]}`;
+export const overallLine = (s, branch) => barred(overall(s), `OVERALL${branch ? ` (${branch})` : ""}`, `step ${s.at + 1} of ${s.steps.length}: ${s.steps[s.at]}`, BREAK);
 export const place = (r) => basename(r.at);

@@ -36,7 +36,7 @@ test("a task waits for the worktree being updated, but not for a build that has 
   const held = p.start(p.root, "queue", "--", "sh", "-c", "until test -e go; do sleep 0.05; done");
   await until(() => /1 of 1 places/.test(p.w(p.root, "status").stdout));
   ok(p.w(dir, "give"));
-  await until(() => /prepare: waiting/.test(p.w(p.root, "progress").stdout));
+  await until(() => /prepare \(\S+\): waiting/.test(p.w(p.root, "progress").stdout));
   ok(p.w(p.root, "take", "c"));
   assert.equal(p.runs().match(/start/g).length, 1, "its build was stopped before it began");
   p.run(p.root, "touch", "go");

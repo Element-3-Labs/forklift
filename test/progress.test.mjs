@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { counter, drawn, estimate, line, overallLine } from "../src/progress.mjs";
+import { counter, drawn, estimate, listed, overallLine } from "../src/progress.mjs";
 
 const count = (text, own) => {
   const c = counter(own);
@@ -30,10 +30,10 @@ test("how far something is comes from its tests, or else from the time it took b
   assert.deepEqual(at({ expected: 60, runs: [50, 60, 210, 270] }, 90), { percent: 93, said: "1 min 30 s so far, longer than last time (1 min)", left: "about 3 min" }, "as the earlier runs that took this long");
   assert.deepEqual(at({}, 40), { percent: null, said: "for 40 s, time left not known: first run", left: null }, "nothing is invented");
   assert.deepEqual(at({ waiting: true, expected: 60 }, 40), { percent: 0, said: "waiting for its turn for 40 s", left: null });
-  assert.equal(line({ name: "browser", of: "2 of 3", startedAt: 0, total: 200, done: 50, firstAt: 0 }, 60_000), "**PROGRESS 25%** - browser (2 of 3): 50 of 200 tests - __about 3 min left__");
-  assert.match(line({ name: "site", startedAt: 0, expected: 120, then: 240 }, 60_000), /__about 1 min left, then about 4 min for what follows__$/);
+  assert.match(drawn({ name: "site", startedAt: 0, expected: 120, then: 240 }, { now: 60_000 }), /\nabout 1 min left, then about 4 min for what follows$/);
   const browser = { name: "browser", of: "2 of 3", startedAt: 0, total: 200, done: 50, firstAt: 0 };
-  assert.equal(drawn(browser, { now: 60_000 }), "🦺 █████░░░░░░░░░░░░░░░  25%  browser 2/3\n50 of 200 tests · about 3 min left");
+  assert.equal(drawn(browser, { now: 60_000 }), "🦺 █████░░░░░░░░░░░░░░░  25%  browser 2/3  \n50 of 200 tests · about 3 min left");
+  assert.equal(listed({ name: "slow", startedAt: 0, total: 4, done: 4 }, "lane-1"), "████████████████████  99%  slow (lane-1) · 4 of 4 tests");
   assert.equal(drawn({ ...browser, waiting: true }, { now: 60_000, branch: "fix/a" }), "🦺 browser 2/3 (fix/a): waiting for its turn for 1 min");
-  assert.equal(overallLine({ steps: ["Read", "Server", "App", "Land"], at: 1, part: 40 }), "**OVERALL 35%** - step 2 of 4: Server");
+  assert.equal(overallLine({ steps: ["Read", "Server", "App", "Land"], at: 1, part: 40 }, "a"), "🦺 ███████░░░░░░░░░░░░░  35%  OVERALL (a)  \nstep 2 of 4: Server");
 });
