@@ -87,6 +87,16 @@ export function unstable(all) {
   return out;
 }
 
+/** Adds up `[file, tests, seconds]` for each file, the most seconds first. */
+export function costliest(list) {
+  const all = new Map();
+  for (const [f, n, s] of list) {
+    const [tests, seconds] = all.get(f) ?? [0, 0];
+    all.set(f, [tests + n, seconds + s]);
+  }
+  return [...all].map(([f, [n, s]]) => [f, n, s]).sort((a, b) => b[2] - a[2]);
+}
+
 /** The report of `forklift stats`. */
 export function stats(p, days = 7) {
   const all = events(p, Date.now() - days * 24 * 3600_000);
@@ -120,6 +130,8 @@ export function stats(p, days = 7) {
   for (const e of tasks) for (const [n, s] of e.slow ?? []) slow.set(n, Math.max(slow.get(n) ?? 0, s));
   const top = [...slow].sort((a, b) => b[1] - a[1]).slice(0, 5);
   if (top.length > 0) out.push("", "Slowest tests", ...top.map(([n, s]) => `  ${time(s).padStart(7)}  ${n}`));
+  const wide = costliest(tasks.flatMap((e) => e.asked ?? [])).filter(([, , s]) => s >= 1).slice(0, 5);
+  if (wide.length > 0) out.push("", "Changed files that cost the most test time", ...wide.map(([f, n, s]) => `  ${time(s).padStart(7)}  ${f} (${n} test${n === 1 ? "" : "s"} run)`));
   const odd = [...unstable(all)].sort((a, b) => b[1] - a[1]);
   if (odd.length > 0) out.push("", "Unstable tests: they failed and passed on the same code", ...odd.slice(0, 10).map(([n, c]) => `  ${String(c).padStart(4)} times  ${n}`));
   return out.join("\n");

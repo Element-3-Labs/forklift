@@ -151,7 +151,7 @@ And when the release is ready: `forklift release publish --deploy=production` ru
 | `wait "<what>" -- <command>` | The same for anything else, until that command succeeds |
 | `steps <step>...` | Names the steps of a task |
 | `step [n%]` | Goes to the next step, or says how far this one is |
-| `stats` | Where the time went, what was saved, the slowest and the unstable tests (`--days=n`) |
+| `stats` | Where the time went, what was saved, the slowest and the unstable tests, and the changed files that [cost the most test time](#mappings-that-are-too-wide) (`--days=n`) |
 
 **Cleaning and saved work**
 
@@ -1563,6 +1563,8 @@ files. Forklift gives that branch in `FORKLIFT_BASE` ([below](#the-branch-to-com
   name tests by hand.
 - **Look for the files that change in most branches** (module lists, generated clients, registries,
   lockfiles). One of them placed under "everything" cancels the whole system without anyone noticing.
+- **A central file asks for its own tests and a few guards, not for every feature that it touches.** Otherwise each small change of it runs them all
+  ([below](#mappings-that-are-too-wide)).
 - Skipping generated files needs a check, in the lint or in CI, that they match their source.
 - A command that chooses by `FORKLIFT_BASE` gets no `inputs` in `forklift.json`: the same files may have other changes, compared with another branch. It
   remembers by itself what passed ([below](#remembering-what-passed)).
@@ -1697,6 +1699,26 @@ for (const t of later) report("later", t, ...chosen.get(t));
 - **The limit is ignored for a merge into main, and with `"flow": false`**: nothing would run the rest before main is used. `land` says so. `forklift deploy` refuses
   when main holds a test that still waits, which only happens after a merge by hand.
 - A run that left tests is not remembered as passed. A command that leaves tests when it got no limit fails.
+
+### Mappings that are too wide
+
+A player, a layout or a navigation bar touches many features, and it is tempting to map it to the tests of all of them. In one project, a new button in one such component ran
+12 browser tests for almost 5 minutes, half of which had nothing to do with it. Give a central file:
+
+- the tests with its own name, or about what it does itself;
+- three to five guards, that open every page and see that it works;
+- the tests of one more feature only when the changed lines name it, as in a [shared list](#shared-lists-choose-by-line).
+
+What this misses, the full run before the release finds. Correct the mapping then, for that one test.
+
+**Forklift finds them** when the command gives its reasons, the changed files after each `run` and `later` of [its report](#a-time-limit-for-a-merge):
+
+- When the tests of a merge took longer than `landLimit`, or left some, or took more than 2 minutes without a limit, `land` names the file that asked for the most:
+  `src/NowPlaying.tsx asks for 14 tests, 13 min of test time`.
+- `forklift stats` lists the files that cost the most test time in the last 7 days.
+
+The time is that of the tests, added up: with three at once, 13 minutes of tests take between 4 and 5. A test that several files asked for counts for each. Name only
+files as reasons: for a test that runs because it failed before, give none. Without reasons, forklift says nothing about this.
 
 ### Building it
 

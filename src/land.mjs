@@ -11,7 +11,7 @@ import { failing, keepFull, lastFull, repaired } from "./full.mjs";
 import { cameIn, tell } from "./news.mjs";
 import { announce } from "./progress.mjs";
 import { alive, line, turn } from "./queue.mjs";
-import { leave, leftLine, settle, some, unleave, waiting } from "./report.mjs";
+import { leave, leftLine, settle, some, unleave, waiting, widest } from "./report.mjs";
 import { runTasks } from "./results.mjs";
 
 /** Moves the branch `to` to `commit`, also in the checkout that has it open, whose own changes are left alone. */
@@ -182,7 +182,8 @@ async function ready(p) {
 
 /**
  * How the checks of a merge into `to` run. Only a release has a time limit: everything runs before it is published. Nothing does so by
- * itself for main. `left(commit)` notes the tests that were left, `line()` says which.
+ * itself for main. `left(commit)` notes the tests that were left, `line()` says which, and which
+ * changed file asked for too many.
  */
 function checking(p, to) {
   const { landLimit, main, flow } = p.settings;
@@ -192,7 +193,7 @@ function checking(p, to) {
   return {
     options: { base: to, ...(limited ? { limit: landLimit } : {}), heard: (name, r) => reports.set(name, r) },
     left: (commit) => leave(p, commit, [...reports].flatMap(([task, r]) => [...(r.report?.later.keys() ?? [])].map((test) => ({ task, test })))),
-    line: () => leftLine([...reports.values()].flatMap((r) => r.report ?? [])),
+    line: () => [leftLine([...reports.values()].flatMap((r) => r.report ?? [])), widest(p, [...reports.values()], limited ? landLimit : null)].filter(Boolean).join("\n"),
   };
 }
 

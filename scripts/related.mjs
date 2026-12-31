@@ -19,7 +19,7 @@ export const GUARDS = ["help", "lanes", "land", "tasks"];
 export const ABOUT = {
   branches: ["base", "merged-branches", "merged-branches-server", "other-tasks", "release", "release-deploy", "release-publish", "release-sync"],
   ci: ["release-ci"],
-  events: ["learn", "reporting", "stats", "times"],
+  events: ["wide", "learn", "reporting", "stats", "times"],
   guide: ["small", "hook", "init", "rules", "update"],
   demo: ["look", "demo", "demo-pause", "tasks"],
   doctor: ["deploys-unmade", "doctor", "chosen-tests", "demo"],
@@ -36,7 +36,7 @@ export const ABOUT = {
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],
   rescue: ["branches", "remove", "transfer"],
-  report: ["limit", "limit-publish", "full", "release-deploy", "release-publish"],
+  report: ["wide", "limit", "limit-publish", "full", "release-deploy", "release-publish"],
   results: ["limit", "limit-publish", "base", "chosen-tests", "demo-pause", "full", "prepare", "queue", "stats", "still-running", "stopped", "tasks"],
   say: ["reporting", "follow", "hook"],
   shell: ["hook"],

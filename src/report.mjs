@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { median } from "./events.mjs";
+import { costliest, lasted, median } from "./events.mjs";
 import { readJson, tryGit, writeJson } from "./project.mjs";
 
 const DAY = 24 * 3600_000;
@@ -99,6 +99,30 @@ export const settle = (p, commit) => merges(p, commit).forEach((c) => unleave(p,
 /** `queue, radio, search, …`: the first names of a list. */
 export const some = (names, most = 8) => names.slice(0, most).join(", ") + (names.length > most ? ", …" : "");
 export const testsOf = (n) => `${n} test${n === 1 ? "" : "s"}`;
+
+/**
+ * How much test time each changed file asked for: `[file, tests, seconds]`, the most first. `later`: also in the tests that were left. A
+ * test that several files asked for counts for each. What nobody measured has no time.
+ */
+export function askedBy({ run, later, passed, failed }, usual, { left = false } = {}) {
+  const each = [...run, ...(left ? later : [])].flatMap(([test, files]) => files.map((f) => [f, 1, passed.get(test) ?? failed.get(test) ?? usual.get(test) ?? 0]));
+  return costliest(each);
+}
+
+const LONG = 120;
+/**
+ * Which changed file asked for the most test time, when the tests of a merge took longer than `limit`, or than two minutes without one, or
+ * when some were left. Nothing when the command gives no reasons, or when that file asks for a single test: that is no wide mapping.
+ */
+export function widest(p, results, limit) {
+  const told = results.filter((r) => r.report && (r.report.run.size > 0 || r.report.later.size > 0));
+  const took = told.reduce((n, r) => n + r.seconds, 0);
+  if (took <= (limit ?? LONG) && !told.some((r) => r.report.later.size > 0)) return "";
+  const usual = usualTimes(p);
+  const [top] = costliest(told.flatMap((r) => askedBy(r.report, usual, { left: true })));
+  if (!top || top[1] < 2 || top[2] < 1) return "";
+  return `${top[0]} asks for ${testsOf(top[1])}, ${lasted(top[2])} of test time. If most are not about it, its mapping is too wide: forklift guide choosing-tests`;
+}
 
 /** What a merge says of its choice, or nothing when no test was left. */
 export function leftLine(reports) {

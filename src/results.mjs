@@ -13,7 +13,7 @@ import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, Stopped, writeJson } from "./project.mjs";
 import { descendants, keepStrays, survivors } from "./programs.mjs";
 import { turn } from "./queue.mjs";
-import { parse, reporting, some, testsOf } from "./report.mjs";
+import { askedBy, parse, reporting, some, testsOf, usualTimes } from "./report.mjs";
 import { treeOf } from "./rescue.mjs";
 import { signFor } from "./say.mjs";
 
@@ -198,8 +198,9 @@ export async function runTask(project, name, at, { last = false, output, of, the
     }
     if (ok && later.length === 0 && telling(before, tests)) writeJson(times, { seconds, tests });
     // The same code may pass once and fail once: that is known by its tree.
+    const asked = askedBy(report, usualTimes(project)).slice(0, 20);
     const tree = tests || !ok ? treeOf(at) : undefined;
-    note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named, ...(report.failed.size > 0 && !(named?.failed.length > 0) ? { failed: [...report.failed.keys()].slice(0, 50) } : {}) });
+    note(project, { kind: "task", name, where: basename(at), ok, seconds, waited: (began - start) / 1000, tests, tree, ...named, ...(asked.length > 0 ? { asked } : {}), ...(report.failed.size > 0 && !(named?.failed.length > 0) ? { failed: [...report.failed.keys()].slice(0, 50) } : {}) });
     // Edited while it ran: the result belongs to neither version. What left tests for later didn't pass as a whole.
     if (ok && later.length === 0 && key && version() === key) keep(task, at, kept(key), [...report.passed.keys()]);
     return { ok, reused: false, seconds, waited: (began - start) / 1000, usual: later.length > 0 ? undefined : before?.seconds, report };

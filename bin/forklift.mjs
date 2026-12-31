@@ -94,7 +94,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
   remove <worktree>  removes any worktree, after saving what isn't committed (--ignored: also files git ignores)
   rescue             what was saved so; rescue <id> <branch> puts it on a branch, rescue <id> --drop forgets it
   env                ports and a database name for this worktree: eval "$(forklift env)"
-  stats [--days=n]   where the time went, what was saved, the slowest and the unstable tests
+  stats [--days=n]   where the time went, what was saved, the slowest and the unstable tests, the changed files that cost the most test time
 
   export [file]      what the project needs and git doesn't hold (ignored files, keys, work on no server), in one encrypted
                      file for another computer; refuses until it is decided about each (--look: only says what would go;
