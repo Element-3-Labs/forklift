@@ -1023,11 +1023,13 @@ moving, who waits, and which session can be closed.
 
 An agent that waits for a command says nothing, and one that works may forget to. So don't rely on memory:
 
-- **Follow long commands.** Start them in the background, then `forklift follow`: it prints a line every 25 seconds, and ends with
-  what it follows. Each line has the time left: from the tests done so far, or from earlier runs. One that lasts longer than last time goes by the earlier runs
-  that also did. It says `time left not known` when nothing tells it. Run it with what shows its lines to the person (in Claude Code, the Monitor tool).
+- **Follow long commands.** Start them in the background, then `forklift follow`: it prints a bar every 25 seconds, and ends with
+  what it follows. Below the bar is how far it is, with the time left: from the tests done so far, or from earlier runs. One that lasts longer than last time goes by the earlier runs
+  that also did. It says `time left not known` when nothing tells it. Run it with what shows its lines to the person: in Claude Code, the Monitor tool,
+  with `🦺 <branch>` as its description, which is the title above each line.
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
-  failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, answer with `·` alone. Where the person
+  failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, end your turn without
+  writing anything: no dot, no other mark. Where the person
   doesn't see these lines, in another tool, pass them on instead.
   It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
@@ -1214,8 +1216,8 @@ shared module.
 - Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in your own messages until the task is done, with the time left
   (`__about n min left__`, or that it isn't known), and never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
   say so and how long it takes. Run `check`, `land`, `full` and other long commands in the background,
-  follow them with `forklift follow` (Monitor tool in Claude Code). The person sees its lines: never repeat them, and answer `·` alone when one
-  wakes you and you have nothing to add. Only where they aren't shown, pass them on.
+  follow them with `forklift follow` (Monitor tool in Claude Code, described as `🦺 <branch>`). The person sees its lines: never repeat them, and when one
+  wakes you and you have nothing to add, write nothing at all, not even a dot. Only where they aren't shown, pass them on.
 - Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what
   comes next. Pass on the lines that begin with 🦺 as they are.
 - Say how long things take: each command when it ends, and the task as a whole. `forklift done` prints the task's duration and a table of its

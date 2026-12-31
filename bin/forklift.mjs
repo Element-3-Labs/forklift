@@ -18,11 +18,11 @@ import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { asked, gather } from "../src/transfer.mjs";
-import { estimate, line, overallLine, place, plain, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
+import { drawn, estimate, line, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
-import { sign, signConsole, signFor } from "../src/say.mjs";
+import { SIGN, sign, signConsole, signFor } from "../src/say.mjs";
 import { drop, rescued, restore } from "../src/rescue.mjs";
 import { askForSpace, cleanItems, freeGb as freeOn, later, space } from "../src/space.mjs";
 import { waitFor, waitForRun } from "../src/wait.mjs";
@@ -378,14 +378,12 @@ async function main() {
       showing(p);
       const seen = new Map();
       // As it is: the person sees these lines themselves. The branch only when there are several.
-      const say = (lines) => {
-        const several = new Set(lines.map((l) => l.branch)).size > 1 || new Set([...seen.values()].map((r) => r.branch)).size > 1;
-        if (lines.length > 0) process.stdout.write(`${lines.map((l) => (several && l.branch ? `${l.text} (${l.branch})` : l.text)).join("\n")}\n`);
-      };
+      const several = (now) => new Set([...seen.values(), ...now].map((r) => r.branch)).size > 1;
+      const say = (lines) => lines.length > 0 && process.stdout.write(`${lines.join("\n")}\n`);
       for (let at = 0; ; await sleep(500)) {
         const now = here();
         const ended = [...seen].filter(([id]) => !now.some((r) => r.id === id));
-        say(ended.map(([, r]) => ({ text: `${r.name}: ended`, branch: r.branch })));
+        say(ended.map(([, r]) => `${SIGN} ${r.name}${several(now) && r.branch ? ` (${r.branch})` : ""}: ended`));
         for (const [id] of ended) seen.delete(id);
         for (const r of now) seen.set(r.id, { name: r.name, branch: r.branch });
         if (now.length === 0) {
@@ -396,7 +394,7 @@ async function main() {
         }
         if (Date.now() - at < 25_000) continue;
         at = Date.now();
-        say(now.map((r) => ({ text: plain(r), branch: r.branch })));
+        say(now.map((r) => drawn(r, { branch: several(now) ? r.branch : null })));
       }
     }
     case "watch": {

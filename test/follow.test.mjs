@@ -12,7 +12,7 @@ test("follow gives a line for what runs, and ends with it", async (t) => {
   const going = p.start(p.root, "check");
   const r = await p.start(p.root, "follow");
   assert.equal(r.status, 0);
-  assert.match(r.out, /^check: for \d+ s, time left not known: first run\n(check: .*\n)*check: ended\n$/, "plain: neither signed nor in bold");
+  assert.match(r.out, /^🦺 check: for \d+ s, time left not known: first run\n(🦺 check: .*\n)*🦺 check: ended\n$/, "not in bold, and no bar without a percentage");
   assert.equal((await going).status, 0);
 });
 
@@ -30,14 +30,14 @@ test("follow also shows a landing that waits for its turn", async (t) => {
   await sleep(1000);
   rmSync(join(turns, "0"));
   assert.equal((await going).status, 0);
-  assert.match((await follow).out, /^landing: waiting for its turn for \d+ s\n[\s\S]*landing: ended\n/);
+  assert.match((await follow).out, /^🦺 landing: waiting for its turn for \d+ s\n[\s\S]*🦺 landing: ended\n/);
 });
 
 test("follow also sees what installs a worktree, before the first task", async (t) => {
   const p = setup(t, { install: [{ when: ["src.txt"], run: "sleep 2" }] });
   const going = p.start(p.root, "full");
   const r = await p.start(p.root, "follow");
-  assert.match(r.out, /^install: for \d+ s, [^\n]+\n[\s\S]*install: ended\n/);
+  assert.match(r.out, /^🦺 install: for \d+ s, [^\n]+\n[\s\S]*🦺 install: ended\n/);
   assert.equal((await going).status, 0);
 });
 
@@ -70,7 +70,7 @@ test("while follow shows what runs, the agent isn't asked to say it too", async 
   const follow = p.start(dir, "follow");
   await until(() => !reminds());
   writeFileSync(join(p.root, "go"), "");
-  assert.match((await follow).out, /^slow: 75%, 3 of 4 tests/);
+  assert.match((await follow).out, /^🦺 █{15}░{5} {2}75% {2}slow\n3 of 4 tests/);
   assert.equal((await going).status, 0);
   assert.equal(reminds(), true, "once it ended");
 });

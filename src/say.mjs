@@ -2,7 +2,7 @@
 // Left out: what programs read (the folder of `take`, `env`, the hook's JSON), and the documents (`help`, `guide`).
 let about = null;
 
-const SIGN = "🦺";
+export const SIGN = "🦺";
 export const setAbout = (branch) => {
   about = branch;
 };

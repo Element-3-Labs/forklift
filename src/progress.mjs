@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { readJson, Refused, writeJson } from "./project.mjs";
 import { alive } from "./queue.mjs";
 import { lasted, median } from "./events.mjs";
-import { aboutNow } from "./say.mjs";
+import { aboutNow, SIGN } from "./say.mjs";
 
 // What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
 // several: the number it captures), `percent` is their own percentage.
@@ -163,12 +163,19 @@ export function line(r, now) {
   return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${rest(r, e)}__` : ""}`;
 }
 
-/** The same in plain words, for `forklift follow`: what shows it to the person doesn't draw bold letters. */
-export function plain(r, now) {
+const BAR = 20;
+const bar = (percent) => "█".repeat(Math.round((percent / 100) * BAR)).padEnd(BAR, "░");
+
+/**
+ * The same for `forklift follow`, whose lines are shown as they are, without bold letters: a bar with what runs, and
+ * below it how far that is. One line without a bar when nothing tells the percentage. `branch` is named when given.
+ */
+export function drawn(r, { now, branch } = {}) {
   const e = estimate(r, now);
-  const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
-  const parts = [e.percent !== null && !r.waiting ? `${e.percent}%` : null, e.said, rest(r, e)].filter(Boolean);
-  return `${what}: ${parts.join(", ")}`;
+  const what = `${[r.name, r.of?.replace(" of ", "/")].filter(Boolean).join(" ")}${branch ? ` (${branch})` : ""}`;
+  const far = [e.said, rest(r, e)].filter(Boolean).join(" · ");
+  if (e.percent === null || r.waiting) return `${SIGN} ${what}: ${far}`;
+  return `${SIGN} ${bar(e.percent)}  ${`${e.percent}%`.padStart(3)}  ${what}${far ? `\n${far}` : ""}`;
 }
 
 /** Notes that `forklift follow` shows the person what runs in the checkout `p.here`, for as long as this process lives. */
