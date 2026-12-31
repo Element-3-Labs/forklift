@@ -6,7 +6,7 @@ import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { constants as os } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pausing } from "./demo.mjs";
-import { events, lasted, note } from "./events.mjs";
+import { events, lasted, note, pastRuns } from "./events.mjs";
 import { announce, counter } from "./progress.mjs";
 import { placeOf, readJson, Refused, share, Stopped, tryGit, writeJson } from "./project.mjs";
 import { descendants, keepStrays, survivors } from "./programs.mjs";
@@ -145,7 +145,7 @@ export function failedBefore(p, began) {
 }
 
 /** Runs the task `name` in the checkout `at`. Returns `{ ok, reused, seconds, waited }`. */
-export async function runTask(project, name, at, { last = false, output, of, demo } = {}) {
+export async function runTask(project, name, at, { last = false, output, of, then, demo } = {}) {
   const { settings, state, cache } = project;
   const task = settings.tasks[name];
   const version = () => {
@@ -182,7 +182,7 @@ export async function runTask(project, name, at, { last = false, output, of, dem
   if (["landing", "full"].includes(env.FORKLIFT_LANE)) for (const [v, value] of Object.entries(settings.checkEnv)) env[v] = process.env[v] || String(value);
   const id = randomUUID();
   // What decides by itself what to run takes a different time each time.
-  const news = announce(project, name, at, { id, of, waiting: !!task.heavy && !process.env.FORKLIFT_HELD, ...(task.queued ? {} : { expected: before?.seconds, before: before?.tests }) });
+  const news = announce(project, name, at, { id, of, then, runs: pastRuns(project, name), waiting: !!task.heavy && !process.env.FORKLIFT_HELD, ...(task.queued ? {} : { expected: before?.seconds, before: before?.tests }) });
   env.FORKLIFT_RUN = id;
   if (last) env.FORKLIFT_LAST = "1";
   if (task.heavy && !process.env.FORKLIFT_HELD) {
@@ -241,7 +241,7 @@ export async function queued(project, words, { name = words.slice(0, 2).join(" "
   const before = readJson(times);
   const seconds = expected ?? before?.seconds;
   const asked = Date.now();
-  const news = announce(project, name, here, { waiting: true, expected: seconds, before: expected ? undefined : before?.tests });
+  const news = announce(project, name, here, { waiting: true, runs: pastRuns(project, name), expected: seconds, before: expected ? undefined : before?.tests });
   const env = { ...placeOf(project, here), FORKLIFT_HELD: "1" };
   const free = await placeFor(project, here, name, { tests: before?.tests > 0 || runsTests(name, words.join(" ")), expected: seconds ?? 300, last: last || process.env.FORKLIFT_LAST === "1" });
   for (const v of settings.cores) if (!process.env[v]) env[v] = String(share(settings.places));
@@ -316,7 +316,10 @@ export async function runTasks(project, names, at, { all = false, log, ...option
   const halted = [];
   const strays = [];
   const say = log ?? ((text) => process.stdout.write(signFor(process.stdout, text)));
-  for (const step of stepsOf(names, project.settings.tasks)) {
+  const usual = (name) => readJson(join(project.state, "times", `${name}.json`))?.seconds ?? 0;
+  const steps = stepsOf(names, project.settings.tasks);
+  for (const [i, step] of steps.entries()) {
+    const then = steps.slice(i + 1).reduce((s, next) => s + Math.max(...next.map(usual)), 0);
     say(`\n▸ ${step.join(", ")}\n`);
     const demo = pausing(project, at);
     const failed = await Promise.all(
@@ -324,7 +327,7 @@ export async function runTasks(project, names, at, { all = false, log, ...option
         const parts = [];
         const output = step.length > 1 ? (d) => parts.push(d) : log;
         const of = names.length > 1 ? `${names.indexOf(name) + 1} of ${names.length}` : undefined;
-        const r = await runTask(project, name, at, { ...options, output, of, demo });
+        const r = await runTask(project, name, at, { ...options, output, of, then, demo });
         if (r.stopped) {
           halted.push(`"${name}" was stopped from outside (${r.stopped})`);
           if (r.strays) strays.push(r.strays);

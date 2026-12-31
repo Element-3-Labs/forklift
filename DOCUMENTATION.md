@@ -12,7 +12,7 @@ Several people or AI agents on one computer, in one repository, without waiting 
 - **You decide.** Each task is shown to you before it is merged into a release, and each release before it becomes main.
 - **One queue.** Heavy work takes turns, the shortest first, each with its share of the processors.
 - **Results made once.** A build or a check that passed isn't run again on the same files, in any worktree.
-- **Progress you can follow.** How far each agent is, live, a word from it at least every 30 seconds, and a notification when
+- **Progress you can follow.** How far each agent is, live, with the time left, a word from it at least every minute, and a notification when
   something is merged, fails, is completed or needs you.
 - **Nothing lost.** What isn't committed is saved before a worktree is removed, and can be brought back.
 - **Numbers.** Where the time went, what was saved, which tests are slow or unstable.
@@ -1000,7 +1000,9 @@ moving, who waits, and which session can be closed.
 
 - For work that no command measures, write the line yourself: `🦺 <branch> · **PROGRESS n%** - <step in a few words>`. Name what takes time
   now, not the whole task. Base `n` on what can be counted: files, tests, pages done out of all.
-- Give the time left only with a basis, such as the pace so far or an earlier run. Otherwise leave it out.
+- **Say the time left in each line**, from the pace so far, an earlier run, or what is left to do. Without any basis, say that it isn't known, and
+  since when it runs: never invent a number.
+- Before you write something long, such as a big file or many edits, say so first, with how long it takes: nothing can speak for you meanwhile.
 - Never write 100% while something is left: say that the step is done, and go on.
 
 #### Never silent, whatever happens
@@ -1008,14 +1010,20 @@ moving, who waits, and which session can be closed.
 An agent that waits for a command says nothing, and one that works may forget to. So don't rely on memory:
 
 - **Follow long commands.** Start them in the background, then `forklift follow`: it prints a line every 25 seconds, and ends with
-  what it follows. Run it with what shows its lines to the person (in Claude Code, the Monitor tool).
+  what it follows. Each line has the time left: from the tests done so far, or from earlier runs. One that lasts longer than last time goes by the earlier runs
+  that also did. It says `time left not known` when nothing tells it. Run it with what shows its lines to the person (in Claude Code, the Monitor tool).
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
   failure and its cause, a result, a decision, what comes next. When a line wakes you and there is nothing to add, answer with `·` alone. Where the person
   doesn't see these lines, in another tool, pass them on instead.
   It doesn't keep a worktree from being given back or removed.
 - **Hooks for Claude Code.** `forklift init` adds them (`--no-hooks`: not) to the project's `.claude/settings.json`. They refuse a long forklift
   command that would block the conversation, remind the agent after 30 seconds without a word, and refuse `**TASK COMPLETED**`
-  while something is left.
+  while something is left. An agent that ends its turn while a command runs in the background that nothing shows is sent back once, to follow it.
+- **No command blocks the conversation for more than 25 seconds.** `forklift init` also sets `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` in these settings: Claude Code
+  then moves any command that takes longer to the background, without stopping it, and the agent tells the person how far it is. A value of the
+  project's own stays.
+- **The hooks find forklift and Node by themselves**, in the usual folders (Homebrew, nvm, Volta, fnm, asdf, mise), since Claude Code runs them in a shell that reads no
+  profile. When there is no Node, the person is told so when a session begins. Projects set up before 0.4.1 need `forklift update` once.
 - **Notifications** on the person's desktop, as below.
 - **`forklift watch`** in a terminal shows every worktree live, without asking any agent.
 
@@ -1186,8 +1194,9 @@ shared module.
 
 `forklift guide reporting` has the details.
 
-- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in your own messages until the task is done, and never stay silent for more than
-  about 30 seconds: run `check`, `land`, `full` and other long commands in the background,
+- Put a line `🦺 <branch> · **PROGRESS n%** - <what is under way>` in your own messages until the task is done, with the time left
+  (`__about n min left__`, or that it isn't known), and never stay silent for more than about 30 seconds, a minute at the very most: before writing something long,
+  say so and how long it takes. Run `check`, `land`, `full` and other long commands in the background,
   follow them with `forklift follow` (Monitor tool in Claude Code). The person sees its lines: never repeat them, and answer `·` alone when one
   wakes you and you have nothing to add. Only where they aren't shown, pass them on.
 - Say what happens when it happens, in one line: what a command did, what it waits for, which tests ran or were skipped, what failed and why, what

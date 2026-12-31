@@ -1,5 +1,5 @@
 // What Claude Code asks before and after its actions (`forklift init` adds it). It keeps the rules that are easy to
-// forget: worktrees go through forklift, the person hears something every 30 seconds, and a task is only
+// forget: worktrees go through forklift, the person hears something at least every minute, and a task is only
 // called completed when it is. When anything goes wrong here, the agent goes on as if there were no hook.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -10,7 +10,7 @@ import { laneState, unfinished } from "./lanes.mjs";
 import { trouble } from "./learn.mjs";
 import { notify } from "./notify.mjs";
 import { git, project, tryGit } from "./project.mjs";
-import { isShown, line, running } from "./progress.mjs";
+import { firstTold, isShown, line, running } from "./progress.mjs";
 import { SIGNED, sign } from "./say.mjs";
 import { carried } from "./shell.mjs";
 
@@ -65,6 +65,19 @@ function task(p) {
   if (p.here === p.root) return "";
   const { branch, last } = laneState(p, basename(p.here));
   return `${branch ?? last?.branch ?? basename(p.here)}: `;
+}
+
+// What shows the person how far a command is.
+const SHOWS = /(^|[\s;&|(/])forklift(?:\.mjs)?\s+(?:follow|wait)\b/;
+const FOLLOW = "With the Monitor tool: `forklift follow` for a command of forklift, or `forklift wait \"<what>\" -- <command that succeeds once it ended>` for another.";
+
+/** The commands of this session that run in the background while nothing shows the person how far they are. Each is only named once. */
+function unheard(p, input) {
+  const tasks = (input.background_tasks ?? []).filter((t) => t.status === "running");
+  if (tasks.some((t) => t.type === "monitor" && SHOWS.test(t.command ?? ""))) return [];
+  const mine = tasks.filter((t) => t.type === "shell" && !SHOWS.test(t.command ?? ""));
+  const fresh = firstTold(p, mine.map((t) => `${input.session_id}/${t.id}`));
+  return mine.filter((t) => fresh.has(`${input.session_id}/${t.id}`));
 }
 
 /** Refuses what the agent is about to do, and notes it. */
@@ -185,6 +198,15 @@ export function hook(input, now = Date.now()) {
       hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: parts.join("\n\n") },
     };
   }
+  if (event === "PostToolUse" && !input.agent_id && input.tool_response?.backgroundTaskId && input.tool_response.timedOutAfterMs) {
+    project(input.cwd); // only where forklift is used
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PostToolUse",
+        additionalContext: `This command takes long, so it went on in the background. Tell the person now, in one line: what runs, how far it is, and about how long it still takes (from its output or an earlier run; without either, say that it isn't known). Then follow it. ${FOLLOW} Unless it is a server that is to stay.`,
+      },
+    };
+  }
   if (event === "PostToolUse" && input.transcript_path && !input.agent_id) {
     const { said, asked } = lastSaid(input.transcript_path);
     const since = now - Math.max(said?.at ?? 0, asked);
@@ -197,7 +219,7 @@ export function hook(input, now = Date.now()) {
     return {
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
-        additionalContext: `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress line before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : ": **PROGRESS n%** - <what is under way>"}`,
+        additionalContext: `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress line before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : ": **PROGRESS n%** - <what is under way> - __about n min left__"}`,
       },
     };
   }
@@ -213,6 +235,9 @@ export function hook(input, now = Date.now()) {
     // The line itself, not a sentence about it. The mark before it may be missing.
     const ends = (words) => new RegExp(`^\\s*(?:🙋\\s*)?\\*\\*${words}\\*\\*\\s*$`, "m").test(text);
     const p = project(input.cwd);
+    const quiet = input.stop_hook_active ? [] : unheard(p, input);
+    if (quiet.length > 0)
+      return { decision: "block", reason: `Still running in the background, and the person would hear nothing until it ends:\n${quiet.map((t) => `- ${(t.description || t.command || t.id).slice(0, 160)}`).join("\n")}\nFollow it before you end your turn. ${FOLLOW} If it is a server that is to stay, only end your turn. Don't repeat your message.` };
     if (!ends("TASK COMPLETED")) {
       const last = text.trim().split("\n").at(-1).replace(/[*_`]/g, "").trim();
       if (ends("WAITING FOR VALIDATION")) {

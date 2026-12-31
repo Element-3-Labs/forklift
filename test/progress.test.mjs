@@ -26,9 +26,11 @@ test("how far something is comes from its tests, or else from the time it took b
   assert.equal(at({ total: 10, done: 10 }, 60).percent, 99, "never 100 while it runs");
   assert.equal(at({ total: 10, done: 10, before: 40 }, 60).percent, 25, "more programs follow, as last time");
   assert.deepEqual(at({ expected: 600 }, 150), { percent: 25, said: null, left: "about 8 min" });
-  assert.deepEqual(at({ expected: 60 }, 90), { percent: 93, said: "longer than last time", left: null });
-  assert.deepEqual(at({}, 40), { percent: null, said: "for 40 s", left: null }, "nothing is invented");
-  assert.deepEqual(at({ waiting: true, expected: 60 }, 40), { percent: 0, said: "waiting for its turn", left: null });
+  assert.deepEqual(at({ expected: 60 }, 90), { percent: 93, said: "1 min 30 s so far, longer than last time (1 min), time left not known", left: null });
+  assert.deepEqual(at({ expected: 60, runs: [50, 60, 210, 270] }, 90), { percent: 93, said: "1 min 30 s so far, longer than last time (1 min)", left: "about 3 min" }, "as the earlier runs that took this long");
+  assert.deepEqual(at({}, 40), { percent: null, said: "for 40 s, time left not known: first run", left: null }, "nothing is invented");
+  assert.deepEqual(at({ waiting: true, expected: 60 }, 40), { percent: 0, said: "waiting for its turn for 40 s", left: null });
   assert.equal(line({ name: "browser", of: "2 of 3", startedAt: 0, total: 200, done: 50, firstAt: 0 }, 60_000), "**PROGRESS 25%** - browser (2 of 3): 50 of 200 tests - __about 3 min left__");
+  assert.match(line({ name: "site", startedAt: 0, expected: 120, then: 240 }, 60_000), /__about 1 min left, then about 4 min for what follows__$/);
   assert.equal(overallLine({ steps: ["Read", "Server", "App", "Land"], at: 1, part: 40 }), "**OVERALL 35%** - step 2 of 4: Server");
 });

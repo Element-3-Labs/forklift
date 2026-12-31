@@ -138,17 +138,28 @@ const alsoSaid = (text) => {
 
 // Monitor by its name: a hook for Bash alone hears of it too, but as "Bash", and can't tell them apart.
 const HOOKED = { SessionStart: "startup|resume|clear|compact", PreToolUse: "Bash|Monitor", PostToolUse: "", Notification: "", Stop: undefined };
-// Nothing happens where forklift isn't installed.
-const HOOK = "command -v forklift >/dev/null 2>&1 && forklift hook || true";
+// Claude Code runs hooks in a plain `sh`, which reads no profile: it often lacks the folders of forklift and Node, and the
+// hooks would then do nothing. So the usual ones are added, after those that are there. Nothing happens where forklift
+// isn't installed; without Node, the person hears it when a session begins.
+const FOLDERS = ["$HOME/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "$HOME/.volta/bin", "$HOME/.asdf/shims", "$HOME/.local/share/mise/shims", "$HOME/.local/share/fnm/aliases/default/bin"];
+const NVM = ["2[2-9]", "[3-9][0-9]"].map((v) => `"$HOME"/.nvm/versions/node/v${v}.*/bin`);
+const HOOK = `for d in ${[...FOLDERS.map((f) => `"${f}"`), ...NVM].join(" ")}; do PATH="$PATH:$d"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '"SessionStart"'; then echo '{"systemMessage":"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here."}'; fi`;
+const OURS = /\bforklift hook\b/; // also as an earlier version wrote it
+
+// Claude Code then moves a command that still runs after this time to the background, without stopping it: the agent can speak
+// again. With the 30 seconds after which the hook reminds it, that stays under a minute.
+const APART = { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "25000" };
 
 /** Puts the hooks in Claude Code's settings of the project, beside those that are there. */
 export function withHooks(settings) {
   const out = structuredClone(settings ?? {});
+  out.env = { ...APART, ...out.env }; // a value of the project's own stays
   out.hooks ??= {};
   for (const [event, matcher] of Object.entries(HOOKED)) {
     const list = (out.hooks[event] ??= []);
-    const mine = list.find((g) => g.hooks?.some((h) => h.command === HOOK));
+    const mine = list.find((g) => g.hooks?.some((h) => OURS.test(h.command)));
     if (mine) {
+      for (const h of mine.hooks) if (OURS.test(h.command)) h.command = HOOK;
       // An earlier version asked for less. Not when a hook of the project's own stands beside it.
       if (matcher !== undefined && mine.hooks.length === 1) mine.matcher = matcher;
       continue;

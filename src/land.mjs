@@ -7,6 +7,7 @@ import { dirty, ensure, FULL, install, LANDING, laneState, save } from "./lanes.
 import { programsIn } from "./programs.mjs";
 import { git, openAt, readJson, Refused, Stopped, tryGit, withSettings, writeJson } from "./project.mjs";
 import { events } from "./events.mjs";
+import { announce } from "./progress.mjs";
 import { alive, line, turn } from "./queue.mjs";
 import { runTasks } from "./results.mjs";
 
@@ -177,6 +178,19 @@ export function lastFull(p, branch) {
 }
 const keepFull = (p, branch, result) => save(p, FULL, { result, results: { ...(laneState(p, FULL).results ?? { [p.settings.main]: laneState(p, FULL).result }), [branch]: result } });
 
+/** Waits for a turn, and says so to who follows: nothing else runs yet that would show it. */
+async function shown(p, name, dir, { waiting, ...options }) {
+  let news;
+  try {
+    return await turn(dir, { ...options, waiting: () => {
+      news = announce(p, name, p.here, { waiting: true });
+      waiting();
+    } });
+  } finally {
+    news?.end();
+  }
+}
+
 /** Lands the branch of the checkout at `here` into `to`. Returns the commit that `to` is now at. */
 export async function land(p, here, { to: target, fix = false, wait = () => {} } = {}) {
   const branch = git(here, "branch", "--show-current");
@@ -191,7 +205,7 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
   const alone = (pid) => join(turns, `alone-${pid}`);
   for (const f of [answer(process.pid), alone(process.pid)]) rmSync(f, { force: true });
   const asked = Date.now();
-  const free = await turn(turns, { expected: 1, waiting: wait, about: { branch, tip, to, fix }, settled: () => existsSync(answer(process.pid)) });
+  const free = await shown(p, "landing", turns, { expected: 1, waiting: wait, about: { branch, tip, to, fix }, settled: () => existsSync(answer(process.pid)) });
   const waited = (Date.now() - asked) / 1000;
   if (!free) {
     const r = readJson(answer(process.pid));
@@ -256,7 +270,7 @@ export const fullIsDue = (last, commit, now = Date.now()) =>
 
 /** Runs every check on `commit` of `branch`, in a worktree of its own, after everyone else's work. */
 export async function full(p, { force = false, due = false, branch = working(p), commit: at } = {}) {
-  const free = await turn(join(p.state, "full"), { expected: 1, waiting: () => console.log("Another full run is under way.") });
+  const free = await shown(p, "full run", join(p.state, "full"), { expected: 1, waiting: () => console.log("Another full run is under way.") });
   try {
     const commit = at ?? git(p.root, "rev-parse", `refs/heads/${branch}`);
     const last = lastFull(p, branch);
@@ -284,7 +298,7 @@ export async function full(p, { force = false, due = false, branch = working(p),
   }
 }
 
-const inTurn = (p, wait) => turn(join(p.state, "landing"), { expected: 1, waiting: wait });
+const inTurn = (p, wait) => shown(p, "landing", join(p.state, "landing"), { expected: 1, waiting: wait });
 
 /** Brings main into the release `to`, checked. Returns its commit, or null when it had everything. */
 export async function sync(p, to, { wait = () => {} } = {}) {

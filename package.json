@@ -1,6 +1,6 @@
 {
   "name": "forklift",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Permanent git worktrees, one build queue and merges in turn, for several people or AI agents on one computer.",
   "private": true,
   "type": "module",

@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readJson, Refused, writeJson } from "./project.mjs";
 import { alive } from "./queue.mjs";
+import { lasted, median } from "./events.mjs";
 import { aboutNow } from "./say.mjs";
 
 // What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
@@ -126,42 +127,47 @@ export function running(p) {
     .sort((a, b) => a.startedAt - b.startedAt);
 }
 
+/** What is said of the time left, with that of the tasks that follow in the same command. */
+const rest = (r, e) => e.left && `${e.left} left${r.then >= 30 ? `, then ${left(r.then)} for what follows` : ""}`;
 const left = (s) => (s < 60 ? "less than a minute" : `about ${Math.round(s / 60)} min`);
 
 /** How far `r` is: `{ percent, said, left }`. `percent` is null when nothing tells it. */
 export function estimate(r, now = Date.now()) {
   const spent = (now - r.startedAt) / 1000;
   const cap = (n) => Math.max(0, Math.min(99, Math.floor(n)));
-  if (r.waiting) return { percent: 0, said: "waiting for its turn", left: null };
+  if (r.waiting) return { percent: 0, said: `waiting for its turn for ${lasted(spent)}`, left: null };
   // Several programs in a row each announce their own tests: the last run knows how many there are in all.
   const total = Math.max(r.total ?? 0, r.before ?? 0);
   if (r.done > 0 && total > 0) {
     const part = Math.min(1, r.done / total);
     const since = (now - (r.firstAt ?? r.startedAt)) / 1000;
     // The pace says something once a part is done.
-    const rest = part >= 0.05 && part < 1 ? left((since * (1 - part)) / part) : null;
-    return { percent: cap(part * 100), said: `${Math.min(r.done, total)} of ${total} tests`, left: rest };
+    const more = part >= 0.05 && part < 1 ? left((since * (1 - part)) / part) : null;
+    return { percent: cap(part * 100), said: `${Math.min(r.done, total)} of ${total} tests`, left: more };
   }
   if (r.percent != null) return { percent: cap(r.percent), said: null, left: null };
-  if (!r.expected) return { percent: null, said: `for ${Math.round(spent)} s`, left: null };
+  if (!r.expected) return { percent: null, said: `for ${lasted(spent)}, time left not known: first run`, left: null };
   const over = spent >= r.expected;
+  // Longer than last time: as long as the earlier runs that also lasted longer than this one so far.
+  const longer = over ? (r.runs ?? []).filter((s) => s > spent) : [];
+  const said = `${lasted(spent)} so far, longer than last time (${lasted(r.expected)})`;
   // The last tenth is reached slower and slower: a time is only a guess.
   const part = spent / r.expected;
-  return { percent: cap(part <= 0.9 ? part * 100 : 90 + 9 * (1 - 0.9 / part)), said: over ? "longer than last time" : null, left: over ? null : left(r.expected - spent) };
+  return { percent: cap(part <= 0.9 ? part * 100 : 90 + 9 * (1 - 0.9 / part)), said: over ? `${said}${longer.length > 0 ? "" : ", time left not known"}` : null, left: !over ? left(r.expected - spent) : longer.length > 0 ? left(median(longer) - spent) : null };
 }
 
 /** The line to show for what runs. */
 export function line(r, now) {
   const e = estimate(r, now);
   const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
-  return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${e.left} left__` : ""}`;
+  return `**PROGRESS ${e.percent ?? 0}%** - ${what}${e.said ? `: ${e.said}` : ""}${e.left ? ` - __${rest(r, e)}__` : ""}`;
 }
 
 /** The same in plain words, for `forklift follow`: what shows it to the person doesn't draw bold letters. */
 export function plain(r, now) {
   const e = estimate(r, now);
   const what = [r.name, r.of && `(${r.of})`].filter(Boolean).join(" ");
-  const parts = [e.percent !== null && !r.waiting ? `${e.percent}%` : null, e.said, e.left && `${e.left} left`].filter(Boolean);
+  const parts = [e.percent !== null && !r.waiting ? `${e.percent}%` : null, e.said, rest(r, e)].filter(Boolean);
   return `${what}: ${parts.join(", ")}`;
 }
 
@@ -184,6 +190,18 @@ export function isShown(p) {
     if (s) rmSync(join(folder(p), f), { force: true });
     return false;
   });
+}
+
+/** Those of `ids` that weren't given here before: what is said once is not said again. */
+export function firstTold(p, ids) {
+  const file = join(folder(p), "told.json");
+  const before = readJson(file) ?? [];
+  const fresh = new Set(ids.filter((id) => !before.includes(id)));
+  if (fresh.size > 0) {
+    mkdirSync(folder(p), { recursive: true });
+    writeJson(file, [...before, ...fresh].slice(-200));
+  }
+  return fresh;
 }
 
 // The steps of a task, for each worktree.

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { hook } from "../src/hook.mjs";
-import { setup, until } from "./helpers.mjs";
+import { ok, setup, until } from "./helpers.mjs";
 
 test("follow gives a line for what runs, and ends with it", async (t) => {
   const p = setup(t);
@@ -11,15 +12,32 @@ test("follow gives a line for what runs, and ends with it", async (t) => {
   const going = p.start(p.root, "check");
   const r = await p.start(p.root, "follow");
   assert.equal(r.status, 0);
-  assert.match(r.out, /^check: for \d+ s\n(check: .*\n)*check: ended\n$/, "plain: neither signed nor in bold");
+  assert.match(r.out, /^check: for \d+ s, time left not known: first run\n(check: .*\n)*check: ended\n$/, "plain: neither signed nor in bold");
   assert.equal((await going).status, 0);
+});
+
+test("follow also shows a landing that waits for its turn", async (t) => {
+  const p = setup(t, { check: [] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  p.commit(dir, "a.txt", "a");
+  const turns = join(p.root, ".git", "forklift", "landing");
+  mkdirSync(turns, { recursive: true });
+  writeFileSync(join(turns, "0"), String(process.pid)); // this test has the turn
+  const going = p.start(dir, "land");
+  await until(() => /landing: waiting for its turn/.test(p.w(dir, "progress").stdout), going);
+  const follow = p.start(dir, "follow");
+  await until(() => readdirSync(join(p.root, ".git", "forklift", "progress")).some((f) => f.startsWith("follow-")), follow);
+  await sleep(1000);
+  rmSync(join(turns, "0"));
+  assert.equal((await going).status, 0);
+  assert.match((await follow).out, /^landing: waiting for its turn for \d+ s\n[\s\S]*landing: ended\n/);
 });
 
 test("follow also sees what installs a worktree, before the first task", async (t) => {
   const p = setup(t, { install: [{ when: ["src.txt"], run: "sleep 2" }] });
   const going = p.start(p.root, "full");
   const r = await p.start(p.root, "follow");
-  assert.match(r.out, /^install: for \d+ s\n[\s\S]*install: ended\n/);
+  assert.match(r.out, /^install: for \d+ s, [^\n]+\n[\s\S]*install: ended\n/);
   assert.equal((await going).status, 0);
 });
 

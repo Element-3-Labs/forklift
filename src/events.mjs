@@ -33,6 +33,9 @@ export function events(p, since = 0) {
   });
 }
 
+/** How long the last runs of the task `name` that passed took, in seconds. */
+export const pastRuns = (p, name) => events(p).filter((e) => e.kind === "task" && e.name === name && e.ok && !e.reused && e.seconds > 0).slice(-20).map((e) => e.seconds);
+
 const sum = (list) => list.reduce((n, x) => n + (x ?? 0), 0);
 export const median = (list) => {
   const l = [...list].sort((a, b) => a - b);

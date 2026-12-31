@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { hook, lastSaid, title } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
-import { ok, setup } from "./helpers.mjs";
+import { BIN, ok, setup } from "./helpers.mjs";
 
 test("the hook keeps worktrees, long commands, silence and the last line right", (t) => {
   const p = setup(t);
@@ -59,4 +60,47 @@ test("the hook judges what a command runs, not the text it carries, and lets hel
   assert.equal(says(`cd "${dir}" && git commit -m "a b"`), undefined);
   assert.equal(says(`git -C "${p.root}" commit -m "a b"`, dir), "deny");
   assert.equal(says(`git commit -m "like git -C ${p.root}"`, dir), undefined);
+});
+
+test("a command that runs in the background without being followed is named once, and one that was moved there at once", (t) => {
+  const p = setup(t);
+  const task = (more) => ({ id: "b1", type: "shell", status: "running", description: "Merge", command: "forklift land", ...more });
+  const stop = (background_tasks, more) => hook({ hook_event_name: "Stop", session_id: "s", last_assistant_message: "Merging.", cwd: p.root, background_tasks, ...more });
+  const follow = { id: "m1", type: "monitor", status: "running", command: "forklift follow" };
+  assert.equal(stop([task(), follow]), null, "followed");
+  assert.equal(stop([task({ status: "completed" })]), null);
+  assert.equal(stop([task()], { stop_hook_active: true }), null);
+  assert.match(stop([task(), { ...follow, command: "tail -f x" }]).reason, /hear nothing until it ends:\n- Merge\n/);
+  assert.equal(stop([task()]), null, "a server may stay");
+  assert.match(stop([task()], { session_id: "other" }).reason, /Merge/);
+  const moved = hook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: { backgroundTaskId: "b1", timedOutAfterMs: 25000 }, cwd: p.root });
+  assert.match(moved.hookSpecificOutput.additionalContext, /how long it still takes/);
+});
+
+test("the hooks run in a shell that knows neither forklift nor Node, and say so when there is no Node", (t) => {
+  const p = setup(t);
+  const command = withHooks({}).hooks.Stop[0].hooks[0].command;
+  const bin = join(p.home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  const sh = (event) => spawnSync("/bin/sh", ["-c", command], { cwd: p.root, input: JSON.stringify({ hook_event_name: event, cwd: p.root }), env: { HOME: p.home, PATH: "/usr/bin:/bin" }, encoding: "utf8" });
+  assert.deepEqual([sh("SessionStart").status, sh("SessionStart").stdout], [0, ""], "forklift isn't installed");
+  symlinkSync(BIN, join(bin, "forklift"));
+  const elsewhere = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node", "/bin/node"].some((f) => existsSync(f));
+  if (!elsewhere) {
+    assert.match(JSON.parse(sh("SessionStart").stdout).systemMessage, /find no Node/);
+    assert.equal(sh("Stop").stdout, "");
+  }
+  const nvm = join(p.home, ".nvm", "versions", "node", "v24.1.0", "bin");
+  mkdirSync(nvm, { recursive: true });
+  symlinkSync(process.execPath, join(nvm, "node"));
+  assert.match(JSON.parse(sh("SessionStart").stdout).hookSpecificOutput.additionalContext, /rules of this project/);
+});
+
+test("hooks of an earlier version are replaced, and a limit of the project's own stays", () => {
+  const old = { env: { A: "1" }, hooks: { Stop: [{ hooks: [{ type: "command", command: "command -v forklift >/dev/null 2>&1 && forklift hook || true", timeout: 20 }] }] } };
+  const now = withHooks(old);
+  assert.equal(now.hooks.Stop.length, 1);
+  assert.equal(now.hooks.Stop[0].hooks[0].command, withHooks({}).hooks.Stop[0].hooks[0].command);
+  assert.deepEqual(now.env, { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "25000", A: "1" });
+  assert.equal(withHooks({ env: { CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "9000" } }).env.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS, "9000");
 });

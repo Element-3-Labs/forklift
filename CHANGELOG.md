@@ -2,6 +2,18 @@
 
 What changed in each version of forklift, for those who use it. The newest is first.
 
+## 0.4.1 (2026-12-31)
+
+### Added
+
+- **A command never keeps you waiting in silence.** In Claude Code, one that takes longer than 25 seconds goes on in the background, and the agent tells you how far it is. An agent that ends its turn while something still runs unseen is sent back to follow it.
+- **The time left is in every progress line**, also when a command takes longer than last time, and with what follows it in the same merge. When nothing tells it, the line says so.
+- `forklift follow` and `forklift progress` also show a merge or a full run that waits for its turn.
+
+### Fixed
+
+- **The hooks did nothing where Claude Code didn't find Node or forklift**, for example with nvm: an agent could then merge for minutes without a word. They now look in the usual folders, and tell you when there is no Node. Run `forklift update` once to renew them in your projects.
+
 ## 0.4.0 (2026-12-30)
 
 ### Added
