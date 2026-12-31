@@ -74,3 +74,17 @@ test("while follow shows what runs, the agent isn't asked to say it too", async 
   assert.equal((await going).status, 0);
   assert.equal(reminds(), true, "once it ended");
 });
+
+test("a command that chooses its tests is not compared with its last run, and tells how far it is by its report", async (t) => {
+  const go = 'n=0; until test -e ../../go || test $n = 400; do n=$((n+1)); sleep 0.05; done';
+  const run = `if test -e second; then printf 'run\\ta\\nrun\\tb\\npassed\\ta\\t60\\n' >> "$FORKLIFT_REPORT"; ${go}; else printf 'passed\\ta\\t60\\npassed\\tb\\t180\\n' >> "$FORKLIFT_REPORT"; sleep 11; fi`;
+  const p = setup(t, { tasks: { "test:related": { run } }, check: ["test:related"] });
+  const dir = ok(p.w(p.root, "take", "a"));
+  ok(p.w(dir, "check"));
+  p.commit(dir, "second", "");
+  const going = p.start(dir, "check");
+  const said = await until(() => /of 2 tests/.test(p.w(dir, "progress").stdout) && p.w(dir, "progress").stdout, going);
+  assert.match(said, / 25% {2}test:related \(a\) {2}\n1 of 2 tests · about 3 min left/);
+  writeFileSync(join(p.root, "go"), "");
+  assert.doesNotMatch((await going).out, /last time/);
+});

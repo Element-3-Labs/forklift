@@ -278,7 +278,7 @@ export async function land(p, here, { to: target, fix = false, wait = () => {} }
         continue;
       }
       const left = checks.line();
-      if (left) console.log(left);
+      for (const l of left.split("\n").filter(Boolean)) console.log(l);
       save(p, LANDING, { landed: { branch, commit, at: Date.now() } });
       const names = [branch, ...others.map((t) => t.branch)];
       for (const t of others) writeJson(answer(t.pid), { commit, commits: counts.get(t.pid), together: names.length, news: [cameIn(p, t.tip, to, from).replace("Checking", "Checked"), left].filter(Boolean).join("\n") });
@@ -365,7 +365,7 @@ export async function sync(p, to, { wait = () => {} } = {}) {
         continue;
       }
       const left = checks.line();
-      if (left) console.log(left);
+      for (const l of left.split("\n").filter(Boolean)) console.log(l);
       pass(p, { to, from, commit, landed: [p.settings.main] });
       const over = repaired(p, to, commit);
       if (over) console.log(over);

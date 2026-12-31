@@ -7,7 +7,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 ### Added
 
 - **A command never keeps you waiting in silence.** In Claude Code, one that takes longer than 25 seconds goes on in the background, and the agent tells you how far it is. An agent that ends its turn while something still runs unseen is sent back to follow it.
-- **The time left is in every progress line**, also when a command takes longer than last time, and with what follows it in the same merge. When nothing tells it, the line says so.
+- **The time left is in every progress line**, with what follows it in the same merge. It comes from the tests that really run, how long each usually takes and how many run at once, when the project's test command reports them. A command that chooses its tests is no longer compared with its last run, which had other ones. When nothing tells the time, or a run has passed its estimate, the line says `time left not known`, and a time alone never brings the bar above 90%.
 - **`forklift follow` draws a bar** after its 🦺, with the tests done and the time left below it, and agents no longer answer each of its lines with a lone dot.
 - **Progress looks the same everywhere**: `forklift progress`, `steps`, `step`, `status` and `watch`, and what agents write in their messages, have the bar of `forklift follow` instead of `PROGRESS 62%` and `OVERALL 35%`.
 - **You choose how long an agent may be silent.** `"progress": 120` in `forklift.json` makes the minute two, for everybody on the project, and `false` turns the limit off. `FORKLIFT_PROGRESS` does it for you alone. Run `forklift update` once after changing it in the project.
@@ -41,7 +41,8 @@ What changed in each version of forklift, for those who use it. The newest is fi
 2. In the command that chooses the tests, replace `git merge-base HEAD main` with `git merge-base HEAD "${FORKLIFT_BASE:-main}"`.
 3. Take `forklift full --due` out of your own scripts, hooks and instructions.
 4. If one line in a shared list runs most of your tests, let that file choose by line (`forklift guide choosing-tests`).
-5. Look whether `"full"` in `forklift.json` names everything that must pass before a release: it is now the only time that all of it runs.
+5. To limit the time of a merge, and to get the time left and the files that ask for too many tests, let that command report its tests (`forklift guide choosing-tests`). Add `"landLimit"` only once everybody has this version: older ones refuse a `forklift.json` with it.
+6. Look whether `"full"` in `forklift.json` names everything that must pass before a release: it is now the only time that all of it runs.
 
 ### Fixed
 

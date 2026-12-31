@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readJson, Refused, writeJson } from "./project.mjs";
 import { alive } from "./queue.mjs";
-import { lasted, median } from "./events.mjs";
+import { lasted } from "./events.mjs";
 import { aboutNow, SIGN } from "./say.mjs";
 
 // What test programs print. `total` announces tests to come, `done` is a line for each that ended (or for
@@ -128,32 +128,40 @@ export function running(p) {
 }
 
 /** What is said of the time left, with that of the tasks that follow in the same command. */
-const rest = (r, e) => e.left && `${e.left} left${r.then >= 30 ? `, then ${left(r.then)} for what follows` : ""}`;
+const rest = (r, e) => e.left && `${e.left} left${r.then >= 30 ? `, then ${left(r.then)} for what follows` : ""}${r.unknown?.length > 0 ? `, then ${r.unknown.join(", ")}, time not known` : ""}`;
 const left = (s) => (s < 60 ? "less than a minute" : `about ${Math.round(s / 60)} min`);
 
-/** How far `r` is: `{ percent, said, left }`. `percent` is null when nothing tells it. */
+const UNKNOWN = "time left not known";
+const GUESS = 90; // a time alone never says that something is almost done
+const PACE = 10; // tests that ended before their pace says something: the first ones start together
+
+/**
+ * How far `r` is: `{ percent, said, left }`. `percent` is null when nothing tells it. The time left comes from the tests that run now, when the
+ * command names them, or their pace; from the last run only when that did the same. `r.varies`: it chooses its tests, so it didn't.
+ */
 export function estimate(r, now = Date.now()) {
   const spent = (now - r.startedAt) / 1000;
-  const cap = (n) => Math.max(0, Math.min(99, Math.floor(n)));
+  const cap = (n, most = 99) => Math.max(0, Math.min(most, Math.floor(n)));
   if (r.waiting) return { percent: 0, said: `waiting for its turn for ${lasted(spent)}`, left: null };
+  if (r.tests) {
+    const { total, done, part, all, rest: more, since } = r.tests;
+    const time = all === null ? 0 : Math.min(all - (now - since) / 1000, more);
+    const over = done < total && time <= 0;
+    return { percent: cap(part * 100), said: `${done} of ${total} tests${over ? `, ${UNKNOWN}` : ""}`, left: done < total && !over ? left(time) : null };
+  }
   // Several programs in a row each announce their own tests: the last run knows how many there are in all.
   const total = Math.max(r.total ?? 0, r.before ?? 0);
-  if (r.done > 0 && total > 0) {
-    const part = Math.min(1, r.done / total);
+  const done = r.done ?? 0;
+  if (total > 0 && (done > 0 || !r.expected)) {
+    const part = Math.min(1, done / total);
     const since = (now - (r.firstAt ?? r.startedAt)) / 1000;
-    // The pace says something once a part is done.
-    const more = part >= 0.05 && part < 1 ? left((since * (1 - part)) / part) : null;
-    return { percent: cap(part * 100), said: `${Math.min(r.done, total)} of ${total} tests`, left: more };
+    const more = done >= PACE && part >= 0.05 && part < 1 ? left((since * (1 - part)) / part) : null;
+    return { percent: cap(part * 100, total > (r.total ?? 0) ? GUESS : 99), said: `${Math.min(done, total)} of ${total} tests${more || part === 1 ? "" : `, ${UNKNOWN}`}`, left: more };
   }
-  if (r.percent != null) return { percent: cap(r.percent), said: null, left: null };
-  if (!r.expected) return { percent: null, said: `for ${lasted(spent)}, time left not known: first run`, left: null };
-  const over = spent >= r.expected;
-  // Longer than last time: as long as the earlier runs that also lasted longer than this one so far.
-  const longer = over ? (r.runs ?? []).filter((s) => s > spent) : [];
-  const said = `${lasted(spent)} so far, longer than last time (${lasted(r.expected)})`;
-  // The last tenth is reached slower and slower: a time is only a guess.
-  const part = spent / r.expected;
-  return { percent: cap(part <= 0.9 ? part * 100 : 90 + 9 * (1 - 0.9 / part)), said: over ? `${said}${longer.length > 0 ? "" : ", time left not known"}` : null, left: !over ? left(r.expected - spent) : longer.length > 0 ? left(median(longer) - spent) : null };
+  if (r.percent != null) return { percent: cap(r.percent), said: UNKNOWN, left: null };
+  if (!r.expected) return { percent: null, said: `for ${lasted(spent)}, ${UNKNOWN}${r.varies ? "" : ": first run"}`, left: null };
+  if (spent >= r.expected) return { percent: null, said: `${lasted(spent)} so far, longer than last time (${lasted(r.expected)}), ${UNKNOWN}`, left: null };
+  return { percent: cap((spent / r.expected) * 100, GUESS), said: null, left: left(r.expected - spent) };
 }
 
 const BAR = 20;

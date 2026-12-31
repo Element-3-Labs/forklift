@@ -1,6 +1,7 @@
 // What a project's own test command says of its tests, in the file FORKLIFT_REPORT: which ones it runs, which it leaves for
 // later, which passed. One fact on a line, its parts separated by tabs, so that any language can write it:
 //   run <test> [changed file]...     later <test> [changed file]...     passed <test> [seconds]     failed <test> [seconds]
+//   at-once <how many tests run side by side>
 // And what follows from it: how long each test usually takes, and the tests that a merge left for the next full run.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -11,12 +12,13 @@ import { readJson, tryGit, writeJson } from "./project.mjs";
 const DAY = 24 * 3600_000;
 const ONE_RUN = 5; // the last durations of a test that are kept
 
-/** What the text of a report says: `run` and `later` are `Map(test -> changed files)`, `passed` and `failed` are `Map(test -> seconds or null)`. */
+/** What the text of a report says: `run` and `later` are `Map(test -> changed files)`, `passed` and `failed` are `Map(test -> seconds or null)`, `atOnce` a number. */
 export function parse(text) {
-  const r = { run: new Map(), later: new Map(), passed: new Map(), failed: new Map() };
+  const r = { run: new Map(), later: new Map(), passed: new Map(), failed: new Map(), atOnce: 1 };
   for (const l of text.split(/\r?\n/)) {
     const [what, name, ...more] = l.split("\t").map((x) => x.trim());
-    if (!name || !Object.hasOwn(r, what)) continue;
+    if (what === "at-once" && Number(name) >= 1) r.atOnce = Math.floor(Number(name));
+    if (!name || !(r[what] instanceof Map)) continue;
     if (what === "run" || what === "later") r[what].set(name, [...new Set([...(r[what].get(name) ?? []), ...more.filter(Boolean)])]);
     else r[what].set(name, more[0] && Number(more[0]) >= 0 ? Number(more[0]) : null);
   }
@@ -24,6 +26,29 @@ export function parse(text) {
   // It ran after all.
   for (const n of [...r.passed.keys(), ...r.failed.keys()]) r.later.delete(n);
   return r;
+}
+
+/** How long tests of these durations take, `atOnce` side by side, each started as soon as there is room. */
+function together(durations, atOnce) {
+  const places = Array(Math.min(atOnce, Math.max(1, durations.length))).fill(0);
+  for (const s of durations) places[places.indexOf(Math.min(...places))] += s;
+  return Math.max(...places);
+}
+
+/**
+ * How far the tests of a report are, or nothing before it names them: `{ total, done, part, all, rest }`. `part` is the share of the work that
+ * is done, `all` and `rest` the seconds that everything and what is left usually take: null when one of the tests was never measured.
+ */
+export function ahead({ run, passed, failed, atOnce }, usual) {
+  const names = [...run.keys()];
+  if (names.length === 0) return null;
+  const left = names.filter((n) => !passed.has(n) && !failed.has(n));
+  const known = names.every((n) => usual.has(n));
+  const sum = (list) => list.reduce((s, n) => s + usual.get(n), 0);
+  const done = names.length - left.length;
+  const part = known && sum(names) > 0 ? 1 - sum(left) / sum(names) : done / names.length;
+  const took = (list) => (known ? together(list.map((n) => usual.get(n)), atOnce) : null);
+  return { total: names.length, done, part, all: took(names), rest: took(left) };
 }
 
 const timesFile = (p) => join(p.state, "test-times.json");

@@ -1121,7 +1121,7 @@ moving, who waits, and which session can be closed.
 - For work that no command measures, draw the same yourself, with the step in a few words: 20 cells, a `█` for each 5% and `░` for the rest,
   and what is known of the time left below it. End the first line with two spaces, or Markdown joins the two. Name what takes time
   now, not the whole task. Base the percentage on what can be counted: files, tests, pages done out of all.
-- **Say the time left in each line**, from the pace so far, an earlier run, or what is left to do. Without any basis, say that it isn't known, and
+- **Say the time left in each line**, from the pace so far, an earlier run that did the same, or what is left to do. Without any basis, say that it isn't known, and
   since when it runs: never invent a number.
 - Before you write something long, such as a big file or many edits, say so first, with how long it takes: nothing can speak for you meanwhile.
 - Never write 100% while something is left: say that the step is done, and go on.
@@ -1131,8 +1131,9 @@ moving, who waits, and which session can be closed.
 An agent that waits for a command says nothing, and one that works may forget to. So don't rely on memory:
 
 - **Follow long commands.** Start them in the background, then `forklift follow`: it prints a bar every 25 seconds, and ends with
-  what it follows. Below the bar is how far it is, with the time left: from the tests done so far, or from earlier runs. One that lasts longer than last time goes by the earlier runs
-  that also did. It says `time left not known` when nothing tells it. Run it with what shows its lines to the person: in Claude Code, the Monitor tool,
+  what it follows. Below the bar is how far it is, with the time left: from the tests that run now, when the command [names them](#a-time-limit-for-a-merge), from their pace
+  once 10 are done, or from the last run of a command that does the same each time. A command that chooses its tests is never compared with its last run. When nothing
+  tells it, or it lasts longer than estimated, it says `time left not known`, and a time alone never brings the bar above 90%. Run it with what shows its lines to the person: in Claude Code, the Monitor tool,
   with `🦺 <branch>` as its description, which is the title above each line. It waits up to 15 seconds for something to run. When nothing does, it says so with what
   ended last, such as `🦺 Nothing runs here. Last: land was refused 2 s ago: …`: read what the command said, repair the cause, then start both again.
 - **Say nothing twice.** The person sees the lines of `forklift follow` already. Don't repeat or rephrase them: write only what they don't say, such as a
@@ -1643,9 +1644,11 @@ run⇥<test>⇥<changed file>…        it was chosen and runs, because of these
 later⇥<test>⇥<changed file>…      it was chosen and doesn't run now
 passed⇥<test>⇥<seconds>           it passed, now, on these files, and took this long
 failed⇥<test>⇥<seconds>
+at-once⇥<number>                  how many tests run side by side; one, unless said
 ```
 
-- Write `run` and `later` before the first test starts, and `passed` as each one ends. The files and the seconds may be left out.
+- Write `run`, `later` and `at-once` when the tests can start, after the servers, and `passed` or `failed` as each one ends: the progress bar and the time left come from
+  them, with how long each test usually takes. The files and the seconds may be left out.
 - A test has the same name in every command of the project, and two tests never share one: a name that passed counts as that test.
 - Never write `passed` for a test that was skipped, or that only passed when tried again.
 - A command that reports nothing works as before: all that it chose runs, whatever the limit.
@@ -1686,6 +1689,7 @@ const limit = FORKLIFT_LIMIT ? Number(FORKLIFT_LIMIT) - SECONDS_TO_START_SERVERS
 const { now, later } = plan([...chosen.keys()], { first, times, limit, atOnce }); // chosen: Map(test -> changed files), from the picker
 for (const t of now) report("run", t, ...chosen.get(t));
 for (const t of later) report("later", t, ...chosen.get(t));
+report("at-once", atOnce);
 // Run `now`. For each test that ended: report("passed", name, seconds), or report("failed", name, seconds).
 ```
 

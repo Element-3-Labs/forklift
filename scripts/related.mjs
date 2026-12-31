@@ -166,22 +166,33 @@ async function main(args) {
   console.log(`${tests.size} of ${all.length} test files.`);
   if (tests.size === 0 || args.includes("--list")) return;
 
+  report("at-once", atOnce);
   const before = new Map([...tests.keys()].map((t) => [t, mark(t)]));
   const [good, bad] = [new Set(), new Set()];
   const nameOf = (e) => basename(e.file ?? "").replace(".test.mjs", "");
   const stream = run({ files: [...tests.keys()].map(fileOf), concurrency: true });
   const took = new Map();
+  const time = (e) => e.nesting === 0 && took.set(nameOf(e), (took.get(nameOf(e)) ?? 0) + e.details.duration_ms / 1000);
   stream.on("test:pass", (e) => {
     good.add(nameOf(e));
-    if (e.nesting === 0) took.set(nameOf(e), (took.get(nameOf(e)) ?? 0) + e.details.duration_ms / 1000);
+    time(e);
   });
-  stream.on("test:fail", (e) => bad.add(nameOf(e)));
+  stream.on("test:fail", (e) => {
+    bad.add(nameOf(e));
+    time(e);
+  });
+  const over = new Set();
+  const ended = (t) => {
+    if (over.has(t) || !(good.has(t) || bad.has(t))) return;
+    over.add(t);
+    report(bad.has(t) ? "failed" : "passed", t, (took.get(t) ?? 0).toFixed(1));
+  };
+  stream.on("test:summary", (e) => e.file && ended(nameOf(e))); // each file, as it ends
   stream.compose(spec).pipe(process.stdout);
   await new Promise((resolve, reject) => stream.on("end", resolve).on("error", reject));
   // Not those edited meanwhile: what passed isn't what is there.
   keep([...before].filter(([t, key]) => good.has(t) && !bad.has(t) && mark(t) === key).map(([, key]) => key));
-  for (const t of good) if (!bad.has(t)) report("passed", t, took.get(t).toFixed(1));
-  for (const t of bad) report("failed", t);
+  for (const t of tests.keys()) ended(t);
   const silent = [...tests.keys()].filter((t) => !good.has(t) && !bad.has(t));
   if (silent.length > 0) console.error(`No test ran in ${silent.join(", ")}.`);
   if (bad.size > 0 || silent.length > 0) process.exitCode = 1;
