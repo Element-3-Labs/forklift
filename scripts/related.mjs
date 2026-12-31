@@ -31,7 +31,7 @@ export const ABOUT = {
   presets: ["init", "land", "reuse"],
   path: ["hook", "init", "rules"],
   programs: ["demo", "wait-program", "follow-in-the-way", "lanes", "remove", "shells-in-the-way", "still-running", "stopped"],
-  progress: ["follow", "reporting", "stats"],
+  progress: ["follow", "wait", "reporting", "stats"],
   project: [...GUARDS, "branches", "init", "prepare", "queue"],
   queue: ["land-together", "tasks"],
   rescue: ["branches", "remove", "transfer"],

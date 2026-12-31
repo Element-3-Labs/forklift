@@ -179,18 +179,18 @@ export function drawn(r, { now, branch, below = BREAK } = {}) {
 /** The same in one line and without the sign, for a list of what runs. */
 export const listed = (r, branch) => drawn(r, { branch, below: " · " }).slice(SIGN.length + 1);
 
-/** Notes that `forklift follow` shows the person what runs in the checkout `p.here`, for as long as this process lives. */
-export function showing(p) {
-  const file = join(folder(p), `follow-${process.pid}.json`);
+/** Notes that `forklift follow`, or `wait`, shows the person what runs in the checkout `p.here`, for as long as this process lives. */
+export function showing(p, by = "follow") {
+  const file = join(folder(p), `${by}-${process.pid}.json`);
   writeJson(file, { pid: process.pid, here: p.here });
   process.on("exit", () => rmSync(file, { force: true }));
 }
 
-/** Whether a `forklift follow` does so, from there or from the main checkout. */
-export function isShown(p) {
+/** Whether a `forklift follow`, or `wait`, does so, from there or from the main checkout. */
+export function isShown(p, by = "follow") {
   let files = [];
   try {
-    files = readdirSync(folder(p)).filter((f) => /^follow-\d+\.json$/.test(f));
+    files = readdirSync(folder(p)).filter((f) => f.startsWith(`${by}-`) && /-\d+\.json$/.test(f));
   } catch {}
   return files.some((f) => {
     const s = readJson(join(folder(p), f));

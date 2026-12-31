@@ -21,7 +21,7 @@ import { exportTo, importFrom } from "../src/move.mjs";
 import { notify } from "../src/notify.mjs";
 import { leftovers } from "../src/programs.mjs";
 import { asked, gather } from "../src/transfer.mjs";
-import { drawn, listed, overallLine, place, running, setSteps, step, stepsIn } from "../src/progress.mjs";
+import { drawn, listed, overallLine, place, running, setSteps, showing, step, stepsIn } from "../src/progress.mjs";
 import { create, deploy, open, publish, update as syncRelease } from "../src/release.mjs";
 import { register, update } from "../src/update.mjs";
 import { busy } from "../src/queue.mjs";
@@ -80,6 +80,7 @@ const HELP = `forklift: permanent worktrees, one build queue, merges in turn.
                      wait "<what>" --pid=<pid>, --log=<file it writes to>, or both: a program of this computer, until it ends; it
                      says whether it passed, with the last lines when it didn't (code 1: failed, 2: not known)
                      wait "<what>" -- <command>: anything else, until that command succeeds
+                     without news it speaks at the start, after a minute, then each time the wait has doubled
   watch              the state of every worktree, live, in a terminal
   done               whether the task can end: nothing uncommitted, not merged, running or not given back
                      (--no-demo="<why>": when the demo would show nothing of the change)
@@ -165,8 +166,10 @@ async function main() {
     const program = pid !== undefined || log !== undefined;
     if (what.length !== 1 || what[0].startsWith("-") || Number(limit) === 0 || (program ? cut >= 0 : cut < 0 ? !/^\d+$/.test(what[0]) : words.length === 0))
       throw new Refused('forklift wait [--limit=minutes] <number of a run on GitHub (gh run list)>, or: forklift wait [--limit=minutes] "<what>" --pid=<pid> and/or --log=<file it writes to>, or: forklift wait [--limit=minutes] "<what>" -- <command that succeeds once it is there>');
-    const { here, settings: own } = project();
-    const how = { limit: limit && Number(limit), line: pace(own).line };
+    const p = project();
+    const { here } = p;
+    const how = { limit: limit && Number(limit), first: pace(p.settings).limit ?? undefined };
+    showing(p, "wait");
     if (program) {
       // As the person wrote it: the file is named from the folder they are in.
       const passed = await waitForProgram(process.cwd(), what[0], { ...how, pid: pid && Number(pid), log });

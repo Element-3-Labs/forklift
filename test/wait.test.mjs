@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { hook } from "../src/hook.mjs";
 import { withHooks } from "../src/init.mjs";
-import { look, patience, tooLong } from "../src/wait.mjs";
+import { look, patience, rhythm, tooLong } from "../src/wait.mjs";
 import { ok, refused, setup, until } from "./helpers.mjs";
 
 const at = Date.parse("2026-01-01T10:10:00Z");
@@ -90,4 +90,40 @@ test("the hook lets the Monitor tool run what takes long, and still guards it", 
   assert.equal(monitor("git push origin main"), "ask");
   // Listening to Bash alone, Claude Code calls Monitor "Bash" too, without what tells them apart.
   assert.match("Monitor", new RegExp(`^(${withHooks({}).hooks.PreToolUse[0].matcher})$`));
+});
+
+test("a wait without news speaks at the start, after a minute, then each time it has doubled", () => {
+  const said = (seconds, { first, key = () => "", must = () => false } = {}) => {
+    const due = rhythm(first);
+    return Array.from({ length: seconds / 15 }, (_, i) => i * 15).filter((s) => due(s, key(s), must(s)));
+  };
+  assert.deepEqual(said(300), [0, 60, 120, 240], "five minutes: 4 lines");
+  assert.deepEqual(said(1000), [0, 60, 120, 240, 480, 960]);
+  assert.deepEqual(said(300, { first: 120 }), [0, 120, 240], "as long as the project lets the person hear nothing");
+  assert.deepEqual(said(300, { key: (s) => s >= 90 }), [0, 60, 90, 180], "a change is said at once");
+  assert.deepEqual(said(700, { must: (s) => s === 300 || s === 600 }), [0, 60, 120, 240, 300, 600], "what takes too long takes the place of the next line");
+});
+
+test("what a run on GitHub has to say changes with its jobs, not with the time", () => {
+  const key = (jobs, now = at) => look({ name: "ci", status: "in_progress" }, jobs, now).key;
+  const jobs = [job("a", "in_progress"), job("b", "queued")];
+  assert.equal(key(jobs), key(jobs, at + 60_000));
+  assert.notEqual(key(jobs), key([job("a", "completed", { conclusion: "failure" }), job("b", "queued")]));
+  assert.notEqual(key(jobs), key([job("a", "in_progress"), job("b", "in_progress")]), "it got its machine");
+});
+
+test("while a wait goes on, the hook doesn't ask the agent for more messages", async (t) => {
+  const p = setup(t);
+  const transcript = join(p.base, "t.jsonl");
+  writeFileSync(transcript, JSON.stringify({ type: "assistant", timestamp: "2026-01-01T10:00:00Z", message: { content: [{ type: "text", text: "Hello" }] } }));
+  const asked = () => hook({ hook_event_name: "PostToolUse", transcript_path: transcript, cwd: p.root }, Date.parse("2026-01-01T10:02:00Z")) !== null;
+  assert.equal(asked(), true);
+  const going = p.start(p.root, "wait", "the phone", "--limit=0.05", "--", `test -e "${p.base}/there"`);
+  try {
+    await until(() => !asked()); // not for as long as the wait lives: that is until the file below is there
+  } finally {
+    writeFileSync(join(p.base, "there"), "");
+    await going;
+  }
+  assert.equal(asked(), true, "it ended");
 });

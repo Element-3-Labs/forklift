@@ -9,7 +9,7 @@ import { ancestry, born, ended, writers } from "./programs.mjs";
 import { Refused, tail } from "./project.mjs";
 
 export const LIMIT = 5; // minutes
-const LINE = 25_000; // unless the project says otherwise
+const FIRST = 60; // seconds, unless the project says otherwise
 const TRIES = 5;
 
 /** The line that says so. What shows it to the person doesn't draw bold letters. */
@@ -25,7 +25,23 @@ export function patience(limit) {
   };
 }
 
-/** What a run on GitHub is at: `{ waits: [{ name, what, seconds }], said, ended, failed }`. */
+/**
+ * When a wait speaks: at the start, after `first` seconds, then each time that it lasted twice as long as when it last spoke. At once
+ * when what it sees (`key`) changed, or when it `must`. Each line wakes an agent, which then writes one more to the person.
+ */
+export function rhythm(first = FIRST) {
+  let next = 0;
+  let before;
+  return (seconds, key, must = false) => {
+    const changed = before !== undefined && key !== before;
+    before = key;
+    if (!must && !changed && seconds < next) return false;
+    next = Math.max(first, seconds * 2);
+    return true;
+  };
+}
+
+/** What a run on GitHub is at: `{ waits: [{ name, what, seconds }], said, key, ended, failed }`. */
 export function look(run, jobs, now = Date.now()) {
   const since = (at) => Math.max(0, (now - Date.parse(at)) / 1000);
   const ended = jobs.filter((j) => j.status === "completed");
@@ -40,6 +56,7 @@ export function look(run, jobs, now = Date.now()) {
   return {
     waits,
     said: `${run.name}: ${parts.filter(Boolean).join("; ")}`,
+    key: JSON.stringify([ended.map((j) => j.name), waits.map((w) => w.what)]), // without the times
     ended: run.status === "completed",
     failed: run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion),
     bad: ended.filter((j) => !["success", "skipped", "neutral"].includes(j.conclusion)).map((j) => `${j.name}: ${j.conclusion}`),
@@ -54,24 +71,23 @@ export function api(cwd, path, timeout = 60_000) {
   return JSON.parse(r.stdout);
 }
 
-/** Looks again and again, with `see() -> { waits, said, ended }`, until it ended. Returns what was seen last. */
-async function until(see, limit, say, line, most = 15_000) {
+/** Looks again and again, with `see() -> { waits, said, key, ended }`, until it ended. Returns what was seen last. */
+async function until(see, limit, say, first, most = 15_000) {
   const late = patience(limit * 60);
   // Seldom enough for a server, and several times before the limit.
   const every = Math.min(most, Math.max(100, (limit * 60_000) / 5));
-  for (let told = 0; ; await sleep(every)) {
+  const due = rhythm(first);
+  for (const start = Date.now(); ; await sleep(every)) {
     const seen = see();
     if (seen.ended) return seen;
     const over = seen.waits.filter((w) => late(w.name, w.seconds));
     for (const w of over) say(w.late ?? tooLong(w.what, w.seconds));
-    if (over.length === 0 && Date.now() - told < line) continue;
-    told = Date.now();
-    if (over.length === 0) say(seen.said);
+    if (due((Date.now() - start) / 1000, seen.key ?? "", over.length > 0) && over.length === 0) say(seen.said);
   }
 }
 
 /** Waits for a run on GitHub. Whether it passed. */
-export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log, line = LINE } = {}) {
+export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log, first = FIRST } = {}) {
   const base = `repos/{owner}/{repo}/actions/runs/${id}`;
   let last;
   let wrong = 0;
@@ -84,7 +100,7 @@ export async function waitForRun(cwd, id, { limit = LIMIT, say = console.log, li
       if (!last || ++wrong >= TRIES) throw e;
     }
     return last;
-  }, limit, say, line);
+  }, limit, say, first);
   say(seen.failed ? `${seen.said}. It failed${seen.bad.length > 0 ? `: ${seen.bad.join(", ")}` : ""}. Its log: gh run view ${id} --log-failed` : `${seen.said}. It passed.`);
   return !seen.failed;
 }
@@ -117,7 +133,7 @@ function endOf(log) {
  * Follows a program of this computer to its end, by its number (`pid`), by what it writes (`log`), or both. True when it passed,
  * false when it failed, null when nothing tells.
  */
-export async function waitForProgram(cwd, what, { pid, log, limit = LIMIT, say = console.log, line = LINE } = {}) {
+export async function waitForProgram(cwd, what, { pid, log, limit = LIMIT, say = console.log, first = FIRST } = {}) {
   const file = log && resolve(cwd, log);
   if (file && !existsSync(file)) throw new Refused(`There is no file ${file}.`);
   if (pid && ancestry().has(pid)) throw new Refused(`${pid} is this wait itself, or what started it: it would never end. Give the number of the program to follow.`);
@@ -138,7 +154,7 @@ export async function waitForProgram(cwd, what, { pid, log, limit = LIMIT, say =
       said: `${what}: still runs, for ${lasted(seconds)}.${last}`,
       waits: [{ name: what, seconds, late: `⏳ ${what}: takes longer than expected, for ${lasted(seconds)} already. See whether it still gets on.${last}` }],
     };
-  }, limit, say, line, 1000);
+  }, limit, say, first, 1000);
   const after = looks === 1 || (pid && !since) ? "had ended already" : `ended after ${lasted((Date.now() - start) / 1000)}`;
   const lines = end.lines.length > 0 ? ` The end of ${file}:\n${end.lines.join("\n")}` : "";
   if (end.code === 0) say(`${what}: passed, ${after}.`);
@@ -149,7 +165,7 @@ export async function waitForProgram(cwd, what, { pid, log, limit = LIMIT, say =
 }
 
 /** Waits until a command succeeds. */
-export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.log, line = LINE } = {}) {
+export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.log, first = FIRST } = {}) {
   const start = Date.now();
   const [program, ...args] = words.length === 1 ? ["sh", "-c", words[0]] : words;
   const itself = findsItself(words.join(" "));
@@ -159,6 +175,6 @@ export async function waitFor(cwd, what, words, { limit = LIMIT, say = console.l
     if (r.error?.code === "ENOENT" || r.status === 127) throw new Refused(`This command doesn't exist: ${words.join(" ")}`);
     const seconds = (Date.now() - start) / 1000;
     return { ended: r.status === 0, said: `waiting for ${what}, for ${lasted(seconds)}`, waits: [{ name: what, what: `waiting for ${what}`, seconds }] };
-  }, limit, say, line);
+  }, limit, say, first);
   say(`${what}: there, after ${lasted((Date.now() - start) / 1000)}.`);
 }

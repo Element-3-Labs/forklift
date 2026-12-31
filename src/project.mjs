@@ -103,7 +103,7 @@ export function ownLimit(env = process.env) {
 
 /**
  * How long the person may hear nothing, and what follows from it: `limit` and `remind` (the agent) in seconds, `background` (a
- * command goes there) and `line` (of a command that is followed) in ms. All but `line` are null when it is turned off.
+ * command goes there) and `line` (of `forklift follow`) in ms. `forklift wait` speaks after `limit`, then ever less often. All but `line` are null when it is turned off.
  * What can't be read counts as not set: an error here would silence every hook.
  */
 export function pace({ progress } = {}, env = process.env) {

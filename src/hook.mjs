@@ -169,6 +169,8 @@ function silence(input, now) {
   const active = running(p);
   // The person sees the lines of `forklift follow`: the agent would only say them again.
   if (active.length > 0 && isShown(p)) return null;
+  // `forklift wait` speaks when there is something to say, and seldom otherwise: asking for a bar meanwhile would undo that.
+  if (isShown(p, "wait")) return null;
   if (small) return `The person has heard nothing for ${Math.round(since / 1000)} seconds, and this is a minor change. If it takes longer than they expect, say why in one sentence, without a progress bar.`;
   const lines = active.map((r) => drawn(r, { branch: r.branch }));
   return `The person has heard nothing for ${Math.round(since / 1000)} seconds. Write them a short progress bar before the next action${lines.length > 0 ? `, such as:\n${lines.join("\n")}` : `, a █ for each 5% of 20 cells:\n🦺 ████████░░░░░░░░░░░░  40%  <what is under way> (<branch>)${BREAK}about n min left`}`;

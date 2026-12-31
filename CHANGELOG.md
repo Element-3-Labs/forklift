@@ -26,6 +26,7 @@ What changed in each version of forklift, for those who use it. The newest is fi
 
 ### Changed
 
+- **Waiting makes fewer messages.** While nothing changes, `forklift wait` speaks at the start, after a minute, then each time the wait has doubled: 4 lines in 5 minutes instead of about 10. A change, a failure, the end or a wait that takes too long is still said at once. The hook no longer asks the agent for a progress bar meanwhile.
 - **The whole suite runs only before a release is published.** `check` and `land` run the tests about the change, and nothing starts or asks for a full run after a merge. `forklift release publish` runs everything on the exact commit, as before, and refuses when something fails. `forklift full` stays, for when you ask for it.
 - **The wide check runs once, when merging.** While coding, agents run the tests of what they touch, by name, and no longer run `forklift check` just before they show the demo.
 - After a full run that failed, others can land again as soon as the repair landed with `--fix`, without another full run. A full run that is old or missing is no longer a warning in `forklift doctor`.

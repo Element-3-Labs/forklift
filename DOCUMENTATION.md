@@ -821,7 +821,8 @@ forklift wait "the build" --log=<file> --pid=4711          # a program of this c
 forklift wait "the phone" -- adb get-state                 # anything else: until the command succeeds
 ```
 
-It says how it goes every 25 seconds, and after 5 minutes without a machine (`--limit=10`: after 10), then each time the wait has doubled:
+While nothing changes, it speaks seldom: at the start, after a minute, then each time the wait has doubled, so 4 lines in 5 minutes. It speaks at once when a job ends or gets its
+machine, when what it waits for ended or failed, and when it takes too long: after 5 minutes without a machine (`--limit=10`: after 10), then each time that has doubled:
 
 ```
 🦺 feature/search · ⏳ WAITING TOO LONG - try to find another way: build-mac waits for a machine (macos-15), for 5 min already (forklift guide waiting)
@@ -1115,7 +1116,10 @@ Then run `forklift update` once and commit what it changes. `"progress": false` 
 | --- | --- | --- | --- |
 | The hook reminds the agent after | 30 s | 60 s | never |
 | Claude Code moves a command to the background after | 25 s | 50 s | its own time |
-| `forklift follow` and `forklift wait` print a line every | 25 s | 50 s | 25 s |
+| `forklift follow` prints a line every | 25 s | 50 s | 25 s |
+| `forklift wait` without news speaks at the start, then after | 1, 2, 4, 8… min | 2, 4, 8… min | 1, 2, 4, 8… min |
+
+While `forklift wait` runs, the hook doesn't remind the agent: the wait speaks when there is something to say, and "still running" is no news.
 
 The rules that the agents get name the same time. Without a limit, an agent that ends its turn while a command runs unseen isn't sent back either. Long
 forklift commands still have to run in the background, and `**TASK COMPLETED**` is still refused while something is left.
@@ -1284,7 +1288,7 @@ shared module.
   `forklift queue -- <command>`, unless the project's own command does it.
 - Never only wait for something outside this computer, such as a Mac on GitHub: look for another way to the same result meanwhile, such as
   building it here. Wait with `forklift wait` (Monitor tool in Claude Code). When it says `WAITING TOO LONG`, tell the person at once which other
-  way you take, or that there is none and why (`forklift guide waiting`).
+  way you take, or that there is none and why (`forklift guide waiting`). Between its lines write nothing about the wait: it speaks when something changed.
 - Follow a command that you started in the background, and that isn't forklift's, with `forklift wait "<what>" --log=<its output file>` or `--pid=<pid>`:
   it says at once that it failed, and why. Never look for a program with `pgrep` or `ps`: they find the waiting command itself.
 - Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.

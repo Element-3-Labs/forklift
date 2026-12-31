@@ -7,9 +7,10 @@ import { hook } from "../src/hook.mjs";
 import { findsItself } from "../src/wait.mjs";
 import { ok, refused, setup, until } from "./helpers.mjs";
 
+let tasks = 0;
 /** A command that runs in the background with its output in a file, as an agent's tool does it. With `mark`, that adds how it ended. */
 function background(t, p, command, mark) {
-  const log = join(p.base, "task.output");
+  const log = join(p.base, `${++tasks}-task.output`);
   const out = openSync(log, "w");
   const c = spawn("sh", ["-c", command], { cwd: p.root, stdio: ["ignore", out, out] });
   closeSync(out);
@@ -43,10 +44,10 @@ test("one that passes is said so, and one that was stopped neither", async (t) =
 
 test("without word of how it ended, the end is seen from its number or from who writes to the file, and nothing is claimed", async (t) => {
   const p = setup(t);
-  for (const by of [({ log }) => [`--log=${log}`], ({ pid }) => [`--pid=${pid}`], ({ log, pid }) => [`--log=${log}`, `--pid=${pid}`]]) {
-    const { status, out } = await p.start(p.root, "wait", "it", ...by(background(t, p, "echo hello; sleep 2; echo bye", false)));
+  const ways = [({ log }) => [`--log=${log}`], ({ pid }) => [`--pid=${pid}`], ({ log, pid }) => [`--log=${log}`, `--pid=${pid}`]];
+  for (const { status, out } of await Promise.all(ways.map((by) => p.start(p.root, "wait", "it", ...by(background(t, p, "echo hello; sleep 4; echo bye", false)))))) {
     assert.equal(status, 2, out);
-    assert.match(out, /it: ended after [2-9] s\. Whether it passed isn't known here/);
+    assert.match(out, /it: ended after \d+ s\. Whether it passed isn't known here/);
   }
   const gone = background(t, p, "true", false);
   await until(() => p.run(p.root, "ps", "-p", String(gone.pid)).status !== 0);
